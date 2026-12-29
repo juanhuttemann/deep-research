@@ -412,7 +412,7 @@ func isModelSpecific400(body []byte) bool {
 }
 
 func (a *impl) shouldRouteFree(req *http.Request) bool {
-	return a.freePool != nil && req.Body != nil && req.Method == http.MethodPost &&
+	return a.activeFreePool(req.Context()) != nil && req.Body != nil && req.Method == http.MethodPost &&
 		strings.HasSuffix(req.URL.Path, "/chat/completions") &&
 		req.Context().Value(visionInputKey{}) == nil
 }
@@ -433,13 +433,14 @@ func (a *impl) freePoolMiddleware(req *http.Request, next option.MiddlewareNext)
 }
 
 func (a *impl) routeFreeRequest(req *http.Request, orig []byte, next option.MiddlewareNext) (*http.Response, error) {
+	fp := a.activeFreePool(req.Context())
 	tried := map[string]bool{}
 	needTools := requestHasTools(orig)
 	att := freeAttemptOf(req.Context())
 	var lastResp *http.Response
 	var lastErr error
 	for range maxFreePreStreamTries {
-		cand := a.freePool.nextCandidate(req.Context(), tried, needTools)
+		cand := fp.nextCandidate(req.Context(), tried, needTools)
 		if cand == "" {
 			break
 		}
@@ -458,7 +459,7 @@ func (a *impl) routeFreeRequest(req *http.Request, orig []byte, next option.Midd
 			return resp, callErr
 		}
 		closeRespBody(lastResp)
-		a.freePool.rest(cand, restDur)
+		fp.rest(cand, restDur)
 		a.log(fmt.Sprintf("openrouter/free: %s returned HTTP %d; trying another free model", cand, resp.StatusCode))
 		lastResp, lastErr = resp, callErr
 	}

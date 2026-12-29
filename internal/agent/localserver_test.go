@@ -432,11 +432,11 @@ func TestQueuedRateLimitIsDroppedOnceTheServerStops(t *testing.T) {
 		t.Fatalf("an ordinary 429 became %v", err)
 	}
 	call.n++
-	if err := a.refuseAdmitted(&call); err != nil {
+	if err := a.refuseAdmitted(context.Background(), &call); err != nil {
 		t.Fatalf("refused while the server answers: %v", err)
 	}
 	a.server.stopped.Store(true)
-	if _, ok := errors.AsType[*serverStopped](a.refuseAdmitted(&call)); !ok {
+	if _, ok := errors.AsType[*serverStopped](a.refuseAdmitted(context.Background(), &call)); !ok {
 		t.Error("the queued call was let through")
 	}
 }

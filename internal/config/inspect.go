@@ -28,6 +28,7 @@ type Inspection struct {
 	Unread []string
 
 	Provider, Endpoint, Model, Harness string
+	ModelFallback                      []string
 	Key                                KeyOrigin
 	// ClaudeCodeFirst says a run tries Claude Code's sign-in before Endpoint
 	// and Key, which are then the fallback. Whether it is signed in is not
@@ -151,6 +152,7 @@ func configKeys() []configKey {
 			value: func(c Config) any { return tools.SafeAddress(c.OpenAIBaseURL) }, saved: func(s auth.Selection) string { return openai(s).BaseURL }},
 		{key: "openai_model", kind: kindExact, env: []string{"OPENAI_MODEL", "OPENROUTER_MODEL"},
 			value: func(c Config) any { return c.OpenAIModel }, saved: func(s auth.Selection) string { return openai(s).Model }},
+		{key: "model_fallback", kind: kindList, value: func(c Config) any { return nonNil(c.ModelFallbackNames()) }, same: sameModelFallbacks},
 		{key: "openai_api_key", kind: kindSecret, env: []string{"OPENAI_API_KEY", "OPENROUTER_API_KEY"}},
 		{key: "anthropic_base_url", kind: kindAddress, env: []string{"ANTHROPIC_BASE_URL"},
 			value: func(c Config) any { return tools.SafeAddress(c.AnthropicBaseURL) }, saved: func(s auth.Selection) string { return claude(s).BaseURL }},
@@ -280,7 +282,8 @@ func Inspect() (Inspection, error) {
 		return Inspection{}, withoutValue(err)
 	}
 	in := Inspection{Unread: nonNil(StrayFiles()), Harness: safeText(cfg.Harness), Provider: cfg.Provider,
-		Endpoint: tools.SafeAddress(cfg.OpenAIBaseURL), Model: safeText(cfg.OpenAIModel)}
+		Endpoint: tools.SafeAddress(cfg.OpenAIBaseURL), Model: safeText(cfg.OpenAIModel),
+		ModelFallback: safeFallbackNames(cfg.ModelFallbackNames())}
 	if cfg.Provider == "claude" {
 		in.Endpoint, in.Model = tools.SafeAddress(cfg.AnthropicBaseURL), safeText(cfg.ClaudeModel)
 	}
@@ -485,6 +488,26 @@ func (k configKey) inFile(file *viper.Viper) string {
 		sep = string(filepath.ListSeparator)
 	}
 	return strings.Join(file.GetStringSlice(name), sep)
+}
+
+// sameModelFallbacks reports whether two model_fallback settings resolve to
+// the same backup targets for c (so "nvidia" and "nvidia:z-ai/glm-5.3-flash"
+// compare equal, and duplicates or primary entries are ignored).
+func sameModelFallbacks(c Config, a, b string) bool {
+	return slices.Equal(resolvedFallbackNames(c, a), resolvedFallbackNames(c, b))
+}
+
+func safeFallbackNames(names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		prov, model, ok := strings.Cut(n, ":")
+		if ok {
+			out[i] = prov + ":" + safeText(model)
+		} else {
+			out[i] = safeText(n)
+		}
+	}
+	return out
 }
 
 // sameFallbacks reports whether a run on c asks the same engines with a as

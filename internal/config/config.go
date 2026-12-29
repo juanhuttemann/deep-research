@@ -76,6 +76,9 @@ type Config struct {
 	// characters its bundled fonts lack from, before the system's, ~
 	// expanded.
 	PDFFonts []string
+	// ModelFallback is the raw model_fallback setting (comma-separated
+	// provider or provider:model entries), resolved into ModelFallbacks.
+	ModelFallback string
 	// fallback is the key from the environment or config.yaml for each
 	// transport, with the endpoint it goes with: the one the environment and
 	// config.yaml name, before `drsh login`'s choice. See
@@ -111,6 +114,11 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # OPENAI_API_KEY=
 # OPENAI_BASE_URL=https://openrouter.ai/api/v1
 # OPENAI_MODEL=openrouter/free
+# Optional backup OpenAI-compatible providers tried in order when the primary
+# provider fails or hits a daily cap (store each provider's key with
+# "drsh login", then switch back to your primary with "drsh model"). Unset,
+# no backup provider is called:
+# DEEP_RESEARCH_MODEL_FALLBACK=nvidia,google-ai-studio
 # Or Claude: your subscription via Claude Code (claude auth login), with this
 # key as the fallback.
 # DEEP_RESEARCH_PROVIDER=claude
@@ -372,6 +380,8 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	// are retired regularly, and the first run should cost nothing.
 	cfg.OpenAIModel = pick("openai_model", openaiSel.Model, DefaultModel,
 		"OPENAI_MODEL", "OPENROUTER_MODEL")
+	rawModelFallback := pick("model_fallback", "", strings.Join(v.GetStringSlice("model_fallback"), ","))
+	cfg.ModelFallback = parseModelFallbackRaw(rawModelFallback)
 	// Claude is chosen, never inferred from which keys happen to be exported.
 	// Its model has no bare ANTHROPIC_MODEL name: Claude Code reads that one,
 	// often set to an alias the API does not know.
@@ -771,7 +781,7 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 	cfg.DegoogAPIKey = cfg.degoog.At(cfg.DegoogURL)
 	switch keys {
 	case noKeys:
-		return nil
+		return applyModelFallbacks(cfg, store, keys)
 	case scraperKey:
 		return applyServiceKeys(cfg, store, cfg.scrapesWith)
 	case allKeys:
@@ -779,7 +789,10 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 			return err
 		}
 	}
-	return applyKeys(cfg, store, sel)
+	if err := applyKeys(cfg, store, sel); err != nil {
+		return err
+	}
+	return applyModelFallbacks(cfg, store, keys)
 }
 
 // pdfFonts reads pdf_font: a list of paths in config.yaml, or one string
@@ -1318,7 +1331,7 @@ func Fingerprint() string {
 var strayKeys = []string{
 	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
 	"DEGOOG_URL", "DEGOOG_API_KEY", "degoog_url", "OPENSERP_URL", "openserp_url", "openserp_engines",
-	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "search_engine", "search_fallback",
+	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "model_fallback", "search_engine", "search_fallback",
 }
 
 // StrayFiles lists the working directory's config/config.yaml and .env when

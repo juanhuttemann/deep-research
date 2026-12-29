@@ -395,7 +395,7 @@ func TestFreeFailoverRestAndConcurrentPool(t *testing.T) {
 	p := &freePool{discovered: true, now: time.Now, models: []freeModel{{id: "empty:free", tools: true}, {id: "good:free", tools: true}}}
 	im := &impl{freePool: p}
 	att := &freeAttempt{model: "empty:free"}
-	im.recordFreeOutcome(att, "   ")
+	im.recordFreeOutcome(ctx, att, "   ")
 	if got := p.nextCandidate(ctx, map[string]bool{}, true); got != "good:free" {
 		t.Fatalf("after empty answer: nextCandidate = %q, want good:free", got)
 	}

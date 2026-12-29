@@ -1123,7 +1123,7 @@ func TestFailedStreamKeepsItsUsage(t *testing.T) {
 		t.Fatal("the stream's error was lost")
 	}
 	a := &impl{}
-	a.addUsage(resp, false)
+	a.addUsage(context.Background(), resp, false)
 	if got := a.tokens.Load(); got != 150 {
 		t.Errorf("tokens = %d, want the failed attempt's 150", got)
 	}

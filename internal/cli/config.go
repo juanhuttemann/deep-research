@@ -76,6 +76,7 @@ type configJSONModel struct {
 	Provider string           `json:"provider"`
 	Endpoint string           `json:"endpoint"`
 	Model    string           `json:"model"`
+	Fallback []string         `json:"fallback,omitempty"`
 	Harness  string           `json:"harness,omitempty"`
 	Key      config.KeyOrigin `json:"key"`
 	// Set when endpoint and key are only the fallback to Claude Code's
@@ -102,7 +103,7 @@ func configJSON(in config.Inspection) map[string]any {
 		"config_dir":   in.Dir,
 		"files":        files,
 		"unread_files": in.Unread,
-		"model":        configJSONModel{in.Provider, in.Endpoint, in.Model, in.Harness, in.Key, in.ClaudeCodeFirst},
+		"model":        configJSONModel{in.Provider, in.Endpoint, in.Model, in.ModelFallback, in.Harness, in.Key, in.ClaudeCodeFirst},
 		"service_keys": keys,
 		"environment":  environment,
 	}
@@ -142,6 +143,9 @@ func writeConfig(w io.Writer, in config.Inspection) {
 	}
 	row("endpoint", in.Endpoint+fallback)
 	row("model", in.Model)
+	if len(in.ModelFallback) > 0 {
+		row("fallback", strings.Join(in.ModelFallback, ", "))
+	}
 	if in.Harness != "" {
 		row("harness", in.Harness)
 	}

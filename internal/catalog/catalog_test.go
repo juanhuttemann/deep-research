@@ -30,7 +30,7 @@ func TestParse(t *testing.T) {
 	for _, p := range ps {
 		ids = append(ids, p.ID)
 	}
-	want := []string{ClaudeSubscription, Ollama, "anthropic", "openai", "openrouter", "kimi", Custom}
+	want := []string{ClaudeSubscription, Ollama, "anthropic", "openai", "openrouter", "kimi", NvidiaID, GoogleAIStudioID, Custom}
 	if len(ids) != len(want) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
@@ -44,6 +44,8 @@ func TestParse(t *testing.T) {
 		{"openai", TransportOpenAI, OpenAIBaseURL},
 		{"kimi", TransportClaude, "https://api.kimi.com/coding"},
 		{Ollama, TransportOpenAI, "http://localhost:11434/v1"},
+		{NvidiaID, TransportOpenAI, NvidiaBaseURL},
+		{GoogleAIStudioID, TransportOpenAI, GoogleAIStudioBaseURL},
 	}
 	for _, c := range checks {
 		p, _ := Find(ps, c.id)
@@ -97,14 +99,14 @@ func TestLoadRevalidatesAndFallsBack(t *testing.T) {
 	cache := t.TempDir()
 	ctx := context.Background()
 
-	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 7 {
+	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 9 {
 		t.Fatalf("live load: %d providers", len(ps))
 	}
-	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 7 {
+	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 9 {
 		t.Fatalf("304 load: %d providers", len(ps))
 	}
 	status.Store(http.StatusInternalServerError)
-	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 7 {
+	if ps := Load(ctx, srv.Client(), srv.URL, cache); len(ps) != 9 {
 		t.Fatalf("cached load: %d providers", len(ps))
 	}
 	if ps := Load(ctx, srv.Client(), srv.URL, t.TempDir()); len(ps) != len(Embedded()) {
@@ -257,5 +259,41 @@ func TestCacheWithNoUsableProviderIsTheSnapshot(t *testing.T) {
 func TestCachedWithoutCacheIsTheSnapshot(t *testing.T) {
 	if got, want := len(Cached(t.TempDir())), len(Embedded()); got != want {
 		t.Errorf("Cached with no cache has %d providers, the snapshot %d", got, want)
+	}
+}
+
+// Built-in NVIDIA NIM and Google AI Studio entries are included with
+// OpenAI-compatible endpoints, free (zero) pricing, and are not duplicated if
+// Catwalk adds them later.
+func TestBuiltInFreeTierProviders(t *testing.T) {
+	ps := Embedded()
+	for _, id := range []string{NvidiaID, GoogleAIStudioID} {
+		p, ok := Find(ps, id)
+		if !ok {
+			t.Fatalf("Embedded missing %s", id)
+		}
+		if p.Transport != TransportOpenAI || p.DefaultModel == "" || len(p.Models) == 0 {
+			t.Errorf("%s incomplete: %+v", id, p)
+		}
+		if _, _, priced := Price(ps, p.BaseURL, p.DefaultModel); priced {
+			t.Errorf("%s default model %q should not be priced", id, p.DefaultModel)
+		}
+	}
+	withUpstreamNvidia := `[{"id":"nvidia","name":"NVIDIA Upstream","type":"openai-compat","api_endpoint":"https://integrate.api.nvidia.com/v1","api_key":"$NVIDIA_API_KEY","default_large_model_id":"custom/model","models":[{"id":"custom/model"}]}]`
+	parsed, err := Parse([]byte(withUpstreamNvidia))
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, p := range parsed {
+		if p.ID == NvidiaID {
+			count++
+			if p.DefaultModel != "custom/model" {
+				t.Errorf("upstream nvidia should win over built-in, got default %q", p.DefaultModel)
+			}
+		}
+	}
+	if count != 1 {
+		t.Errorf("nvidia appeared %d times, want 1", count)
 	}
 }

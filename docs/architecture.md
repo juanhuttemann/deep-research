@@ -355,7 +355,7 @@ Imports go one way only:
 
 ```
 cli → { agent, auth, catalog, config, kb, limit, live, replay, setup, store, ui, update, web }
-config → { agent, auth, tools }
+config → { agent, auth, catalog, tools }
 setup → { auth, catalog }
 replay → agent
 store → agent

@@ -205,6 +205,9 @@ func (e *serverStopped) Error() string {
 // run at one call at a time, and a queued retry must find the server stopped.
 // heard is whether the attempt received any of the model's output.
 func (a *impl) localOutcome(ctx context.Context, t *tries, out *agent.Response, heard bool, err error) error {
+	if onFallbackTarget(ctx) {
+		return err
+	}
 	if err == nil {
 		if heard {
 			return nil
@@ -306,11 +309,11 @@ func (a *impl) wentAlone() bool {
 // or nil. Both reasons can arise while it was queued: calls queued for the
 // limit all passed callWith's check before the one ahead of them crossed the
 // cap, and a retry was planned before another call found the server stopped.
-func (a *impl) refuseAdmitted(t *tries) error {
+func (a *impl) refuseAdmitted(ctx context.Context, t *tries) error {
 	if capped := a.overBudget(); capped != nil {
 		return capped
 	}
-	if t.n > 0 && t.cause != nil && a.server.stopped.Load() {
+	if !onFallbackTarget(ctx) && t.n > 0 && t.cause != nil && a.server.stopped.Load() {
 		return a.stoppedError(t)
 	}
 	return nil

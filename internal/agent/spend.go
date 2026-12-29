@@ -91,6 +91,15 @@ func (c Config) costNote() string {
 	reported := c.Provider != "claude" && openCodeGo(c.OpenAIBaseURL)
 	subscription := c.Provider == "claude" && useClaudeCode(c)
 	priced := c.Pricing.Known() && !subscription && !reported
+	if c.Provider != "claude" {
+		for _, fb := range c.ModelFallbacks {
+			if openCodeGo(fb.BaseURL) {
+				reported, priced = true, false
+			} else if !fb.Pricing.Known() {
+				priced = false
+			}
+		}
+	}
 	return (Spending{Budget: c.Budget, Priced: priced, ReportedCost: reported}).CostNote()
 }
 
@@ -114,8 +123,11 @@ func (s Spending) CostNote() string {
 func (a *impl) Spending() Spending {
 	a.costMu.Lock()
 	defer a.costMu.Unlock()
+	unpricedFB := a.modelChain != nil && a.modelChain.hasUnpricedFallback()
+	reportedFB := a.modelChain != nil && a.modelChain.hasReportedFallback()
+	priced := a.pricingNow().Known() && !unpricedFB && !reportedFB
 	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget,
-		Priced: a.pricingNow().Known(), ReportedCost: a.reportedCost}
+		Priced: priced, ReportedCost: a.reportedCost || reportedFB}
 }
 
 // pricingNow is the price of the transport the next call goes to: none on

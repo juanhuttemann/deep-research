@@ -201,8 +201,9 @@ keeps the pages that load ([details](docs/configuration.md#when-search-fails));
 
 ## Models
 
-`drsh setup model` lists OpenRouter, OpenAI, Anthropic and other compatible
-providers (from [Catwalk](https://github.com/charmbracelet/catwalk)'s catalog),
+`drsh setup model` lists OpenRouter, NVIDIA NIM, Google AI Studio, OpenAI,
+Anthropic and other compatible providers (from
+[Catwalk](https://github.com/charmbracelet/catwalk)'s catalog),
 your Claude subscription through Claude Code,
 [Ollama](https://drsh.app/docs/ollama/), and a custom endpoint for any other
 [local model server](https://drsh.app/docs/local-models/). With a local model,
@@ -220,6 +221,11 @@ about 2 to 3 runs a day at the 50-request cap. A run can go over that: each
 failed search adds one (the model then suggests pages), and retries,
 [report images](docs/usage.md#report-images) and more sub-topics add others.
 `drsh doctor` shows how many free requests your OpenRouter key has left today.
+To keep running past a daily cap or outage, store keys for backup free-tier
+providers with `drsh login` (for example `nvidia` or `google-ai-studio`, then
+switch back to your primary with `drsh model`) and set
+[`model_fallback`](docs/configuration.md#falling-back-to-another-model-provider)
+(e.g. `DEEP_RESEARCH_MODEL_FALLBACK=nvidia,google-ai-studio`).
 
 ## Common commands
 

@@ -64,6 +64,7 @@ type Config struct {
 	OpenAIAPIKey     string
 	OpenAIBaseURL    string
 	OpenAIModel      string
+	ModelFallbacks   []ModelFallback
 	// Harness names the program that runs drsh and answers its model calls
 	// on its own endpoint (harness: Pi, set by the Pi extension's bridge).
 	// The endpoint is then a loopback address that names no provider, so a
@@ -848,6 +849,23 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	if isOpenRouterFree(cfg.OpenAIModel, cfg.OpenAIBaseURL) {
 		impl.freePool = newFreePool(cfg.OpenAIBaseURL, key, httpClient)
 	}
+	if len(cfg.ModelFallbacks) > 0 {
+		primary := modelTarget{
+			baseURL:  cfg.OpenAIBaseURL,
+			apiKey:   key,
+			model:    cfg.OpenAIModel,
+			pricing:  cfg.Pricing,
+			freePool: impl.freePool,
+		}
+		impl.modelChain = newModelFallbackChain(primary, cfg.ModelFallbacks, httpClient)
+		if impl.modelChain != nil {
+			base := httpClient.Transport
+			if base == nil {
+				base = http.DefaultTransport
+			}
+			httpClient.Transport = &fallbackTransport{base: base}
+		}
+	}
 	opts := append(openAIEnvOptions(cfg.Env),
 		option.WithBaseURL(cfg.OpenAIBaseURL),
 		option.WithAPIKey(key),
@@ -858,7 +876,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 		// unreachable. Retry policy lives in impl.call, which knows the
 		// difference between a server that never answered and one that did.
 		option.WithMaxRetries(0),
-		option.WithMiddleware(impl.freePoolMiddleware, impl.effortFallback, impl.contextRefusal, impl.capToContext, impl.outputLimitFallback, impl.sniffServedModel),
+		option.WithMiddleware(impl.modelFallbackMiddleware, impl.freePoolMiddleware, impl.effortFallback, impl.contextRefusal, impl.capToContext, impl.outputLimitFallback, impl.sniffServedModel),
 	)
 	// Not openai.NewClient, which adds what the process's environment holds
 	// by now. Chat completions are all the agents use.
@@ -911,6 +929,8 @@ type impl struct {
 	context                   contextCap
 	onOff                     onOffThinking
 	freePool                  *freePool
+	modelChain                *modelFallbackChain
+	logMu                     sync.Mutex
 	logf                      func(string)
 	// early holds what was logged before a logger was set, as connecting
 	// does: SetProgress hands it to the first logger.
@@ -1113,6 +1133,11 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 	prompt = a.dated(prompt)
 	budget, err := a.timeout, error(nil)
 	var freeFailovers int
+	var triedTargets map[int]bool
+	lastTarget := -1
+	if a.modelChain != nil {
+		triedTargets = map[int]bool{}
+	}
 	var savedCutOffText string
 	var savedCutOffErr error
 	for t := (tries{}); ; t.n++ {
@@ -1124,35 +1149,46 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 		if !a.advanceRetry(ctx, ag.Name(), open != nil, &t, &budget, err) {
 			return fallbackCutOff(savedCutOffText, savedCutOffErr, fmt.Errorf("agent %s call failed: %w", ag.Name(), err))
 		}
-		actx, att, attBill := a.beginAttempt(ctx)
+		actx, ma, att, attBill := a.beginAttempt(ctx, triedTargets, &lastTarget)
 		out, callErr := a.admittedAttempt(actx, ag, prompt, budget, open, opts, &t)
 		if callErr == nil {
 			text, ansErr := a.answered(ctx, ag, out)
 			if ansErr == nil {
 				a.mergeAttemptBill(ctx, attBill)
-				a.recordFreeOutcome(att, text)
+				a.recordFreeOutcome(actx, att, text)
 				return text, nil
 			}
-			if a.switchFreeModel(ctx, withPart(ctx, ag.Name()), att, ansErr, &freeFailovers, &t) {
-				if errors.Is(ansErr, errCutOff) && savedCutOffErr == nil && strings.TrimSpace(text) != "" {
-					savedCutOffText, savedCutOffErr = text, ansErr
-				}
+			if a.failoverAfterAttempt(actx, withPart(ctx, ag.Name()), ma, att, triedTargets, ansErr, &freeFailovers, &budget, &t) {
+				saveCutOff(text, ansErr, &savedCutOffText, &savedCutOffErr)
 				err = ansErr
 				continue
 			}
-			a.mergeAttemptBill(ctx, attBill)
-			return text, ansErr
+			return finalAnswerError(ctx, a, attBill, text, ansErr, savedCutOffText, savedCutOffErr)
 		}
-		if a.switchFreeModel(ctx, withPart(ctx, ag.Name()), att, callErr, &freeFailovers, &t) {
+		if a.failoverAfterAttempt(actx, withPart(ctx, ag.Name()), ma, att, triedTargets, callErr, &freeFailovers, &budget, &t) {
 			err = callErr
 			continue
 		}
 		var stopErr error
-		err, stopErr = a.classifyCallError(ctx, ag.Name(), callErr, &t)
+		err, stopErr = a.classifyCallError(actx, ag.Name(), callErr, &t)
 		if stopErr != nil {
 			return fallbackCutOff(savedCutOffText, savedCutOffErr, stopErr)
 		}
 	}
+}
+
+func saveCutOff(text string, err error, savedText *string, savedErr *error) {
+	if errors.Is(err, errCutOff) && *savedErr == nil && strings.TrimSpace(text) != "" {
+		*savedText, *savedErr = text, err
+	}
+}
+
+func finalAnswerError(ctx context.Context, a *impl, attBill *atomic.Int64, text string, ansErr error, savedText string, savedErr error) (string, error) {
+	if strings.TrimSpace(text) == "" && savedErr != nil {
+		return savedText, savedErr
+	}
+	a.mergeAttemptBill(ctx, attBill)
+	return text, ansErr
 }
 
 func fallbackCutOff(text string, cutOffErr, err error) (string, error) {
@@ -1162,13 +1198,35 @@ func fallbackCutOff(text string, cutOffErr, err error) (string, error) {
 	return "", err
 }
 
-func (a *impl) beginAttempt(ctx context.Context) (context.Context, *freeAttempt, *atomic.Int64) {
+func (a *impl) beginAttempt(ctx context.Context, triedTargets map[int]bool, lastTarget *int) (context.Context, *modelAttempt, *freeAttempt, *atomic.Int64) {
 	actx, attBill := withBill(ctx)
-	if a.freePool == nil {
-		return actx, nil, attBill
+	var ma *modelAttempt
+	// Vision probes and image verdicts stay on the primary so a backup cannot
+	// certify primary's vision cache or run unverified vision calls.
+	if a.modelChain != nil && ctx.Value(visionInputKey{}) == nil {
+		idx, target := a.modelChain.pickForAttempt(triedTargets, *lastTarget)
+		*lastTarget = idx
+		ma = &modelAttempt{index: idx, target: target}
+		actx = withModelAttempt(actx, ma)
 	}
-	att := &freeAttempt{}
-	return withFreeAttempt(actx, att), att, attBill
+	var att *freeAttempt
+	if a.activeFreePool(actx) != nil {
+		att = &freeAttempt{}
+		actx = withFreeAttempt(actx, att)
+	}
+	return actx, ma, att, attBill
+}
+
+func (a *impl) failoverAfterAttempt(ctx context.Context, call string, ma *modelAttempt, att *freeAttempt,
+	triedTargets map[int]bool, err error, freeFailovers *int, budget *time.Duration, t *tries) bool {
+	if a.switchFreeModel(ctx, call, att, err, freeFailovers, t) {
+		return true
+	}
+	if a.switchModelFallback(ctx, call, ma, triedTargets, err, budget, t) {
+		*freeFailovers = 0
+		return true
+	}
+	return false
 }
 
 func (a *impl) mergeAttemptBill(ctx context.Context, attBill *atomic.Int64) {
@@ -1177,19 +1235,21 @@ func (a *impl) mergeAttemptBill(ctx context.Context, attBill *atomic.Int64) {
 	}
 }
 
-func (a *impl) recordFreeOutcome(att *freeAttempt, text string) {
-	if a.freePool == nil || att == nil {
+func (a *impl) recordFreeOutcome(ctx context.Context, att *freeAttempt, text string) {
+	fp := a.activeFreePool(ctx)
+	if fp == nil || att == nil {
 		return
 	}
 	if strings.TrimSpace(text) == "" {
-		a.freePool.rest(att.get(), freeShortRest)
+		fp.rest(att.get(), freeShortRest)
 		return
 	}
-	a.freePool.succeed(att.get())
+	fp.succeed(att.get())
 }
 
 func (a *impl) switchFreeModel(ctx context.Context, call string, att *freeAttempt, err error, failovers *int, t *tries) bool {
-	if a.freePool == nil || att == nil || *failovers >= maxFreeStreamFailovers {
+	fp := a.activeFreePool(ctx)
+	if fp == nil || att == nil || *failovers >= maxFreeStreamFailovers {
 		return false
 	}
 	restDur := freeFailoverRest(ctx, err)
@@ -1197,7 +1257,7 @@ func (a *impl) switchFreeModel(ctx context.Context, call string, att *freeAttemp
 		return false
 	}
 	used := att.get()
-	a.freePool.rest(used, restDur)
+	fp.rest(used, restDur)
 	*failovers++
 	t.switchedFree = true
 	t.limitedLast = false
@@ -1210,8 +1270,8 @@ func (a *impl) advanceRetry(ctx context.Context, name string, streamed bool, t *
 	if t.n == 0 {
 		return true
 	}
-	switched := t.switchedFree
-	t.switchedFree = false
+	switched := t.switchedFree || t.switchedFallback
+	t.switchedFree, t.switchedFallback = false, false
 	if switched {
 		return true
 	}
@@ -1234,13 +1294,13 @@ func (a *impl) classifyCallError(ctx context.Context, name string, callErr error
 		}
 		t.looped = true
 	}
-	err := endpointError(a.baseURL, callErr)
+	err := endpointError(a.activeBaseURL(ctx), callErr)
 	// A local server that stopped answering had its one retry, and says
 	// more than finalError's "cannot reach" when its process is gone.
 	if _, stopped := errors.AsType[*serverStopped](callErr); stopped {
 		return err, fmt.Errorf("agent %s call failed: %w", name, err)
 	}
-	if final := a.finalError(err); final != nil {
+	if final := a.finalErrorFor(ctx, err); final != nil {
 		return err, final
 	}
 	// The caller gave up (reader cancelled, or the whole run timed out):
@@ -1300,6 +1360,7 @@ type tries struct {
 	n, failed, limited int
 	limitedLast        bool
 	switchedFree       bool
+	switchedFallback   bool
 	looped             bool
 	// silent is how long the last attempt waited on a local server that sent
 	// nothing, 0 when it sent something; cause is the last attempt's error,
@@ -1347,7 +1408,7 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 		}
 		return nil, err
 	}
-	if refused := a.refuseAdmitted(t); refused != nil {
+	if refused := a.refuseAdmitted(ctx, t); refused != nil {
 		slot.Done(limit.Unsent, 0)
 		stageOf(ctx).queuedOnly(a.clockNow().Sub(asked))
 		return nil, refused
@@ -1369,21 +1430,24 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 	if out != nil {
 		// Counted before the slot is released, for the call it admits next
 		// to see; a failed attempt's tokens are billed all the same.
-		rec.costUSD = a.addUsage(out, viaAPI.Load())
+		rec.costUSD = a.addUsage(actx, out, viaAPI.Load())
 	}
-	callErr = a.localOutcome(ctx, t, out, heard.Load(), callErr)
+	callErr = a.localOutcome(actx, t, out, heard.Load(), callErr)
 	o, wait := outcome(callErr)
-	if a.freePool != nil && isFreeUpstreamStream429(callErr) {
-		o, wait = limit.Other, 0
+	rec.failed, rec.rateLimited = callErr != nil, o == limit.RateLimited
+	limitOutcome, limitWait := o, wait
+	if (a.activeFreePool(actx) != nil && isFreeUpstreamStream429(callErr)) ||
+		onFallbackTarget(actx) ||
+		(o == limit.RateLimited && a.skipModelRateLimit(actx)) {
+		limitOutcome, limitWait = limit.Other, 0
 	}
-	slot.Done(o, wait)
+	slot.Done(limitOutcome, limitWait)
 	if slot != nil {
 		// The limit when the call was admitted and around its outcome, as
 		// the limiter saw them: every change happens in a Done, so the
 		// stage that caused one sees it even with no later call.
 		rec.limits = []int{slot.Limit, slot.Before, slot.After}
 	}
-	rec.failed, rec.rateLimited = callErr != nil, o == limit.RateLimited
 	if out != nil {
 		u := out.Usage()
 		rec.in, rec.out, rec.reasoning, rec.cached = u.InputTokenCount, u.OutputTokenCount, u.ReasoningTokenCount, u.CachedInputTokenCount
@@ -1487,7 +1551,7 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	}
 	ctx, progress, stop := open(ctx)
 	defer stop()
-	local := localEndpoint(a.contextEndpoint)
+	local := localEndpoint(a.contextEndpoint) && !onFallbackTarget(ctx)
 	hear := func() { a.hear(ctx, heard) }
 	ctx = withHearing(ctx, hear)
 	callCtx, cancel := context.WithCancelCause(ctx)
@@ -1516,7 +1580,7 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	})
 	close(set)
 	defer silence.Stop()
-	ceilingMult := a.streamCeilingMult()
+	ceilingMult := a.streamCeilingMult(ctx)
 	ceiling := time.Duration(ceilingMult) * a.timeout
 	whole := time.AfterFunc(ceiling, func() {
 		if local && !heard.Load() {
@@ -1554,8 +1618,8 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	return out, err
 }
 
-func (a *impl) streamCeilingMult() int {
-	if a.freePool != nil {
+func (a *impl) streamCeilingMult(ctx context.Context) int {
+	if a.activeFreePool(ctx) != nil {
 		return freeStreamCeiling
 	}
 	return streamCeiling
@@ -1635,19 +1699,24 @@ var errStillStreaming error = streamDeadline("the model was still streaming")
 // finalError is err as reported to the caller when a retry cannot help it, or
 // nil when one might.
 func (a *impl) finalError(err error) error {
+	return a.finalErrorFor(context.Background(), err)
+}
+
+func (a *impl) finalErrorFor(ctx context.Context, err error) error {
+	baseURL, model := a.activeEndpointModel(ctx)
 	// A request that never reached a server is not a request that needed
 	// more time, and the retry budget here buys time: each attempt doubles
 	// the deadline. Re-dialling a host that is not there just multiplies
 	// the wait before saying so, which is how a typo in the provider URL
 	// became a 30-second pause and a syscall.
 	if unreachable(err) {
-		return providerUnreachable(a.baseURL, a.urlEnv, err)
+		return providerUnreachable(baseURL, a.urlEnv, err)
 	}
 	// A daily cap will not clear on a retry, only at the next UTC day;
 	// retrying it spent the whole doubling budget on a certain failure.
 	if strings.Contains(err.Error(), dailyLimitMarker) {
 		return fmt.Errorf("the provider's daily request limit for %s is reached; it resets at 00:00 UTC"+
-			" — add credits or set OPENAI_MODEL to a paid model: %w", a.model, err)
+			" — add credits, set model_fallback, or set OPENAI_MODEL to a paid model: %w", model, err)
 	}
 	// The same for a subscription's usage limit, which resets hours later.
 	if errors.Is(err, errSubscriptionLimit) {
@@ -1662,6 +1731,9 @@ func (a *impl) finalError(err error) error {
 		var reason string
 		if apiErr := (*openai.Error)(nil); errors.As(err, &apiErr) {
 			reason = apiErr.Message
+		}
+		if ma := modelAttemptOf(ctx); ma != nil && !ma.target.primary && ma.target.provider != "" {
+			return rejectedFallbackKey(ma.target.provider, ma.target.model, ma.target.apiKey, reason)
 		}
 		return a.rejectedKey(reason)
 	}
@@ -1678,7 +1750,7 @@ func (a *impl) finalError(err error) error {
 	// ("try disabling read_source") names a tool, not the model to change.
 	if refusesTools(err) {
 		return fmt.Errorf("%s cannot call tools, which questions about a run need;"+
-			" set OPENAI_MODEL to a model that supports tool calls: %w", a.model, err)
+			" set OPENAI_MODEL to a model that supports tool calls: %w", model, err)
 	}
 	return nil
 }
@@ -2256,8 +2328,8 @@ func (p *partialText) add(messages int, s string) string {
 
 // addUsage folds one response's provider-reported token usage into the running
 // total, and returns what it cost, priced by the transport that served the
-// attempt (pricingFor) or Go's reported balance charge.
-func (a *impl) addUsage(resp *agent.Response, viaAPI bool) float64 {
+// attempt (activePricing) or Go's reported balance charge.
+func (a *impl) addUsage(ctx context.Context, resp *agent.Response, viaAPI bool) float64 {
 	u := resp.Usage()
 	n := u.TotalTokenCount
 	if n == 0 {
@@ -2269,8 +2341,8 @@ func (a *impl) addUsage(resp *agent.Response, viaAPI bool) float64 {
 	// reached, or a view's count went back.
 	a.usageMu.Lock()
 	defer a.usageMu.Unlock()
-	usd := a.pricingFor(viaAPI).cost(u.InputTokenCount, u.OutputTokenCount)
-	if a.reportedCost {
+	usd := a.activePricing(ctx, viaAPI).cost(u.InputTokenCount, u.OutputTokenCount)
+	if openCodeGo(a.activeBaseURL(ctx)) {
 		usd = openCodeCost(resp.RawRepresentation)
 	}
 	cost := a.price(usd)
@@ -2711,12 +2783,17 @@ func (a *impl) SkipSources(skip func(url string) bool) {
 // search+scrape is available, for each search/scrape sub-step. Lines logged
 // before it was wired are handed to it first.
 func (a *impl) SetProgress(logf func(string)) {
+	a.logMu.Lock()
 	a.logf = logf
+	var early []string
 	if logf != nil {
-		for _, msg := range a.early {
+		early, a.early = a.early, nil
+	}
+	a.logMu.Unlock()
+	if logf != nil {
+		for _, msg := range early {
 			logf(msg)
 		}
-		a.early = nil
 	}
 	for _, st := range a.pageTools() {
 		st.SetLogger(logf)
@@ -2724,11 +2801,15 @@ func (a *impl) SetProgress(logf func(string)) {
 }
 
 func (a *impl) log(msg string) {
-	if a.logf != nil {
-		a.logf(msg)
-		return
+	a.logMu.Lock()
+	logf := a.logf
+	if logf == nil {
+		a.early = append(a.early, msg)
 	}
-	a.early = append(a.early, msg)
+	a.logMu.Unlock()
+	if logf != nil {
+		logf(msg)
+	}
 }
 
 // SetStatus wires the channel for transient progress. It is not part of

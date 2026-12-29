@@ -39,15 +39,20 @@ const (
 const (
 	ClaudeSubscription = "claude-subscription"
 	Ollama             = "ollama"
+	NvidiaID           = "nvidia"
+	GoogleAIStudioID   = "google-ai-studio"
 	Custom             = "custom"
 	AnthropicID        = "anthropic"
 	OpenRouterID       = "openrouter"
 )
 
-// Endpoints Catwalk leaves as "$..._ENDPOINT" placeholders.
+// Endpoints Catwalk leaves as "$..._ENDPOINT" placeholders, or that belong
+// to built-in OpenAI-compatible entries this package adds.
 const (
-	OpenAIBaseURL    = "https://api.openai.com/v1"
-	AnthropicBaseURL = "https://api.anthropic.com"
+	OpenAIBaseURL         = "https://api.openai.com/v1"
+	AnthropicBaseURL      = "https://api.anthropic.com"
+	NvidiaBaseURL         = "https://integrate.api.nvidia.com/v1"
+	GoogleAIStudioBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
 )
 
 // OllamaBaseURL is where Ollama listens unless it was told otherwise.
@@ -113,17 +118,31 @@ func transportOf(typ string) string {
 // Parse reads Catwalk's JSON into the providers deep-research can drive,
 // with this package's own entries first.
 func Parse(b []byte) ([]Provider, error) {
+	ps, _, err := parseCatwalk(b)
+	return ps, err
+}
+
+func parseCatwalk(b []byte) ([]Provider, int, error) {
 	var raw []catwalkProvider
 	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("catalog: %w", err)
+		return nil, 0, fmt.Errorf("catalog: %w", err)
 	}
 	out := []Provider{claudeSubscription(), ollama()}
+	seen := map[string]bool{}
+	fromCatwalk := 0
 	for _, p := range raw {
 		if pr, ok := convert(p); ok {
 			out = append(out, pr)
+			seen[pr.ID] = true
+			fromCatwalk++
 		}
 	}
-	return append(out, custom()), nil
+	for _, extra := range []Provider{nvidiaNIM(), googleAIStudio()} {
+		if !seen[extra.ID] {
+			out = append(out, extra)
+		}
+	}
+	return append(out, custom()), fromCatwalk, nil
 }
 
 func convert(p catwalkProvider) (Provider, bool) {
@@ -176,15 +195,47 @@ func ollama() Provider {
 	}
 }
 
+// nvidiaNIM and googleAIStudio add two OpenAI-compatible providers that offer
+// free API keys with no credit card and are absent from Catwalk's OpenAI list
+// (Catwalk lists Gemini only under the native Google transport). Prices stay
+// zero so free-tier runs are never falsely billed.
+func nvidiaNIM() Provider {
+	return Provider{
+		ID: NvidiaID, Name: "NVIDIA NIM",
+		Transport: TransportOpenAI, BaseURL: NvidiaBaseURL,
+		DefaultModel: "z-ai/glm-5.3-flash",
+		Models: []Model{
+			{ID: "z-ai/glm-5.3-flash", Name: "GLM 5.3 Flash", ContextWindow: 1048576},
+			{ID: "moonshotai/kimi-k3.1-pro", Name: "Kimi K3.1 Pro", ContextWindow: 1048576},
+			{ID: "minimaxai/minimax-m3.1-flash", Name: "MiniMax M3.1 Flash", ContextWindow: 1000000},
+			{ID: "qwen/qwen4-35b-a3b", Name: "Qwen 4 35B A3B", ContextWindow: 1048576},
+			{ID: "nvidia/nemotron-3.5-super-vl-120b-a12b", Name: "Nemotron 3.5 Super VL 120B", ContextWindow: 1048576},
+			{ID: "nvidia/nemotron-3.5-lightning-30b-a3b", Name: "Nemotron 3.5 Lightning 30B", ContextWindow: 1048576},
+		},
+	}
+}
+
+func googleAIStudio() Provider {
+	return Provider{
+		ID: GoogleAIStudioID, Name: "Google AI Studio",
+		Transport: TransportOpenAI, BaseURL: GoogleAIStudioBaseURL,
+		DefaultModel: "gemini-3.5-flash",
+		Models: []Model{
+			{ID: "gemini-3.5-flash", Name: "Gemini 3.5 Flash", ContextWindow: 1048576},
+			{ID: "gemini-3.5-flash-lite", Name: "Gemini 3.5 Flash Lite", ContextWindow: 1048576},
+			{ID: "gemini-3.8-flash", Name: "Gemini 3.8 Flash", ContextWindow: 1048576},
+			{ID: "gemini-2.5-flash", Name: "Gemini 2.5 Flash", ContextWindow: 1048576},
+			{ID: "gemini-2.5-pro", Name: "Gemini 2.5 Pro", ContextWindow: 1048576},
+		},
+	}
+}
+
 func custom() Provider {
 	return Provider{
 		ID: Custom, Name: "Custom endpoint",
 		Transport: TransportOpenAI, Local: true,
 	}
 }
-
-// ownEntries is how many providers Parse adds to Catwalk's.
-const ownEntries = 3
 
 // Find returns the provider with id.
 func Find(ps []Provider, id string) (Provider, bool) {
@@ -235,8 +286,8 @@ func parsed(b []byte) []Provider {
 	if len(b) == 0 {
 		return Embedded()
 	}
-	ps, err := Parse(b)
-	if err != nil || len(ps) <= ownEntries {
+	ps, fromCatwalk, err := parseCatwalk(b)
+	if err != nil || fromCatwalk == 0 {
 		return Embedded()
 	}
 	if a, ok := Find(ps, AnthropicID); ok {

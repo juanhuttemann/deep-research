@@ -309,10 +309,10 @@ func TestAttemptPricedByItsTransport(t *testing.T) {
 	}
 	a := &impl{pricing: Pricing{InPer1M: 2, OutPer1M: 10}, subscription: &claudeCode{}}
 	a.subscription.limited.Store(true) // another call hit the limit
-	if cost := a.addUsage(resp, false); cost != 0 {
+	if cost := a.addUsage(context.Background(), resp, false); cost != 0 {
 		t.Errorf("a subscription attempt cost $%v after the switch, want nothing", cost)
 	}
-	if cost := a.addUsage(resp, true); cost != 2 {
+	if cost := a.addUsage(context.Background(), resp, true); cost != 2 {
 		t.Errorf("an API attempt cost $%v, want $2", cost)
 	}
 	if s := a.Spending(); s.CostUSD != 2 {

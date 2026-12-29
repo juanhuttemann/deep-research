@@ -236,7 +236,7 @@ func (a *impl) effortFallback(req *http.Request, next option.MiddlewareNext) (*h
 	if level == "" {
 		return next(withBody(req, body))
 	}
-	if a.freePool == nil && a.refused.has(level) {
+	if a.singleModel() && a.refused.has(level) {
 		return next(withBody(req, without))
 	}
 	resp, err := next(withBody(req, body))
@@ -246,7 +246,7 @@ func (a *impl) effortFallback(req *http.Request, next option.MiddlewareNext) (*h
 	}
 	_ = resp.Body.Close()
 	resp, err = next(withBody(req, without))
-	if err == nil && resp.StatusCode < http.StatusMultipleChoices && a.freePool == nil {
+	if err == nil && resp.StatusCode < http.StatusMultipleChoices && a.singleModel() {
 		a.refused.add(level)
 		what := "reasoning effort " + level
 		if level == "default" {

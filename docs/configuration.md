@@ -65,10 +65,11 @@ until a `.env` edit changes a variable it sees:
 
 Providers come from [Catwalk](https://github.com/charmbracelet/catwalk)'s
 catalog, limited to OpenAI, OpenRouter and OpenAI-compatible ones, and
-Anthropic and Anthropic-compatible ones (Kimi, MiniMax), plus the Claude
-subscription through Claude Code, a local Ollama, and a custom
-OpenAI-compatible endpoint (vLLM, LM Studio, llama.cpp). The last two list
-their models from `/models`. `login` refreshes
+Anthropic and Anthropic-compatible ones (Kimi, MiniMax), plus built-in
+OpenAI-compatible entries for NVIDIA NIM (`nvidia`) and Google AI Studio
+(`google-ai-studio`), the Claude subscription through Claude Code, a local
+Ollama, and a custom OpenAI-compatible endpoint (vLLM, LM Studio, llama.cpp).
+The last two list their models from `/models`. `login` refreshes
 the built-in copy when online. Only the Claude subscription entry (or
 `provider: claude` without login) bills a Claude plan; Anthropic, Kimi and
 MiniMax use the key.
@@ -85,6 +86,7 @@ setup choices.
 | `OPENAI_API_KEY` | LLM API key when none is stored; free at <https://openrouter.ai/keys> | — (required) |
 | `OPENAI_BASE_URL` | LLM endpoint (any OpenAI-compatible API) | `https://openrouter.ai/api/v1` |
 | `OPENAI_MODEL` | model | `openrouter/free` |
+| `DEEP_RESEARCH_MODEL_FALLBACK` | [backup OpenAI-compatible providers](#falling-back-to-another-model-provider), comma-separated (`provider` or `provider:model`), tried when the primary fails; `off` disables | none |
 | `DEEP_RESEARCH_HARNESS` | set by a host program that answers drsh's model calls locally (the Pi extension sets `Pi`); reports name the model `Pi <id> (<provider>)`. Not for drsh alone | — |
 | `DEEP_RESEARCH_UPSTREAM_ENDPOINT`, `DEEP_RESEARCH_UPSTREAM_TRANSPORT` | the harness's stable upstream endpoint and transport (`baseUrl` and `api` in Pi), used to key the cached vision probe independently of the loopback bridge port. Not for drsh alone | — |
 | `SEARXNG_URL` | one URL, a comma-separated list, `auto` (public instances) or `off` | `auto` |
@@ -102,7 +104,7 @@ setup choices.
 | `BRAVE_API_KEY` | [Brave Search API](https://brave.com/search/api/) key | — |
 
 Each also works in `config.yaml` as the lower-case key (`openai_base_url`,
-`openai_model`, `harness`, `searxng_url`, `firecrawl_url`,
+`openai_model`, `model_fallback`, `harness`, `searxng_url`, `firecrawl_url`,
 `firecrawl_api_key`, `search_engine`, `search_fallback`, `scraper`, `exa_api_key`,
 `tavily_api_key`, `brave_api_key`, `degoog_url`, `degoog_api_key`,
 `openserp_url`, `openserp_engines`,
@@ -253,9 +255,44 @@ a run takes at most 35 in quick, 39 in standard and 47 in deep. Retries,
 [report images](usage.md#report-images) and more sub-topics than the depth
 plans add to these. An instant run takes 1, or 2 if its search fails. `drsh doctor`
 shows the figure for your setup and an OpenRouter key's usage and free
-requests left. A per-minute 429 waits for `Retry-After`; the daily cap
-(`free-models-per-day`) fails at once.
+requests left. A per-minute 429 waits for `Retry-After` (or switches immediately if a ready
+`model_fallback` is configured); the daily cap (`free-models-per-day`) fails at
+once unless `model_fallback` is set.
 Error messages leave out URL userinfo.
+
+### Falling back to another model provider
+
+`model_fallback` (or `DEEP_RESEARCH_MODEL_FALLBACK`) lists backup
+OpenAI-compatible providers to try, in order, when the primary provider hits a
+daily request cap, auth/billing/missing-model error (`401`/`402`/`403`/`404`),
+rate limit (`429`), request timeout (`408`), server outage (`500`/`502`/`503`/`504`),
+stream error, timeout, unreachable host, repetition loop or output cut-off.
+Unset (or `off`), no backup provider is ever called.
+
+Each entry is a catalog provider ID (using that provider's default model) or
+`provider:model`:
+
+```yaml
+model_fallback:
+  - nvidia
+  - google-ai-studio:gemini-3.5-flash
+```
+
+Store each backup provider's key once with `drsh login` (picking `nvidia` for a
+free key from <https://build.nvidia.com> or `google-ai-studio` for a free key
+from <https://aistudio.google.com/apikey>, or scripted with
+`drsh login --provider nvidia --model z-ai/glm-5.3-flash --key-stdin`); because
+`drsh login` also sets that provider active, switch back to your primary
+afterward with `drsh model` (local `ollama:<model>` needs no key). Every key
+stays bound to its own endpoint and is never sent to another provider, and
+fallback requests never forward primary custom headers or organization/project
+headers. When a provider fails, drsh rests it (2 minutes for rate limits,
+408/5xx, timeouts and stream errors; 15 minutes for unreachable hosts,
+repetition loops, stream ceilings and output cut-offs; 24 hours for daily
+limits and 401/402/403/404) so the rest of the run moves straight to the
+working backup. `model_fallback` applies to OpenAI-compatible primary providers
+(`provider: openai`); set `DEEP_RESEARCH_MODEL_FALLBACK=off` for a run on
+`provider: claude`.
 
 ### Claude
 
