@@ -615,14 +615,16 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 		env = env.WithDegoogKeys(st.degoog)
 	}
 	cfg, err := env.WithSearch(full, d.services.Keys, st.store)
+	if !cfg.SearchEnabled() {
+		// Nothing searches, so there is no query to check; drsh doctor reads
+		// a page as the URLs the model suggests are fetched. Before err: the
+		// page reader's key is not needed to turn search off, so one that
+		// cannot be read does not stop that.
+		return true, false
+	}
 	if err != nil {
 		fmt.Fprintf(out, "  %s %s\n", styled(out, setup.Mark, "✗"), setup.Hang(err.Error(), outWidth(out), 4))
 		return false, false
-	}
-	if !cfg.SearchEnabled() {
-		// Nothing searches, so there is no query to check; drsh doctor reads
-		// a page as the URLs the model suggests are fetched.
-		return true, false
 	}
 	fmt.Fprintln(out, styled(out, setup.Dim, "checking: one query to each search engine and one page read…"))
 	fmt.Fprintln(out)

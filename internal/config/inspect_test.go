@@ -311,8 +311,9 @@ func TestLoadErrorStillQuotesTheValue(t *testing.T) {
 	}
 }
 
-// With search off the page reader still sends its key, and only the one
-// outside auth.json: the origin has to be the key Load gives it.
+// With search off the page reader still reads the URLs the model names. Its
+// stored key was left out: the environment's went in its place or, with none,
+// the reader had no key.
 func TestInspectScraperKeyWithSearchOff(t *testing.T) {
 	for _, c := range []struct{ scraper, variable string }{
 		{ServiceFirecrawl, "FIRECRAWL_API_KEY"}, {ServiceExa, "EXA_API_KEY"}, {ServiceTavily, "TAVILY_API_KEY"},
@@ -327,23 +328,34 @@ func TestInspectScraperKeyWithSearchOff(t *testing.T) {
 		if err := store.SetService(c.scraper, "stored", base); err != nil {
 			t.Fatal(err)
 		}
-		want := ServiceKey{c.scraper, KeyOrigin{Source: KeyNone}}
-		if in := inspect(t); !slices.Equal(in.ServiceKeys, []ServiceKey{want}) {
-			t.Errorf("%s, stored key alone: %+v, want %+v", c.scraper, in.ServiceKeys, want)
+		check := func(when, key string, origin KeyOrigin) Inspection {
+			t.Helper()
+			cfg, err := Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.FirecrawlAPIKey + cfg.ExaAPIKey + cfg.TavilyAPIKey; got != key {
+				t.Errorf("%s, %s: a run sends %q, want %q", c.scraper, when, got, key)
+			}
+			in := inspect(t)
+			if want := []ServiceKey{{c.scraper, origin}}; !slices.Equal(in.ServiceKeys, want) {
+				t.Errorf("%s, %s: %+v, want %+v", c.scraper, when, in.ServiceKeys, want)
+			}
+			return in
 		}
+		check("stored key alone", "stored", KeyOrigin{Source: agent.KeyFromLogin})
+
 		t.Setenv(c.variable, "from-env")
-		cfg, err := Load()
-		if err != nil {
+		in := check("both keys", "stored", KeyOrigin{Source: agent.KeyFromLogin})
+		if len(in.Environment) != 1 || *in.Environment[0].KeyUsed {
+			t.Errorf("%s: environment = %+v, want the key not used", c.scraper, in.Environment)
+		}
+
+		// Entered for another address, the stored key does not go to this one.
+		if err := store.SetService(c.scraper, "stored", "https://other.example"); err != nil {
 			t.Fatal(err)
 		}
-		if key := cfg.FirecrawlAPIKey + cfg.ExaAPIKey + cfg.TavilyAPIKey; key != "from-env" {
-			t.Fatalf("%s: a run sends %q", c.scraper, key)
-		}
-		want.KeyOrigin = KeyOrigin{Source: "the environment", Variable: c.variable}
-		in := inspect(t)
-		if !slices.Equal(in.ServiceKeys, []ServiceKey{want}) {
-			t.Errorf("%s: %+v, want %+v", c.scraper, in.ServiceKeys, want)
-		}
+		in = check("stored for another address", "from-env", KeyOrigin{Source: "the environment", Variable: c.variable})
 		if len(in.Environment) != 1 || !*in.Environment[0].KeyUsed {
 			t.Errorf("%s: environment = %+v, want the key used", c.scraper, in.Environment)
 		}

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -469,6 +470,53 @@ func TestSearchFallbackSetting(t *testing.T) {
 	}
 }
 
+// TestSearchOffResolvesOnlyTheReadersKey: with search off a run needs the
+// reader's stored key alone. One that cannot be read stops it; a vault locked
+// on any other service's, a fallback engine's included, does not.
+func TestSearchOffResolvesOnlyTheReadersKey(t *testing.T) {
+	clearSearchEnv(t)
+	t.Setenv("OPENAI_API_KEY", "sk")
+	const locked = "!exit 1"
+	for _, tc := range []struct {
+		name, off, exa, tavily string
+		wantErr                bool
+	}{
+		{"others locked", "search_engine: off\n", locked, "tavily-stored", false},
+		{"others locked, searxng_url off", "searxng_url: off\n", locked, "tavily-stored", false},
+		{"reader locked", "search_engine: off\n", "exa-stored", locked, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+			writeFile(t, filepath.Join(dir, "config.yaml"), tc.off+"search_fallback: exa,brave\nscraper: tavily\n")
+			store, err := auth.Load(dir, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range []struct{ name, key, base string }{
+				{ServiceExa, tc.exa, agent.ExaURL}, {ServiceTavily, tc.tavily, agent.TavilyURL}, {ServiceBrave, locked, agent.BraveURL},
+			} {
+				if err := store.SetService(s.name, s.key, s.base); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err := Load()
+			if tc.wantErr {
+				if _, ok := errors.AsType[ServiceKeyError](err); !ok || !strings.Contains(err.Error(), "tavily") {
+					t.Fatalf("Load error = %v, want one about the tavily key", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.TavilyAPIKey != "tavily-stored" || cfg.ExaAPIKey != "" || cfg.BraveAPIKey != "" {
+				t.Errorf("tavily %q, exa %q, brave %q; want tavily's alone", cfg.TavilyAPIKey, cfg.ExaAPIKey, cfg.BraveAPIKey)
+			}
+		})
+	}
+}
+
 // TestLoadScraperResolvesOnlyTheReadersKey: a check of page reading runs no
 // key command but its own service's, and reads the others from nowhere.
 func TestLoadScraperResolvesOnlyTheReadersKey(t *testing.T) {
@@ -485,9 +533,10 @@ func TestLoadScraperResolvesOnlyTheReadersKey(t *testing.T) {
 		{"exa", "exa", "exa-stored", ""},
 		{"exa", "", "", ""},
 		{"exa", "direct", "", ""},
-		// A run with search off gets no stored key for the reader and stops for
-		// want of it: a check that found one would pass what cannot run.
-		{"off", "tavily", "", ""},
+		// With search off the reader reads the URLs the model names.
+		{"off", "tavily", "", "tavily-stored"},
+		{"off", "exa", "exa-stored", ""},
+		{"off", "direct", "", ""},
 	} {
 		t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", tc.engine)
 		t.Setenv("DEEP_RESEARCH_SCRAPER", tc.scraper)

@@ -1280,6 +1280,26 @@ func TestFallbackOffWithSearchOff(t *testing.T) {
 	}
 }
 
+// Turning search off checks nothing, so the page reader's stored key, which
+// runs still use then, does not have to be readable to save it.
+func TestScriptedSearchOffWithALockedReaderKey(t *testing.T) {
+	dir, _ := setupEnv(t)
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("search_engine: searxng\nscraper: tavily\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetService(config.ServiceTavily, "!exit 1", agent.TavilyURL); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "off")
+	if cfg := readConfig(t, dir); err != nil || !strings.Contains(cfg, `search_engine: "off"`) {
+		t.Errorf("%v\n%s\nconfig.yaml:\n%s", err, out, cfg)
+	}
+}
+
 // searxng_url: off, the old way to turn search off, is no address for a
 // fallback, with --no-check too: the next run refused what was saved. auto is
 // one, since it was written on purpose.

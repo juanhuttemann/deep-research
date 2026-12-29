@@ -360,19 +360,16 @@ func (c *Config) serviceSlots() []serviceSlot {
 // password manager locked on the Tavily entry must not stop a run that
 // searches with SearXNG.
 func (c Config) usesService(name string) bool {
-	s := c.Search()
-	return s.Engine != "off" && (s.Uses(name) || c.scrapesWith(name))
+	return c.Search().Uses(name) || c.scrapesWith(name)
 }
 
-// scrapesWith reports whether a run on c reads the pages its searches find
-// with the named service. With search off none does, and its stored key
-// stays unused.
+// scrapesWith reports whether a run on c reads pages with the named service:
+// those its searches find or, with search off, those the model names.
 func (c Config) scrapesWith(name string) bool {
-	s := c.Search()
 	// Brave and degoog read no pages: either as the scraper is refused for
 	// that, not after a key nothing would use was resolved.
 	reads := name != ServiceBrave && name != ServiceDegoog
-	return s.Engine != "off" && s.Scraper == name && reads
+	return c.Search().Scraper == name && reads
 }
 
 // Override is an environment variable that wins over what setup saves.

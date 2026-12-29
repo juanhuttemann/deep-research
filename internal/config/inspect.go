@@ -353,18 +353,13 @@ func (c Config) modelKeyOrigin(store *auth.Store, sel auth.Selection) KeyOrigin 
 func (c Config) serviceKeyOrigins(store *auth.Store) []ServiceKey {
 	var out []ServiceKey
 	for _, s := range c.serviceSlots() {
-		// With search off the scraper still reads the pages the model names,
-		// with the key outside auth.json: applyServiceKeys then resolves no
-		// stored one.
-		searches := c.usesService(s.name)
-		reads := effectiveScraper(c) == s.name && s.name != ServiceBrave && s.name != ServiceDegoog
-		if !searches && (c.SearchEnabled() || !reads) {
+		if !c.usesService(s.name) {
 			continue
 		}
 		o := KeyOrigin{Source: KeyNone}
 		cred, ok := store.Service(s.name)
 		switch {
-		case searches && ok && strings.TrimSpace(cred.Key) != "" && auth.SameEndpoint(cred.BaseURL, s.baseURL):
+		case ok && strings.TrimSpace(cred.Key) != "" && auth.SameEndpoint(cred.BaseURL, s.baseURL):
 			o = storedOrigin(cred)
 		case s.name == ServiceDegoog && *s.dst != "":
 			// The environment's goes to one address, config.yaml's to another.

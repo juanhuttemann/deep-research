@@ -11,6 +11,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - When your SearXNG address answers 404, as with a wrong port or path, a stopped run and `drsh doctor` now say to check `searxng_url` (`SEARXNG_URL`). When a search setting stops a run that has a `search_fallback`, both also say that the fallback is not used.
 - From a working folder reached through a symbolic link, a relative `--reports` such as `../reports` no longer makes `drsh serve` name the wrong reports folder at start, or the history save the wrong path for a finished run. Runs already in the history keep the path they were saved with.
 - `drsh setup`, `login`, `doctor` and model endpoint errors no longer show part of a password or key when the address has a comma in it or no `http://` in front, as in `user:password@host`.
+- With search off, a key `drsh setup` stored for Firecrawl, Exa or Tavily is now used when that service reads pages, ahead of the environment's. It was ignored, so the Exa and Tavily readers were refused as having no key.
 
 ## [0.93.0] - 2026-12-29
 
