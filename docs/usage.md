@@ -964,6 +964,8 @@ drsh list --mode deep --confidence low
 drsh list --blocked
 drsh list --all
 drsh list --model claude --totals
+drsh list --since 7d --totals
+drsh list --since 2026-01-01 --until 2026-01-31
 drsh list --json
 ```
 
@@ -981,6 +983,8 @@ whose `.json` is gone are hidden unless `--all`.
 | `--confidence LEVEL` | — | `high`, `medium`, `low`, `unchecked` (instant runs) or `unknown` (none recorded) |
 | `--blocked` | off | only runs with a conclusion or recommendation the fact-check did not approve |
 | `--incomplete` | off | only runs that ended with an error |
+| `--since WHEN` | — | only runs made at or after this time |
+| `--until WHEN` | — | only runs made at or before this time |
 | `--limit`, `-n N` | unlimited | newest N matches |
 | `--all` | off | include runs whose `.json` was deleted, as `[deleted]` |
 | `--totals` | off | add the tokens, estimated cost and duration of all matches, those past `--limit` included |
@@ -990,6 +994,12 @@ A run is listed when it matches every filter given, and `total` counts those
 matches before `--limit`. `--mode` leaves out older runs that recorded no
 tier, `--mode standard` included; `--blocked` leaves out runs that were never
 fact-checked.
+
+`--since` and `--until` take a date (`2026-01-31`, in local time; `--until`
+includes that whole day), an RFC 3339 time (`2026-01-31T15:04:05Z`) or an age
+counted back from now (`90m`, `24h`, `7d`). They bound `--totals` too. Older
+records with no timestamp match neither. A value in another form, or `--since`
+after `--until`, is an error and prints no list.
 
 Each `--json` entry has `timestamp`, `question`, `confidence`, `findings`,
 `fetched` and `tokens`, and when known `id`, `title`, `model`, `provider`,

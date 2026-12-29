@@ -29,15 +29,23 @@ type listOptions struct {
 	Confidence string
 	Blocked    bool
 	Incomplete bool
-	Limit      int
-	All        bool
-	JSON       bool
-	Totals     bool
+	// Since and Until bound when a run was made, both included; zero is none.
+	Since  time.Time
+	Until  time.Time
+	Limit  int
+	All    bool
+	JSON   bool
+	Totals bool
 }
 
 // filtered reports whether any flag narrows which runs match.
 func (o listOptions) filtered() bool {
-	return o.Query != "" || o.Model != "" || o.Mode != "" || o.Confidence != "" || o.Blocked || o.Incomplete
+	return o.Query != "" || o.Model != "" || o.Mode != "" || o.Confidence != "" || o.Blocked || o.Incomplete || o.dated()
+}
+
+// dated reports whether the list is bounded in time.
+func (o listOptions) dated() bool {
+	return !o.Since.IsZero() || !o.Until.IsZero()
 }
 
 // unknownConfidence is what a run that recorded no confidence is listed with.
@@ -114,6 +122,8 @@ func listCmd(load func() (Deps, error)) *cobra.Command {
 	cmd.Flags().String("confidence", "", "filter by confidence: "+strings.Join(listConfidences, " | "))
 	cmd.Flags().Bool("blocked", false, "only runs with conclusions or recommendations the fact-check did not approve")
 	cmd.Flags().Bool("incomplete", false, "only runs that ended with an error")
+	cmd.Flags().String("since", "", "only runs made at or after: YYYY-MM-DD (local time) | RFC 3339 time | age such as 24h or 7d")
+	cmd.Flags().String("until", "", "only runs made at or before, in the same forms; a date includes that whole day")
 	cmd.Flags().IntP("limit", "n", 0, "maximum number of runs to show (newest first)")
 	cmd.Flags().Bool("all", false, "include runs whose saved report file was deleted")
 	cmd.Flags().Bool("totals", false, "add the tokens, estimated cost and duration of all matching runs, those past --limit included")
@@ -141,6 +151,10 @@ func parseListOptions(cmd *cobra.Command) (listOptions, error) {
 	if err != nil {
 		return listOptions{}, err
 	}
+	since, until, err := timeRangeFlags(cmd, time.Now())
+	if err != nil {
+		return listOptions{}, err
+	}
 	return listOptions{
 		Query:      strings.TrimSpace(query),
 		Model:      strings.TrimSpace(model),
@@ -148,6 +162,8 @@ func parseListOptions(cmd *cobra.Command) (listOptions, error) {
 		Confidence: confidence,
 		Blocked:    blocked,
 		Incomplete: incomplete,
+		Since:      since,
+		Until:      until,
 		Limit:      limit,
 		All:        all,
 		JSON:       asJSON,
@@ -341,7 +357,7 @@ func filterListed(all []listed, opts listOptions) (matched []listed, hiddenDelet
 		if modelSub != "" && !strings.Contains(strings.ToLower(r.Model), modelSub) {
 			continue
 		}
-		if !matchesOutcome(r, opts) {
+		if !matchesOutcome(r, opts) || !matchesTime(r, opts) {
 			continue
 		}
 		if len(queryWords) > 0 && !matchesWords(r, queryWords) {
@@ -369,6 +385,16 @@ func matchesOutcome(r listed, opts listOptions) bool {
 		return false
 	}
 	return true
+}
+
+// matchesTime applies --since and --until. A record with no timestamp is not
+// known to be in any range, so either flag leaves it out.
+func matchesTime(r listed, opts listOptions) bool {
+	if !opts.dated() {
+		return true
+	}
+	return !r.Timestamp.IsZero() && !r.Timestamp.Before(opts.Since) &&
+		(opts.Until.IsZero() || !r.Timestamp.After(opts.Until))
 }
 
 func matchesWords(r listed, words []string) bool {

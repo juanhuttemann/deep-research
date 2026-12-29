@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -552,6 +553,143 @@ func TestListRejectsUnknownFilterValues(t *testing.T) {
 		}
 		if out != "" {
 			t.Errorf("%s %q printed to stdout: %q", c.flag, c.value, out)
+		}
+	}
+}
+
+// seedDatedHistory saves runs around 10 March 2026 local time, one with no
+// timestamp, and one made an hour ago.
+func seedDatedHistory(t *testing.T) string {
+	t.Helper()
+	dataFile := filepath.Join(t.TempDir(), "runs.jsonl")
+	run := func(id string, at time.Time) store.ResearchResult {
+		return store.ResearchResult{ID: id, ResearchResult: agent.ResearchResult{
+			Question: "question " + id, Timestamp: at, Tokens: 100}}
+	}
+	day := func(d, h, m, s, ns int) time.Time { return time.Date(2026, 3, d, h, m, s, ns, time.Local) }
+	saveTestRecords(t, dataFile,
+		run("undated", time.Time{}),
+		run("eve", day(9, 23, 59, 59, 999_999_999)),
+		run("first", day(10, 0, 0, 0, 0)),
+		run("noon", day(10, 12, 0, 0, 0)),
+		run("last", day(10, 23, 59, 59, 999_999_999)),
+		run("next", day(11, 0, 0, 0, 0)),
+		run("recent", time.Now().Add(-time.Hour)),
+	)
+	return dataFile
+}
+
+func TestListFiltersByTimeRange(t *testing.T) {
+	dataFile := seedDatedHistory(t)
+	noon := time.Date(2026, 3, 10, 12, 0, 0, 0, time.Local).UTC().Format(time.RFC3339)
+	cases := []struct {
+		args string
+		want string // ids, newest first
+	}{
+		{"", "recent next last noon first eve undated"},
+		{"--since 2026-03-10", "recent next last noon first"},
+		{"--until 2026-03-10", "last noon first eve"},
+		{"--since 2026-03-10 --until 2026-03-10", "last noon first"},
+		{"--since " + noon + " --until 2026-03-11", "next last noon"},
+		{"--until " + noon, "noon first eve"},
+		{"--since " + noon + " --until " + noon, "noon"},
+		{"--since 2h", "recent"},
+		{"--since 1d", "recent"},
+		{"--since 1d --until 2h", ""},
+		{"--since 2026-03-10 --until 2026-03-10 -q noon", "noon"},
+	}
+	for _, c := range cases {
+		t.Run(c.args, func(t *testing.T) {
+			args := strings.Fields(c.args)
+			got, _ := execListJSON(t, dataFile, append(args, "--totals")...)
+			ids := make([]string, len(got.Runs))
+			for i, r := range got.Runs {
+				ids[i] = r.ID
+			}
+			if strings.Join(ids, " ") != c.want || got.Total != len(ids) {
+				t.Errorf("json ids = %v total = %d, want %q", ids, got.Total, c.want)
+			}
+			if want := (listTotals{Runs: len(ids), Tokens: int64(100 * len(ids))}); got.Totals == nil || *got.Totals != want {
+				t.Errorf("totals = %+v, want %+v", got.Totals, want)
+			}
+			assertListText(t, dataFile, args, ids, false)
+		})
+	}
+
+	// --limit cuts what is shown, not the period's totals.
+	args := []string{"--since", "2026-03-10", "--until", "2026-03-10", "-n", "1", "--totals"}
+	got, _ := execListJSON(t, dataFile, args...)
+	if len(got.Runs) != 1 || got.Runs[0].ID != "last" || got.Total != 3 || got.Totals.Runs != 3 {
+		t.Errorf("limited = %+v totals = %+v, want the newest of 3", got, got.Totals)
+	}
+	out, _, err := execList(t, dataFile, args...)
+	if err != nil || !strings.HasSuffix(out, "\nTotal: 3 runs | Tokens: 300\n") {
+		t.Errorf("text totals: err=%v out=%q", err, out)
+	}
+}
+
+func TestListRejectsInvalidTimeRange(t *testing.T) {
+	dataFile := seedDatedHistory(t)
+	for _, flag := range []string{"--since", "--until"} {
+		for _, bad := range []string{"", "yesterday", "2026-02-30", "2026-3-1", "2026-03-01T10:00",
+			"2026-03-10T12:00:00+05:60", "2026-03-10T12:00:00+24:00", "2026-03-10T1:00:00Z", "2026-03-10T12:00:00,5Z",
+			"7", "d", "-7d", "-24h", "1.5d", "99999999999d"} {
+			for _, extra := range [][]string{{"--json"}, {"--totals"}} {
+				out, _, err := execList(t, dataFile, append([]string{flag + "=" + bad}, extra...)...)
+				if want := fmt.Sprintf("invalid %s %q (want YYYY-MM-DD", flag, bad); err == nil || !strings.HasPrefix(err.Error(), want) {
+					t.Errorf("%s=%q: err = %v, want %s", flag, bad, err, want)
+				}
+				if out != "" {
+					t.Errorf("%s=%q printed to stdout: %q", flag, bad, out)
+				}
+			}
+		}
+	}
+
+	for _, c := range [][2]string{
+		{"2026-03-11", "2026-03-10"},
+		{"1h", "2h"},
+		{"2026-03-10T12:00:01Z", "2026-03-10T12:00:00Z"},
+		{"24h", "2026-03-10"},
+	} {
+		out, _, err := execList(t, dataFile, "--since", c[0], "--until", c[1], "--json")
+		if want := "--since " + c[0] + " is after --until " + c[1]; err == nil || err.Error() != want {
+			t.Errorf("%v: err = %v, want %s", c, err, want)
+		}
+		if out != "" {
+			t.Errorf("%v printed to stdout: %q", c, out)
+		}
+	}
+}
+
+func TestParseTimeBound(t *testing.T) {
+	cairo, err := time.LoadLocation("Africa/Cairo")
+	if err != nil {
+		t.Skipf("no time zone data: %v", err)
+	}
+	// Cairo's clocks went from 00:00 to 01:00 on 26 April 2024, so that day has
+	// 23 hours and no midnight.
+	now := time.Date(2024, 4, 27, 15, 0, 0, 0, cairo)
+	cases := []struct {
+		in       string
+		endOfDay bool
+		want     string // UTC
+	}{
+		{"2024-04-25", false, "2024-04-24T22:00:00Z"},
+		{"2024-04-25", true, "2024-04-25T21:59:59.999999999Z"},
+		{"2024-04-26", false, "2024-04-25T22:00:00Z"},
+		{"2024-04-26", true, "2024-04-26T20:59:59.999999999Z"},
+		{"2024-04-26T10:00:00+05:00", true, "2024-04-26T05:00:00Z"},
+		{"2024-04-26T10:00:00.25-23:59", false, "2024-04-27T09:59:00.25Z"},
+		{"90m", false, "2024-04-27T10:30:00Z"},
+		// Days keep the clock time; hours are elapsed time.
+		{"2d", false, "2024-04-25T13:00:00Z"},
+		{"48h", false, "2024-04-25T12:00:00Z"},
+	}
+	for _, c := range cases {
+		got, err := parseTimeBound(c.in, now, c.endOfDay)
+		if err != nil || got.UTC().Format(time.RFC3339Nano) != c.want {
+			t.Errorf("parseTimeBound(%q, end %v) = %v, %v, want %s", c.in, c.endOfDay, got.UTC(), err, c.want)
 		}
 	}
 }
