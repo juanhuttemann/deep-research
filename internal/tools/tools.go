@@ -566,6 +566,9 @@ type httpError struct {
 	// with 401 is no word on the page, and taken for one it named an
 	// unrelated site as refusing readers (Refused) or a page as gone.
 	Service bool
+	// OwnSearXNG is set when one of the reader's own SearXNG addresses gave
+	// the status: a 404 there is an address to fix (notFoundSearXNG).
+	OwnSearXNG bool
 }
 
 func (e *httpError) Error() string {

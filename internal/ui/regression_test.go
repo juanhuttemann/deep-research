@@ -9811,3 +9811,33 @@ func TestStartHeadingNeverCutsTheEngines(t *testing.T) {
 		}
 	}
 }
+
+// A SearXNG address that answers 404 stopped the plan with "a search setting
+// needs fixing" and named neither the setting nor why the fallback was unused.
+func TestSearXNG404StopsThePlanningWithItsFix(t *testing.T) {
+	var asked atomic.Int32
+	missing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "nope", http.StatusNotFound)
+	}))
+	t.Cleanup(missing.Close)
+	fallback := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+	t.Cleanup(fallback.Close)
+	st, err := tools.NewSearchToolsFrom(tools.Options{Engine: "searxng", SearXNGURL: missing.URL, Fallback: "openserp", OpenSERPURL: fallback.URL}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, setting := st.Leads(context.Background(), "q", 3)
+	_, err = Run(context.Background(), Options{Question: "How do fjords form?", PlanOnly: true, JSONL: true, Stdout: io.Discard, Stderr: io.Discard,
+		Assistant: &unsetPlanner{fakeAssistant: &fakeAssistant{}, err: setting}})
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{settingStop, "status 404", "Check that searxng_url (SEARXNG_URL) is a SearXNG's address", "instead of falling back, so openserp was not asked"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q lacks %q", err, want)
+		}
+	}
+	if asked.Load() != 0 {
+		t.Errorf("the fallback was asked %d times", asked.Load())
+	}
+}

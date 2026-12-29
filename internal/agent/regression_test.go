@@ -3469,3 +3469,49 @@ func TestShownHostHasNoCredentials(t *testing.T) {
 		}
 	}
 }
+
+// Doctor showed a healthy fallback under a search setting that a run stops
+// at, and gave no next step for a SearXNG address that answers 404.
+func TestDoctorSaysARunStopsAtASetting(t *testing.T) {
+	serve := func(code int, body string) string {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	const results = `{"results":[{"url":"https://a.example","title":"a"}],"engineTimings":[]}`
+	missing, down, ok := serve(404, "nope"), serve(502, ""), serve(200, results)
+	bare := serve(200, `{"results":[],"engineTimings":[]}`)
+	for name, tc := range map[string]struct {
+		cfg       Config
+		note, fix string
+	}{
+		"SearXNG 404": {Config{SearXNGURL: missing, SearchFallback: "degoog", DegoogURL: ok},
+			"; a run stops at this setting instead of searching with degoog", "check that searxng_url (SEARXNG_URL)"},
+		"another setting": {Config{SearchEngine: "degoog", DegoogURL: bare, SearchFallback: "searxng", SearXNGURL: ok},
+			"; a run stops at this setting instead of searching with searxng", "install a web engine in degoog"},
+		"no fallback answered": {Config{SearXNGURL: missing, SearchFallback: "degoog", DegoogURL: down},
+			"", "check that searxng_url (SEARXNG_URL)"},
+		"no fallback": {Config{SearXNGURL: missing}, "", "check that searxng_url (SEARXNG_URL)"},
+	} {
+		tc.cfg.ModelCallTimeout = time.Second
+		c := CheckSearch(context.Background(), tc.cfg)[0]
+		if c.OK || !strings.HasSuffix(c.Detail, tc.note) || strings.Contains(c.Detail, "a run stops") != (tc.note != "") || !strings.HasPrefix(c.Fix, tc.fix) {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+}
+
+// The setting can be a fallback's own, with the first engine only down.
+func TestDoctorNamesTheFallbackARunStopsAt(t *testing.T) {
+	bad := fmt.Errorf("%w: key", tools.ErrSearchConfig)
+	engines := []tools.Searcher{slowEngine{name: "searxng"}, slowEngine{name: "exa"}, slowEngine{name: "brave"}}
+	checks := make([]Check, 3)
+	excuseFallbacks(checks, []error{errors.New("down"), bad, nil}, engines)
+	if checks[0].OK || checks[0].Detail != "; a run stops at exa's setting instead of searching with brave" {
+		t.Errorf("%+v", checks[0])
+	}
+}

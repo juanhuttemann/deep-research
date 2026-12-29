@@ -649,10 +649,23 @@ func EnginesDownFix(err error) string {
 		" or choose another engine: drsh setup search"
 }
 
+// notFoundSearXNG reports whether the reader's own SearXNG address answered
+// 404, which a SearXNG never does to a search: the port or the path is wrong.
+// Of several addresses all must, since one that failed otherwise has its own
+// next step.
+func notFoundSearXNG(err error) bool {
+	if pe, ok := errors.AsType[*poolError](err); ok {
+		return len(pe.errs) > 0 && len(pe.errs) == pe.total &&
+			!slices.ContainsFunc(pe.errs, func(e error) bool { return !notFoundSearXNG(e) })
+	}
+	he, ok := errors.AsType[*httpError](err)
+	return ok && he.OwnSearXNG && he.Code == http.StatusNotFound
+}
+
 // EngineFix is the next step after a failed search that the engine in use has
 // one of its own for, or "". Doctor and a stopped run both give it.
 func EngineFix(err error) string {
-	if errors.Is(err, errNotSearXNG) {
+	if errors.Is(err, errNotSearXNG) || notFoundSearXNG(err) {
 		return "check that searxng_url (SEARXNG_URL) is a SearXNG's address and that its page searches"
 	}
 	return cmp.Or(DegoogFix(err), OpenSERPFix(err), EnginesDownFix(err))
@@ -872,7 +885,7 @@ func (c *SearXNGClient) get(ctx context.Context, base, query string, asJSON bool
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
-		var err error = &httpError{Code: resp.StatusCode, Body: withoutSecrets(base, strings.TrimSpace(string(body)))}
+		var err error = &httpError{Code: resp.StatusCode, Body: withoutSecrets(base, strings.TrimSpace(string(body))), OwnSearXNG: !c.Public}
 		if rested {
 			err = &restedAlready{err: err}
 		}

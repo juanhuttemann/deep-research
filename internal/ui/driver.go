@@ -1928,7 +1928,7 @@ const settingStop = "a search setting needs fixing"
 // noSearch is the error of a run that stopped because no search answered,
 // led by lead and ending on what to check for the way it failed.
 func noSearch(lead string, err error) error {
-	f := &Failure{Problem: lead, Cause: err}
+	f := &Failure{Problem: lead, Cause: err, Reason: tools.SettingStopNote(err)}
 	if fs := tools.EngineFailures(err); fs != nil {
 		// Each engine failed its own way, and the cause names them all.
 		if last := fs[len(fs)-1]; tools.SettingFailure(last.Err) {

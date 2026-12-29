@@ -508,11 +508,15 @@ func tenths(d time.Duration) time.Duration { return d.Round(100 * time.Milliseco
 
 // excuseFallbacks makes warnings of the engines that failed where a run would
 // still search, and has the search line name the engine it would use: the
-// first that answered, unless one before it failed on a setting, which a run
-// stops at.
+// first that answered. When one before it failed on a setting, a run stops
+// there: the failures stand, and the search line says so (noteSettingStop).
 func excuseFallbacks(checks []Check, errs []error, engines []tools.Searcher) {
 	uses := slices.Index(errs, nil)
-	if uses < 0 || slices.ContainsFunc(errs[:uses], tools.SettingFailure) {
+	if uses < 0 {
+		return
+	}
+	if stop := slices.IndexFunc(errs[:uses], tools.SettingFailure); stop >= 0 {
+		noteSettingStop(&checks[0], stop, engines[stop].Name(), engines[uses].Name())
 		return
 	}
 	for i, err := range errs {
@@ -523,6 +527,17 @@ func excuseFallbacks(checks []Check, errs []error, engines []tools.Searcher) {
 	if uses > 0 {
 		checks[0].Detail += "; a run searches with " + engines[uses].Name() + " instead"
 	}
+}
+
+// noteSettingStop says on the search line that a run stops at the setting of
+// the engine at index stop, though answers did answer: its ✓ alone read as a
+// fallback the run would use.
+func noteSettingStop(c *Check, stop int, engine, answers string) {
+	at := "this setting"
+	if stop > 0 {
+		at = engine + "'s setting"
+	}
+	c.Detail += "; a run stops at " + at + " instead of searching with " + answers
 }
 
 // CheckScraper is doctor's scraper check alone: one page read through it.

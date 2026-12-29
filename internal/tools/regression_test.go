@@ -2568,3 +2568,59 @@ func TestDirectPDFCharacterMapKeepsItsLimits(t *testing.T) {
 		}
 	}
 }
+
+// A 404 from the reader's own SearXNG stopped a run with fallbacks and gave no
+// next step. Only their own address is theirs to check: a public instance's is
+// not, nor is another service's 404, nor a pool where one failed otherwise.
+func TestOwnSearXNG404SaysWhichAddressToCheck(t *testing.T) {
+	missing := newFakeEngine(t, http.StatusNotFound, "nope")
+	limited := newFakeEngine(t, http.StatusTooManyRequests, "")
+	const fix = "searxng_url (SEARXNG_URL)"
+	for name, tc := range map[string]struct {
+		urls   string
+		public bool
+		want   bool
+	}{
+		"one":               {missing.URL, false, true},
+		"all of several":    {missing.URL + "," + missing.URL + "/x", false, true},
+		"one of several":    {missing.URL + "," + limited.URL, false, false},
+		"a public instance": {missing.URL, true, false},
+		"public instances":  {missing.URL + "," + missing.URL + "/x", true, false},
+	} {
+		c := NewSearXNGClient(tc.urls, 0)
+		c.Public = tc.public
+		_, err := c.Search(context.Background(), "q")
+		if err == nil {
+			t.Fatalf("%s: no error", name)
+		}
+		if got := EngineFix(err); strings.Contains(got, fix) != tc.want {
+			t.Errorf("%s: fix %q for %v", name, got, err)
+		}
+	}
+	if got := EngineFix(&httpError{Code: http.StatusNotFound, Keyed: true, Service: true}); got != "" {
+		t.Errorf("a hosted engine's 404: fix %q", got)
+	}
+}
+
+// The note that a run did not fall back names the engine left unasked, and
+// is absent where there was none left or the failure was no setting.
+func TestSettingStopNoteNamesTheEngineNotAsked(t *testing.T) {
+	missing, down := newFakeEngine(t, http.StatusNotFound, "nope"), newFakeEngine(t, http.StatusBadGateway, "")
+	for name, tc := range map[string]struct {
+		o    Options
+		want string
+	}{
+		"first":      {Options{SearXNGURL: missing.URL, Fallback: "degoog", DegoogURL: down.URL}, "degoog was not asked"},
+		"last":       {Options{Engine: "degoog", DegoogURL: down.URL, Fallback: "searxng", SearXNGURL: missing.URL}, ""},
+		"no setting": {Options{SearXNGURL: down.URL, Fallback: "degoog", DegoogURL: down.URL}, ""},
+	} {
+		st, err := NewSearchToolsFrom(tc.o, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = st.Search(context.Background(), "q", nil)
+		if got := SettingStopNote(err); err == nil || (got == "") != (tc.want == "") || !strings.HasSuffix(got, tc.want) {
+			t.Errorf("%s: note %q for %v", name, got, err)
+		}
+	}
+}

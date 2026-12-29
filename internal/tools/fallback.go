@@ -183,7 +183,11 @@ func (s *SearchTools) chainSearch(ctx context.Context, query string, domains []s
 		}
 		failed.add(EngineFailure{Engine: m.engine.Name(), Err: err})
 		if SettingFailure(err) {
-			return nil, last, &settingError{err: failed.one()}
+			stop := &settingError{err: failed.one()}
+			if i+1 < len(c.members) {
+				stop.unasked = c.members[i+1].engine.Name()
+			}
+			return nil, last, stop
 		}
 		if benches(ctx, err) {
 			failed.failures[len(failed.failures)-1].told = m.rest(c.clock(), err)
@@ -203,7 +207,11 @@ func FoundNothing(err error) bool {
 // settingError is a search with fallbacks that ended on a setting to fix. It
 // matches ErrSearchConfig, so that no URL suggested by the model stands in for
 // the search either.
-type settingError struct{ err error }
+type settingError struct {
+	err error
+	// unasked is the engine that would have been asked next, "" after the last.
+	unasked string
+}
 
 func (e *settingError) Error() string   { return e.err.Error() }
 func (e *settingError) Unwrap() []error { return []error{ErrSearchConfig, e.err} }
@@ -213,6 +221,18 @@ func (e *settingError) Unwrap() []error { return []error{ErrSearchConfig, e.err}
 func SettingStopped(err error) bool {
 	_, ok := errors.AsType[*settingError](err)
 	return ok
+}
+
+// SettingStopNote says that the search ended at a setting to fix instead of
+// going on to the next engine, or is "" for any other failure and for a
+// setting of the last engine, after which there was none to ask. Without it, a
+// working fallback read as one that was tried or forgotten.
+func SettingStopNote(err error) string {
+	se, ok := errors.AsType[*settingError](err)
+	if !ok || se.unasked == "" {
+		return ""
+	}
+	return "A run stops at a setting to fix instead of falling back, so " + se.unasked + " was not asked"
 }
 
 // memberSearch is a query to member i. It waits out a pause of that engine's
