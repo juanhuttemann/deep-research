@@ -11,6 +11,7 @@ import (
 
 const (
 	evalTestURL       = "/examples/fact-check-test/"
+	evalTestMDURL     = "/examples/fact-check-test.md"
 	evalTestNavLabel  = "20-run test"
 	evalTestTitle     = "20-run fact-check test: 0 real catches, 17 false alarms"
 	evalTestHeadTitle = "20-run fact-check test: 0 real catches, 17 false alarms"
@@ -358,5 +359,28 @@ func buildEvalTest(home string) error {
 		c.total,
 		renderWorseCases(runs), renderRunTable(runs), flaggedHTML)
 
+	if err := write(strings.TrimPrefix(evalTestMDURL, "/"), renderEvalTestMarkdown(runs, c)); err != nil {
+		return err
+	}
 	return pageWith(home, evalTestURL, evalTestHeadTitle, evalTestDesc, "", evalTestJSONLD(), body.String())
+}
+
+func renderEvalTestMarkdown(runs map[string]evalRunData, c evalCounts) string {
+	var b strings.Builder
+	decided := c.total - c.unclear
+	fmt.Fprintf(&b, "# %s\n\n%s\n\n", evalTestTitle, evalTestDesc)
+	fmt.Fprintf(&b, "## Totals\n\n- Questions run: %d (drsh 0.87.0, `deepseek/deepseek-v4.1-flash-1214`, `--mode standard --clarify=off`)\n", c.runs)
+	fmt.Fprintf(&b, "- Flagged items reviewed: %d\n- Real catches: %d\n- Minor catches: %d\n- Unclear: %d\n- False alarms: %d/%d (%d%% all; %d/%d, %d%% excluding unclear)\n\n",
+		c.total, c.real, c.minor, c.unclear, c.falseAlarms, c.total, roundPct(c.falseAlarms, c.total), c.falseAlarms, decided, roundPct(c.falseAlarms, decided))
+	b.WriteString("## All 20 runs\n\n| Run | Date | Question | Claims | JSON |\n| --- | --- | --- | --- | --- |\n")
+	for _, m := range evalRuns {
+		r := runs[m.id]
+		fmt.Fprintf(&b, "| %s (%s) | %s | %s | %d | %s/eval/runs/%s |\n",
+			m.id, m.batch, r.sample.Timestamp.Format(time.DateOnly), strings.ReplaceAll(r.sample.Question, "|", "\\|"), len(r.sample.Analysis.Claims), origin, m.file)
+	}
+	b.WriteString("\n## Flagged items\n\n| # | Run | Item | Label | Reason |\n| --- | --- | --- | --- | --- |\n")
+	for i, it := range evalItems {
+		fmt.Fprintf(&b, "| %d | %s | `%s` | %s | %s |\n", i+1, it.runID, it.itemID, it.label, strings.ReplaceAll(it.reason, "|", "\\|"))
+	}
+	return b.String()
 }

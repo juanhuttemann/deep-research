@@ -596,3 +596,29 @@ func TestDefaultTrialRunsAreStrippedAndValid(t *testing.T) {
 		t.Errorf("JSON-LD url = %v, want %s", doc["url"], origin+defaultTrialURL)
 	}
 }
+
+func TestLLMsTxtLinksExistingMarkdownFiles(t *testing.T) {
+	t.Chdir("../..")
+	if err := build(); err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	raw := read("dist/site/llms.txt")
+	linkRe := regexp.MustCompile(`\((https://drsh\.app/[^)]+)\)`)
+	matches := linkRe.FindAllStringSubmatch(raw, -1)
+	if len(matches) < len(guides)+len(examples)+2 {
+		t.Fatalf("llms.txt has %d links, want at least %d", len(matches), len(guides)+len(examples)+2)
+	}
+	for _, m := range matches {
+		u := m[1]
+		if !strings.HasSuffix(u, ".md") {
+			t.Errorf("llms.txt link %q does not point to a .md file", u)
+		}
+		rel := strings.TrimPrefix(u, origin+"/")
+		if _, err := os.Stat("dist/site/" + rel); err != nil {
+			t.Errorf("llms.txt target dist/site/%s missing: %v", rel, err)
+		}
+	}
+	if _, err := os.Stat("dist/site/llms-full.txt"); err != nil {
+		t.Errorf("dist/site/llms-full.txt missing: %v", err)
+	}
+}

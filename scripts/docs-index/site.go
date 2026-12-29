@@ -29,6 +29,7 @@ const description = "Free, open-source deep research CLI that checks claims agai
 type guide struct{ source, url, title, h1, headTitle, description, ogImage string }
 
 func (d guide) heading() string { return cmp.Or(d.h1, d.title) }
+func (d guide) mdURL() string   { return strings.TrimSuffix(d.url, "/") + ".md" }
 
 var guides = []guide{
 	{"README.md", "/docs/getting-started/", "Getting started", "Install the drsh deep research CLI", "Install drsh: deep research CLI setup", "Install drsh on Linux, macOS or Windows, choose a free or paid model and run your first cited, fact-checked research question.", ""},
@@ -166,21 +167,29 @@ func metadata() error {
 		docs = append(docs, d.source)
 	}
 	add("/docs/", docs...)
-	llms.WriteString("# drsh\n\n> " + description + "\n\n## Documentation\n\n")
+	llms.WriteString("# drsh\n\n> " + description + "\n\nFull documentation in one file: " + origin + "/llms-full.txt\n\n## Documentation\n\n")
+	var full strings.Builder
+	full.WriteString("# drsh\n\n> " + description + "\n\n")
 	for _, d := range guides {
 		add(d.url, d.source)
-		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", d.title, origin, d.url, d.description)
+		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", d.title, origin, d.mdURL(), d.description)
+		full.WriteString("\n---\n\n")
+		full.WriteString(strings.TrimSpace(read(d.source)))
+		full.WriteString("\n")
 	}
 	llms.WriteString("\n## Examples\n\n")
 	add(evalTestURL, "site/eval/runs")
-	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", evalTestTitle, origin, evalTestURL, evalTestDesc)
+	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", evalTestTitle, origin, evalTestMDURL, evalTestDesc)
 	add(defaultTrialURL, "site/eval/default-trial")
-	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", defaultTrialTitle, origin, defaultTrialURL, defaultTrialDesc)
+	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", defaultTrialTitle, origin, defaultTrialMDURL, defaultTrialDesc)
 	for _, e := range examples {
 		add(e.url(), e.source())
-		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", e.title, origin, e.url(), e.summary)
+		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", e.title, origin, e.mdURL(), e.summary)
 	}
 	if err := write("llms.txt", llms.String()); err != nil {
+		return err
+	}
+	if err := write("llms-full.txt", full.String()); err != nil {
 		return err
 	}
 	return write("sitemap.xml", sitemap.String()+"</urlset>\n")
@@ -341,7 +350,11 @@ func buildGuides(home string) error {
 	var all []entry
 	var cards strings.Builder
 	for _, d := range guides {
-		md := read(d.source)
+		rawMD := read(d.source)
+		if err := write(strings.TrimPrefix(d.mdURL(), "/"), rawMD); err != nil {
+			return err
+		}
+		md := rawMD
 		if d.source == "README.md" {
 			_, intro, ok := strings.Cut(md, "## Quick install")
 			if !ok {

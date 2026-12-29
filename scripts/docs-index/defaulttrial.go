@@ -10,6 +10,7 @@ import (
 
 const (
 	defaultTrialURL       = "/examples/default-setup-trial/"
+	defaultTrialMDURL     = "/examples/default-setup-trial.md"
 	defaultTrialNavLabel  = "10-run default trial"
 	defaultTrialTitle     = "10-run default-setup trial: 10/10 complete on free defaults"
 	defaultTrialHeadTitle = "10-run default-setup trial: 10/10 complete on v0.93.0"
@@ -306,5 +307,28 @@ func buildDefaultTrial(home string) error {
 		tot.preRotates, tot.midSwitches,
 		renderDefaultTrialTable(runs))
 
+	if err := write(strings.TrimPrefix(defaultTrialMDURL, "/"), renderDefaultTrialMarkdown(runs, tot)); err != nil {
+		return err
+	}
 	return pageWith(home, defaultTrialURL, defaultTrialHeadTitle, defaultTrialDesc, "", defaultTrialJSONLD(), body.String())
+}
+
+func renderDefaultTrialMarkdown(runs []trialRunStats, tot trialTotals) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s\n\n%s\n\n", defaultTrialTitle, defaultTrialDesc)
+	fmt.Fprintf(&b, "## Totals\n\n- Release: drsh 0.93.0 (`openrouter/free`, public web search with automatic public `degoog` fallback, `--mode standard --clarify=off`)\n")
+	fmt.Fprintf(&b, "- Runs completed: %d/%d (%d incomplete, 0 failed)\n", tot.complete, tot.runs, tot.incomplete)
+	fmt.Fprintf(&b, "- Wall time: %s–%s (median %s, total %s)\n", fmtMin(tot.minSec), fmtMin(tot.maxSec), fmtMin(tot.medSec), fmtMin(tot.totalSec))
+	fmt.Fprintf(&b, "- Citations: %d (%d full, %d snippet-only); %d/%d automatic `degoog` failovers\n", tot.citations, tot.full, tot.snippet, tot.degoogRuns, tot.runs)
+	fmt.Fprintf(&b, "- Free-model failover: %d pre-stream rotations, %d mid-stream failover; models served: %s\n", tot.preRotates, tot.midSwitches, strings.Join(tot.models, ", "))
+	fmt.Fprintf(&b, "- Tokens & model cost: %s tokens ($0)\n", fmtComma(tot.tokens))
+	fmt.Fprintf(&b, "- Claims supported: %d/%d; statements blocked: %d/%d (%d revisions)\n\n", tot.supported, tot.claims, tot.blocked, tot.statements, tot.revs)
+	b.WriteString("## All 10 runs\n\n| Run | Question | Time | Citations | Models served | Claims | Blocked | JSON |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	for _, st := range runs {
+		fmt.Fprintf(&b, "| %s | %s | %s | %d (%d full) | `%s` | %d/%d | %d/%d | %s/eval/default-trial/%s |\n",
+			st.meta.id, strings.ReplaceAll(st.run.Question, "|", "\\|"), fmtMin(st.wallSec),
+			len(st.run.Citations), st.fullCites, strings.Join(st.run.ServedBy, ", "),
+			st.supported, st.claims, st.blocked, st.statements, origin, st.meta.file)
+	}
+	return b.String()
 }

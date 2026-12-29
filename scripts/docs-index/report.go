@@ -72,6 +72,7 @@ var examples = []example{
 }
 
 func (e example) url() string    { return "/examples/" + e.slug + "/" }
+func (e example) mdURL() string  { return "/examples/" + e.slug + "/report.md" }
 func (e example) source() string { return "site/examples/" + e.slug }
 
 // The public download omits the run's raw pages and traces. Generate the
