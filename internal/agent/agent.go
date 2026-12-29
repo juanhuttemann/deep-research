@@ -1611,8 +1611,9 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 		progress(p)
 	})
 	// The provider's error for a cancelled request is "context canceled";
-	// which timer cancelled it is the part worth reporting.
-	if cause := context.Cause(callCtx); err != nil && isStreamCancel(cause) {
+	// which timer cancelled it is the part worth reporting. Also surface
+	// errLooping if the buffered stream reached EOF just after cancellation.
+	if cause := context.Cause(callCtx); (err != nil || errors.Is(cause, errLooping)) && isStreamCancel(cause) {
 		return out, cause
 	}
 	return out, err

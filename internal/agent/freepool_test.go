@@ -281,7 +281,10 @@ func TestCallWithSwitchesFreeModelOnLoopAndCutOff(t *testing.T) {
 				default:
 				}
 			}
-			_, _ = io.WriteString(w, "data: [DONE]\n\n")
+			select {
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+			}
 		case "cutoff/two:free":
 			_, _ = io.WriteString(w, "data: {\"id\":\"2\",\"model\":\"cutoff/two:free\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"partial\"},\"finish_reason\":\"length\"}]}\n\n")
 			_, _ = io.WriteString(w, "data: [DONE]\n\n")
@@ -433,6 +436,10 @@ func TestLoopingOutsideFreePoolRetriesAtMostOnce(t *testing.T) {
 				return
 			default:
 			}
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
 		}
 	}))
 	defer srv.Close()
