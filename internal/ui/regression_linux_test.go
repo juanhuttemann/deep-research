@@ -485,3 +485,126 @@ func TestKilledStartScreenLeavesTheAlternateScreen(t *testing.T) {
 		t.Error("killed at the start screen, the terminal stayed raw")
 	}
 }
+
+// stuckPlanning is a run that stops answering at one planning step.
+type stuckPlanning struct {
+	*scopingAssistant
+	step string
+}
+
+func (s stuckPlanning) wait(ctx context.Context, step string) error {
+	if s.step == step {
+		<-ctx.Done()
+	}
+	return ctx.Err()
+}
+
+func (s stuckPlanning) CheckDomains(ctx context.Context, domains []string) ([]agent.DomainCheck, error) {
+	if err := s.wait(ctx, "sources"); err != nil {
+		return nil, err
+	}
+	return s.scopingAssistant.CheckDomains(ctx, domains)
+}
+
+func (s stuckPlanning) Clarify(ctx context.Context, q string) ([]agent.Question, error) {
+	if err := s.wait(ctx, "clarify"); err != nil {
+		return nil, err
+	}
+	return s.scopingAssistant.Clarify(ctx, q)
+}
+
+func (s stuckPlanning) Plan(ctx context.Context, q string, b agent.Breadth, r []agent.Clarification) (agent.Outline, error) {
+	if err := s.wait(ctx, "plan"); err != nil {
+		return agent.Outline{}, err
+	}
+	return s.scopingAssistant.Plan(ctx, q, b, r)
+}
+
+// signalChild runs the parent test again with env set, on a terminal of its
+// own as descriptor 3, and sends it sig once shown is on the screen: a SIGINT
+// as the Ctrl-C typed there. It returns the terminal, what was written to it
+// and how the child ended.
+func signalChild(t *testing.T, env, shown string, sig syscall.Signal) (slave *os.File, out string, state *os.ProcessState) {
+	t.Helper()
+	master, slave := openPTY(t)
+	if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 40, Col: 100}); err != nil {
+		t.Skipf("TIOCSWINSZ: %v", err)
+	}
+	screen := readScreen(master)
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()[:strings.Index(t.Name(), "/")]+"$")
+	cmd.Env = append(os.Environ(), env)
+	cmd.ExtraFiles = []*os.File{slave}
+	// The terminal's own Ctrl-C reaches only the session it controls.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 3}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	kill := time.AfterFunc(20*time.Second, func() { _ = cmd.Process.Kill() })
+	defer kill.Stop()
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(screen.String(), shown); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			t.Fatalf("never showed %q: %q", shown, screen.String())
+		}
+	}
+	if sig == syscall.SIGINT {
+		_, _ = master.Write([]byte("\x03"))
+	} else {
+		_ = cmd.Process.Signal(sig)
+	}
+	_ = cmd.Wait()
+	time.Sleep(100 * time.Millisecond) // the last writes reach the master
+	return slave, screen.String(), cmd.ProcessState
+}
+
+// Between the start screen and the brief no key reader is up, so Ctrl-C is
+// a real SIGINT, and nothing held it: the process ended with the shell still
+// on a bare drsh's alternate screen. The run holds the signals from its
+// first check on, and a question's picker gives raw mode back under the same
+// hold.
+func TestSignalWhilePlanningGivesTheScreenBack(t *testing.T) {
+	const helper = "UI_KILLED_PLANNING_HELPER"
+	if step := os.Getenv(helper); step != "" {
+		tty := os.NewFile(3, "tty")
+		EnterFullscreen(tty)
+		a := stuckPlanning{&scopingAssistant{fakeAssistant: &fakeAssistant{}}, step}
+		if step == "answer" {
+			a.questions = []agent.Question{{Text: "Which kind?", Options: []string{"one", "two"}}}
+		}
+		_, _ = Run(context.Background(), Options{Question: "q", Assistant: a, Clarify: true, Domains: []string{"a.example"},
+			OutDir: t.TempDir(), Input: tty, Stdout: tty, Stderr: tty})
+		return
+	}
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	for _, tc := range []struct {
+		step, shown string
+		sig         syscall.Signal
+	}{
+		{"sources", "Checking 1 source", syscall.SIGINT},
+		{"sources", "Checking 1 source", syscall.SIGTERM},
+		{"clarify", "Checking the question", syscall.SIGINT},
+		{"clarify", "Checking the question", syscall.SIGTERM},
+		{"plan", "Planning research", syscall.SIGINT},
+		{"plan", "Planning research", syscall.SIGTERM},
+		{"answer", "Which kind?", syscall.SIGTERM},
+	} {
+		t.Run(tc.step+" "+tc.sig.String(), func(t *testing.T) {
+			slave, out, state := signalChild(t, helper+"="+tc.step, tc.shown, tc.sig)
+			if ws, ok := state.Sys().(syscall.WaitStatus); !ok || !ws.Signaled() || ws.Signal() != tc.sig {
+				t.Errorf("ended with %v, want by %v", state, tc.sig)
+			}
+			if on, off := strings.LastIndex(out, altOn), strings.LastIndex(out, altOff); on < 0 || off < on {
+				t.Fatalf("alternate screen entered at %d, left at %d: %q", on, off, out)
+			}
+			// Nothing is drawn on the shell's screen after it.
+			if !strings.HasSuffix(out, altOff+cursorShow) {
+				t.Errorf("output does not end with the shell's screen and its cursor: %q", out)
+			}
+			if rawMode(t, slave) {
+				t.Error("the terminal stayed raw")
+			}
+		})
+	}
+}

@@ -102,6 +102,8 @@ type Options struct {
 	// reader: ui does not read the knowledge base, so the CLI, which does,
 	// looks.
 	PriorRun func(question string) (p PriorRun, ok bool)
+	// guard holds the signals of an interactive run, set by Run.
+	guard *runGuard
 }
 
 // RunResult carries the artifacts produced by a run.
@@ -189,6 +191,8 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	defer renderer.Close()
 
 	interactive := isTTYReader(o.Input) && CanDraw(o.Stdout) && !o.Quiet && !o.JSONL
+	o.guard = guardRun(interactive)
+	defer o.guard.stop()
 	sink := o.buildSink(renderer, interactive)
 	// Planning runs before the driver exists, and under --jsonl nothing else
 	// is on the stream while it does: a slow or retried plan call looked
@@ -211,10 +215,13 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 		return o.endedBeforePlan(ctx, sink, err, planStage)
 	}
 
-	sig := catchSignals(interactive)
-	input := o.openInput(interactive, script)
+	var input Input
+	giveBack := o.guard.take(func() func() {
+		input = o.openInput(interactive, script)
+		return handBack(input, renderer)
+	})
 	defer input.Close()
-	defer guardTerminal(sig, input, renderer)()
+	defer giveBack()
 
 	// Phase 1: brief confirmation.
 	var cancelled bool
@@ -529,7 +536,7 @@ func (o Options) planStatus(label string) func() {
 		return func() {}
 	}
 	plain := o.plainProgress()
-	setStatus, stop := StatusSpinner(o.Stderr, label, plain)
+	setStatus, stop := o.spinner(label)
 	// A log prints the retry notice as a line of its own.
 	o.Assistant.SetProgress(callProgress(setStatus, CanAnimate(o.Stderr, plain)))
 	return func() {
@@ -539,6 +546,16 @@ func (o Options) planStatus(label string) func() {
 		// non-interactive phases expect.
 		o.Assistant.SetProgress(func(msg string) { _, _ = fmt.Fprintf(o.Stderr, "%s\n", msg) })
 	}
+}
+
+// spinner is a planning step's StatusSpinner, stopped before a signal ends
+// the process: a frame drawn after the shell's screen is back stayed on it.
+func (o Options) spinner(label string) (set func(string), stop func()) {
+	stop = o.guard.take(func() (halt func()) {
+		set, halt = StatusSpinner(o.Stderr, label, o.plainProgress())
+		return halt
+	})
+	return set, stop
 }
 
 // plainOffScreen is whether a run that draws no live UI keeps every escape

@@ -111,13 +111,12 @@ func RestoreConsole() {
 
 // restoreOnCtrl gives the console back when a Ctrl-C, a Ctrl-Break or a closing
 // window ends a command that catches no signal, `drsh update` say: Windows
-// then ends the process with no Go code run. The planning of a question asked
-// on the start screen is one such stretch, with the alternate screen held and
-// no key reader up: the shell's screen comes back first, while its escape code
-// still works. Handlers are called newest
+// then ends the process with no Go code run. A bare drsh between two screens
+// is one such stretch, with the alternate screen held: the shell's screen
+// comes back first, while its escape code still works. Handlers are called newest
 // first, so this one is ahead of the Go runtime's, and by returning 0 it
 // leaves the event to it. Every screen that catches the signal ends by it (see
-// guardTerminal), so none is left drawing where it was not; a headless run
+// endOnSignal), so none is left drawing where it was not; a headless run
 // that ends in its own time switches the mode back on at its next size check.
 func restoreOnCtrl() {
 	handler := windows.NewCallback(func(uint32) uintptr {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -508,11 +509,18 @@ func catchSignals(interactive bool) chan os.Signal {
 	if !interactive {
 		return nil
 	}
-	sig := make(chan os.Signal, 1)
 	// SIGQUIT too: its default action dumps the goroutines and exits with no
 	// defer run, raw mode and the hidden cursor left behind. Raw mode makes
 	// Ctrl-\ a key, so it comes from outside, as the others do.
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	sigs := []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
+	// One the process started with ignored (SIGHUP under nohup) would not
+	// end it when raised again: caught, it only took the screen away.
+	sigs = slices.DeleteFunc(sigs, signal.Ignored)
+	if len(sigs) == 0 {
+		return nil // Notify with none listed takes every signal
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, sigs...)
 	return sig
 }
 
@@ -530,10 +538,26 @@ func guardTerminal(sig chan os.Signal, input Input, r *Renderer) (stop func()) {
 	if sig == nil {
 		return func() {}
 	}
-	restore := func() {}
-	if _, ok := input.(terminalOwner); ok {
-		restore = func() { input.Close(); r.Close() }
+	restore := handBack(input, r)
+	unwatch := endOnSignal(sig, restore)
+	return func() {
+		restore()
+		unwatch()
 	}
+}
+
+// handBack is what gives the terminal back from input and the renderer r
+// drawn with it: nothing when input never took it.
+func handBack(input Input, r *Renderer) func() {
+	if _, ok := input.(terminalOwner); !ok {
+		return func() {}
+	}
+	return func() { input.Close(); r.Close() }
+}
+
+// endOnSignal ends the process by the first signal on sig, once restore has
+// run and the shell has its screen back, until unwatch is called.
+func endOnSignal(sig chan os.Signal, restore func()) (unwatch func()) {
 	done := make(chan struct{})
 	go func() {
 		select {
@@ -547,9 +571,69 @@ func guardTerminal(sig chan os.Signal, input Input, r *Renderer) (stop func()) {
 		}
 	}()
 	return func() {
-		restore()
 		signal.Stop(sig)
 		close(done)
+	}
+}
+
+// runGuard holds the signals for a whole interactive run, its planning
+// included. Planning has no key reader up, so Ctrl-C is a real SIGINT there,
+// and its default action left the shell on a bare drsh's alternate screen.
+//
+// It is one guard that what is on the terminal registers with (take), not a
+// guard for each: two would both be sent the signal, and the first to raise
+// it again would end the process before the other gave raw mode back. A nil
+// one, a run with no terminal UI, holds no signal.
+type runGuard struct {
+	mu    sync.Mutex
+	taken []*func()
+	// unwatch stops holding the signals; nil when none is held.
+	unwatch func()
+}
+
+func guardRun(interactive bool) *runGuard {
+	if !interactive {
+		return nil
+	}
+	g := &runGuard{}
+	if sig := catchSignals(true); sig != nil {
+		g.unwatch = endOnSignal(sig, g.restoreAll)
+	}
+	return g
+}
+
+// restoreAll undoes what is taken, newest first, for a signal. It keeps the
+// lock: the process is ending, and nothing may take the terminal again.
+func (g *runGuard) restoreAll() {
+	g.mu.Lock()
+	for _, restore := range slices.Backward(g.taken) {
+		(*restore)()
+	}
+}
+
+// take runs open, which takes something of the terminal and returns how to
+// give it back, and returns give, which does. A signal waits for open, so it
+// never finds raw mode on with nothing registered to undo it.
+func (g *runGuard) take(open func() (restore func())) (give func()) {
+	if g == nil {
+		return open()
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	restore := sync.OnceFunc(open())
+	g.taken = append(g.taken, &restore)
+	return func() {
+		restore()
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		g.taken = slices.DeleteFunc(g.taken, func(r *func()) bool { return r == &restore })
+	}
+}
+
+// stop lets the signals go once the run is over.
+func (g *runGuard) stop() {
+	if g != nil && g.unwatch != nil {
+		g.unwatch()
 	}
 }
 

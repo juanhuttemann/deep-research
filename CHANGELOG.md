@@ -22,6 +22,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh` run from a checkout of its own source no longer warns that the repo's `config/config.yaml` is not read when the checkout has Windows line endings or is at another version than the installed `drsh`.
 - `drsh login`, `model`, `setup` and `doctor` now fail the model check when an OpenAI-compatible server lists its models to anyone but refuses your key, or needs one you did not give. When the check cannot tell, it passes and says that the key, or whether one is needed, was not verified.
 - `drsh setup scraper` and `drsh setup search` now start from your saved search settings when a stored key cannot be read, as with a locked password manager. They started from public SearXNG, so the check asked a public instance instead of your engine.
+- Ctrl-C while a bare `drsh` checks your question or its sources, or plans the research, now brings back the terminal's own screen instead of leaving it blank. Ending `drsh` with SIGTERM there does too.
 
 ## [0.92.0] - 2026-12-29
 

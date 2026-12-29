@@ -108,7 +108,7 @@ func (s *session) loop() error {
 	defer s.leave()
 	// The shell's screen comes back on every way out: Esc, Ctrl-C, end of
 	// input and a panic unwinding through here. A signal is handled where
-	// it lands, by the screen up at the time (see ui.guardTerminal).
+	// it lands, by the screen or run up at the time (see ui.endOnSignal).
 	defer ui.LeaveFullscreen()
 	for {
 		line, ok := s.read()

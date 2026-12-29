@@ -255,14 +255,16 @@ func priorAnswer(q Question, prior []Clarification) (at int, text string) {
 // askOnTerminal puts the questions on the terminal, in place, on an input
 // and a renderer of their own, as Pick does: the input is closed before
 // planning, so the brief that follows still discards the keys typed while
-// the plan was made, and the guard that gives the terminal back closes the
+// the plan was made, and giving the terminal back closes the
 // renderer with it, which drawn on the run's left the brief never shown.
 func (o Options) askOnTerminal(ctx context.Context) askFunc {
 	return func(qs []Question, prior []Clarification) ([]Clarification, bool) {
-		sig := catchSignals(true)
-		in := NewInput(o.Input, nil)
 		r := NewRenderer(o.Stdout, Theme{Enabled: !EscapesOff(o.NoColor)})
-		defer guardTerminal(sig, in, r)()
+		var in Input
+		defer o.guard.take(func() func() {
+			in = NewInput(o.Input, nil)
+			return handBack(in, r)
+		})()
 		// The run's deadline and a cancel end the questions too.
 		keys := &keptInput{Input: ctxInput{Input: in, ctx: ctx}}
 		defer r.Inline(keys)()
