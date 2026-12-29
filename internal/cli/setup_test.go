@@ -3,8 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net"
@@ -28,11 +28,12 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
-// setupEnv is loginEnv with the search settings cleared too, and a SearXNG
-// that answers every query.
+// setupEnv is loginEnv with the search settings cleared too, a SearXNG that
+// answers every query, and no way off the machine (localOnly).
 func setupEnv(t *testing.T) (dir, searxng string) {
 	t.Helper()
 	dir, _ = loginEnv(t, "sk-good")
+	localOnly(t)
 	for _, k := range []string{"SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "DEGOOG_URL", "DEGOOG_API_KEY", "DEEP_RESEARCH_DEGOOG_URL", "DEEP_RESEARCH_DEGOOG_API_KEY",
 		"OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_URL", "DEEP_RESEARCH_OPENSERP_ENGINES",
 		"DEEP_RESEARCH_SEARCH_ENGINE", "DEEP_RESEARCH_SEARCH_FALLBACK", "DEEP_RESEARCH_SCRAPER", "DEEP_RESEARCH_SEARXNG_URL", "DEEP_RESEARCH_FIRECRAWL_URL",
@@ -47,6 +48,58 @@ func setupEnv(t *testing.T) (dir, searxng string) {
 	}))
 	t.Cleanup(srv.Close)
 	return dir, srv.URL
+}
+
+// scraperPage is where doctor's scraper check reads its page.
+const scraperPage = "example.com:443"
+
+// localOnly serves scraperPage from this machine and fails the test if it
+// connects anywhere else off it. It works through the default transport, which
+// tools.Transport clones. The page reader and the model client replace the
+// clone's DialContext, so what keeps them here is DialTLSContext, which
+// net/http prefers for https: it returns a plain connection to a plain
+// server, and no certificate is needed for the name. The one thing it does not
+// see is a model endpoint off the machine at a plain http address.
+func localOnly(t *testing.T) {
+	t.Helper()
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, `<html><head><title>Example</title></head><body><p>This page is for use in examples.</p></body></html>`)
+	}))
+	t.Cleanup(page.Close)
+	var mu sync.Mutex
+	var left []string
+	t.Cleanup(func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(left) > 0 {
+			t.Errorf("the test tried to connect off the machine: %v", left)
+		}
+	})
+	refuse := func(addr string) (net.Conn, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		left = append(left, addr)
+		return nil, fmt.Errorf("%s is off this machine", addr)
+	}
+	old := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = old })
+	tr := old.(*http.Transport).Clone()
+	tr.Proxy = nil // a proxy would be asked for the page instead
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, _, _ := net.SplitHostPort(addr)
+		if ip := net.ParseIP(host); host != "localhost" && !ip.IsLoopback() {
+			return refuse(addr)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr != scraperPage {
+			return refuse(addr)
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, page.Listener.Addr().String())
+	}
+	http.DefaultTransport = tr
 }
 
 func readConfig(t *testing.T, dir string) string {
@@ -1072,12 +1125,13 @@ func TestScriptedFallbackOffWithPublicSearXNG(t *testing.T) {
 	}
 }
 
-// publicSearch stands in for the internet: every connection goes to one local
-// server, which is searx.space's list and its one instance, degoog's list and
-// its one instance, dg.example and own.example, a degoog and a SearXNG of the
-// reader's own, and Exa, which takes "exa-key". contacted
-// returns the hosts asked since its last call. The SearXNG instance answers
-// until refuse is set, which is when a run goes to a fallback.
+// publicSearch stands in for the internet, after setupEnv: every connection
+// but the one to scraperPage goes to one local server, which is searx.space's
+// list and its one instance, degoog's list and its one instance, dg.example
+// and own.example, a degoog and a SearXNG of the reader's own, and Exa, which
+// takes "exa-key". contacted returns the hosts asked since its last call. The
+// SearXNG instance answers until refuse is set, which is when a run goes to a
+// fallback.
 func publicSearch(t *testing.T) (refuse *atomic.Bool, contacted func() []string) {
 	t.Helper()
 	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
@@ -1120,19 +1174,20 @@ func publicSearch(t *testing.T) (refuse *atomic.Bool, contacted func() []string)
 			w.WriteHeader(http.StatusNotFound)
 		}
 	})
-	secure, plain := httptest.NewTLSServer(answer), httptest.NewServer(answer)
-	t.Cleanup(secure.Close)
-	t.Cleanup(plain.Close)
+	srv := httptest.NewServer(answer)
+	t.Cleanup(srv.Close)
 	old := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = old })
 	tr := old.(*http.Transport).Clone()
-	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // the double has no certificate for these names
-	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		to := plain
-		if strings.HasSuffix(addr, ":443") {
-			to = secure
+	pageDial := tr.DialTLSContext
+	tr.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	tr.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == scraperPage {
+			return pageDial(ctx, network, addr)
 		}
-		return (&net.Dialer{}).DialContext(ctx, network, to.Listener.Addr().String())
+		return tr.DialContext(ctx, network, addr)
 	}
 	http.DefaultTransport = tr
 	return refuse, func() []string {
