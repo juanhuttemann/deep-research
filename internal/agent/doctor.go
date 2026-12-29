@@ -47,7 +47,8 @@ type Check struct {
 	Unverified string
 	// Down is a fallback engine that did not answer while an engine before or
 	// after it does: a warning for a run, which goes on without it, and a
-	// failure for setup, which was asked to add it.
+	// failure for setup, which was asked to add it. A model_fallback entry
+	// that failed while the primary model passed is Down too.
 	Down bool
 }
 
@@ -101,8 +102,8 @@ func DiagnoseScraper(ctx context.Context, cfg Config, progress func(step string)
 }
 
 // DiagnoseModel is the part of Diagnose about the model: its endpoint and
-// key, then the context when a local server has the model and says it. progress is
-// called with each step.
+// key, then the context when a local server has the model and says it, then
+// each model_fallback entry. progress is called with each step.
 func DiagnoseModel(ctx context.Context, cfg Config, progress func(step string)) []Check {
 	progress("checking model")
 	checks := []Check{checkModel(ctx, cfg)}
@@ -111,6 +112,10 @@ func DiagnoseModel(ctx context.Context, cfg Config, progress func(step string)) 
 		if c, ok := checkContext(ctx, cfg); ok {
 			checks = append(checks, c)
 		}
+	}
+	if len(cfg.ModelFallbacks) > 0 {
+		progress("checking fallback models")
+		checks = append(checks, checkModelFallbacks(ctx, cfg, &checks[0])...)
 	}
 	return checks
 }
@@ -276,10 +281,17 @@ func checkModel(ctx context.Context, cfg Config) Check {
 	if cfg.Provider == "claude" {
 		return checkClaude(ctx, cfg)
 	}
+	c, _ := checkOpenAIModel(ctx, cfg)
+	return c
+}
+
+// checkOpenAIModel is checkModel on an OpenAI-compatible endpoint. err is the
+// request that failed, nil for a check that failed without one.
+func checkOpenAIModel(ctx context.Context, cfg Config) (Check, error) {
 	c := Check{Name: "model"}
 	if strings.TrimSpace(cfg.OpenAIAPIKey) == "" {
 		c.Detail = "no API key — run `drsh setup`, or get a free one (no card): https://openrouter.ai/keys"
-		return c
+		return c, nil
 	}
 	base := strings.TrimRight(cfg.OpenAIBaseURL, "/")
 	host := ""
@@ -296,7 +308,7 @@ func checkModel(ctx context.Context, cfg Config) Check {
 		body, err := getJSON(ctx, cfg.Env, base+p, cfg.OpenAIAPIKey)
 		if err != nil {
 			c.Detail = fmt.Sprintf("%s via %s: %v", cfg.OpenAIModel, host, err)
-			return c
+			return c, err
 		}
 		if p == "/key" {
 			tier = keyTier(body, cfg.OpenAIModel)
@@ -308,18 +320,18 @@ func checkModel(ctx context.Context, cfg Config) Check {
 	if missing {
 		c.Missing = true
 		c.Detail, c.Fix = notListed(cfg.OpenAIModel, host, models), unlistedFix
-		return c
+		return c, nil
 	}
 	if host != "openrouter.ai" && cfg.harness() == "" {
 		unverified, err := checkKey(ctx, cfg, base, host)
 		if err != nil {
 			c.Detail = err.Error()
-			return c
+			return c, err
 		}
 		c.Unverified = unverified
 	}
 	c.OK, c.Detail = true, modelAnswer(cfg.OpenAIModel, host, c.Unverified, listed)+tier+keyFrom(cfg)
-	return c
+	return c, nil
 }
 
 // modelAnswer is the line of a check that passed: no more than it proved.
@@ -618,6 +630,15 @@ func keyTier(body []byte, model string) string {
 	return s
 }
 
+// statusError is an endpoint's answer other than a 200, its status kept for a
+// caller whose advice depends on it.
+type statusError struct {
+	status int
+	detail string
+}
+
+func (e *statusError) Error() string { return e.detail }
+
 func getJSON(ctx context.Context, env *tools.Env, u, key string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, diagnoseTimeout)
 	defer cancel()
@@ -632,7 +653,7 @@ func getJSON(ctx context.Context, env *tools.Env, u, key string) ([]byte, error)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GET %s: %d %s", SafeEndpoint(u), resp.StatusCode, http.StatusText(resp.StatusCode))
+		return nil, &statusError{resp.StatusCode, fmt.Sprintf("GET %s: %d %s", SafeEndpoint(u), resp.StatusCode, http.StatusText(resp.StatusCode))}
 	}
 	var raw json.RawMessage
 	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {

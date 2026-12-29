@@ -292,7 +292,9 @@ headers. When a provider fails, drsh rests it (2 minutes for rate limits,
 408/5xx, timeouts and stream errors; 15 minutes for unreachable hosts,
 repetition loops, stream ceilings and output cut-offs; 24 hours for daily
 limits and 401/402/403/404) so the rest of the run moves straight to the
-working backup. `model_fallback` applies to OpenAI-compatible primary providers
+working backup. `drsh doctor --only model` checks every backup's endpoint, key
+and, on a local server, model before a run needs it
+([its lines](usage.md#the-model-fallback-lines)). `model_fallback` applies to OpenAI-compatible primary providers
 (`provider: openai`); set `DEEP_RESEARCH_MODEL_FALLBACK=off` for a run on
 `provider: claude`.
 

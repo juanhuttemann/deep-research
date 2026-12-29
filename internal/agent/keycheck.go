@@ -50,7 +50,7 @@ func checkKey(ctx context.Context, cfg Config, base, host string) (unverified st
 	if public {
 		lists += " to anyone"
 	}
-	return "", fmt.Errorf("%s %s but %s: POST %s: %d %s", host, lists, refusal, SafeEndpoint(u), status, http.StatusText(status))
+	return "", &statusError{status, fmt.Sprintf("%s %s but %s: POST %s: %d %s", host, lists, refusal, SafeEndpoint(u), status, http.StatusText(status))}
 }
 
 // keyProbe sends one request, a POST with an empty JSON object, and returns

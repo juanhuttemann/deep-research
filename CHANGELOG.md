@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh doctor` and `drsh doctor --only model` now check each `model_fallback` backup, with a `fallback` line for its endpoint, key and, on a local server, model and context. A broken backup is a warning with a fix while the main model passes.
+- When a `model_fallback` provider rejects its key during a run, the error now gives a `drsh login` command that replaces the key. The one it gave used the rejected key again.
 - When the configuration does not load, `drsh setup search` now refuses SearXNG as the fallback if a `DEEP_RESEARCH_SEARXNG_URL` that holds only spaces hides its address, as a run does. The check asked public instances instead.
 
 ## [0.93.1] - 2026-12-29

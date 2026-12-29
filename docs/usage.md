@@ -1356,14 +1356,16 @@ model's `vision` status, the search backend, the scraper, what reads PDFs
 `browser_path` is set (does it start headless, and which version:
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional)),
 and each `--mode`'s request budget. A model on your own machine or network
-also gets a [`context` line](#the-context-line). `--domains` checks sites too; `--only search` checks search
+also gets a [`context` line](#the-context-line), and each backup in
+`model_fallback` a [`fallback` line](#the-model-fallback-lines). `--domains` checks sites too; `--only search` checks search
 alone. Each engine in `search_fallback` gets a `fallback` line and one query,
 which a hosted engine charges for. One without its address or key is `✗`, as no
 run starts with it, and the others are still checked.
 
 `--only model` checks the model alone: its [`model` line](#the-model-line) and,
-for a server on your machine or network, its [`context` line](#the-context-line).
-Use it after changing the model, its key or a local server's context. It spends
+for a server on your machine or network, its [`context` line](#the-context-line),
+and the [`fallback` lines](#the-model-fallback-lines) of `model_fallback`.
+Use it after changing the model, its key, a backup or a local server's context. It spends
 no model tokens, whatever `report_images` is, makes no search and reads no
 page, so broken search settings or a locked search key do not stop it. It
 refuses `--domains` and `--images`.
@@ -1395,7 +1397,7 @@ Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 SearXNG, degoog, OpenSERP or Brave, about public SearXNG (which often refuses later
 searches), about a local model's context, and about a stale `config/config.yaml` or `.env` in the working
 directory. A search engine that fails while a fallback answers is a warning
-too. It ends with `ready to run`, or exits non-zero.
+too, as is a model backup that fails while the model itself passes. It ends with `ready to run`, or exits non-zero.
 
 ### The `model` line
 
@@ -1429,6 +1431,25 @@ key is checked at its own `/key` instead.
 
 With `provider: claude`, doctor checks the subscription, or looks the model up
 with the key.
+
+### The model `fallback` lines
+
+```
+✓ fallback nvidia: z-ai/glm-5.3-flash via integrate.api.nvidia.com answers
+! fallback ollama: qwen3:8b is not in the model list of localhost, which has llama3.2:3b
+           → pull or load the model on that server, or name another in model_fallback
+```
+
+Each [`model_fallback`](configuration.md#falling-back-to-another-model-provider)
+entry gets one line, above the `search` line, from the same free checks as the
+`model` line, with its own key. A backup on a local server has its context on
+the same line, with the same warnings as the `context` line; with Ollama, doctor
+loads the backup's model to read it, which may unload another model. A backup
+on an Ollama with no models at all fails, unless it is a cloud model.
+
+A backup that fails is `!`, and doctor still says `ready to run`, as long as the
+main model passes. If the main model fails, doctor fails: its line names a
+backup that passed, and a backup that fails too is `✗`.
 
 ### The `context` line
 

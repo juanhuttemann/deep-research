@@ -133,8 +133,9 @@ export function searchProblem(doctor: string): string | undefined {
 	if (mark === "✓" && detail.startsWith("off")) return "search is off, so the model names pages from memory";
 	if (mark === "✓") return undefined;
 	// Public instances that answered now, with an engine of the user's own for
-	// when they refuse.
-	if (mark === "!" && /^✓ fallback\b/m.test(doctor)) return undefined;
+	// when they refuse. Only below the search line: a model_fallback entry has
+	// a fallback line too, above it.
+	if (mark === "!" && /^✓ fallback\b/m.test(doctor.slice(m.index))) return undefined;
 	if (mark === "!" && /public instance/.test(detail)) return "it uses public SearXNG instances, which often refuse a run's searches";
 	if (ownEngineLine.test(detail)) return undefined;
 	// The whole line: its mark tells whose addresses are on it.
@@ -213,15 +214,19 @@ const badAddress = "[invalid endpoint URL]";
 // withoutServicePaths leaves only the host and port of the addresses on the
 // doctor's search, fallback and scraper lines, down to the next check or the
 // arrow of their own fix: a gateway's key in the path can look like anything.
-// The other lines, the model's and the guides' links, keep theirs.
+// The other lines, the model's and the guides' links, keep theirs, as do the
+// fallback lines between the model's and search's: those are model_fallback's.
 function withoutServicePaths(text: string): string {
 	let service = false;
+	let model = false;
 	let paths: string[] = [];
 	return text
 		.split("\n")
 		.map((line) => {
 			if (/^[✓✗!] /.test(line)) {
-				service = /^. (search|fallback|scraper)\b/.test(line);
+				if (/^. model\b/.test(line)) model = true;
+				else if (/^. search\b/.test(line)) model = false;
+				service = /^. (search|scraper)\b/.test(line) || (!model && /^. fallback\b/.test(line));
 				paths = [];
 			} else if (/^\s*→/.test(line)) service = false;
 			return service ? withoutPaths(line, paths) : line;

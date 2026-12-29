@@ -253,8 +253,15 @@ func rejectedFallbackKey(provider, model, apiKey, reason string) error {
 	if reason != "" {
 		reason = " (" + reason + ")"
 	}
-	return keyRejected(fmt.Sprintf("fallback provider %s rejected the API key%s — replace it with: drsh login --provider %s --model %s --new-key (then switch back with drsh model)",
-		provider, reason, provider, safeModelLabel(model)))
+	return keyRejected(fmt.Sprintf("fallback provider %s rejected the API key%s — %s", provider, reason, newFallbackKey(provider, model)))
+}
+
+// newFallbackKey is how to replace a fallback provider's key. The key goes in
+// on stdin: login --provider asks for none and ignores --new-key, so without
+// it the rejected key would be used again.
+func newFallbackKey(provider, model string) string {
+	return fmt.Sprintf(`replace it with: echo "$KEY" | drsh login --provider %s --model %s --key-stdin (then switch back with drsh model)`,
+		provider, safeModelLabel(model))
 }
 
 // modelFallbackMiddleware rewrites the model field of chat completion requests

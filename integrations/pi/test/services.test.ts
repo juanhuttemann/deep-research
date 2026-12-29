@@ -149,6 +149,18 @@ test("a SearXNG that a fallback covers for is not offered the setup", () => {
 	assert.equal(refusedEngines("! search   rate-limited: http://localhost:8888: no results, and its engines did not answer: a (b); a run searches with degoog instead"), undefined);
 });
 
+// drsh lists a model_fallback entry as a fallback line too, above search's: it
+// searches nothing, and is not an address to cut the path from.
+test("a model backup that passes is not taken for a search fallback", () => {
+	const model = "✗ model    x-1 via llm.example: GET https://llm.example/v1/models: 401 Unauthorized; its fallback nvidia:y-2 passed\n✓ fallback nvidia: y-2 via integrate.example answers\n✗ fallback other: z via api.example: GET https://api.example/v1/models: 401 Unauthorized";
+	const search = "! search   https://searx.example answered (9 results) — a public instance: every query goes to a third party you did not pick";
+	assert.match(searchProblem(`${model}\n${search}`) ?? "", /public SearXNG/);
+	assert.equal(searchProblem(`${model}\n${search}\n✓ fallback degoog at http://localhost:4444 answered (9 results)`), undefined);
+	assert.equal(withoutURLSecrets(model), model);
+	const own = "✗ fallback degoog at http://localhost:4444/sometoken: status 401";
+	assert.equal(withoutURLSecrets(`${model}\n${search}\n${own}`), `${model}\n${search}\n✗ fallback degoog at http://localhost:4444: status 401`);
+});
+
 test("a SearXNG at an address named degoog is still offered the setup", () => {
 	for (const detail of [
 		"unreachable: cannot reach SearXNG at http://localhost:8888 (connection refused)",

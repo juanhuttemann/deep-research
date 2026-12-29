@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/catalog"
 )
 
 // lmStudio is a local server with the model "test" loaded with size tokens
@@ -170,4 +172,95 @@ func TestDoctorOnlyModelIgnoresBrokenSearch(t *testing.T) {
 			t.Error("a run's load passed with the key locked")
 		}
 	})
+}
+
+// seedBackups gives the catalog and auth.json of dir two providers on one
+// server, backup-a with a key it takes and backup-b with one it refuses.
+func seedBackups(t *testing.T, dir string) {
+	t.Helper()
+	for _, k := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(k, dir)
+	}
+	backup := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprint(w, `{"data":[{"id":"b"}]}`)
+	}))
+	t.Cleanup(backup.Close)
+	store, err := auth.Load(dir, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries []string
+	for id, key := range map[string]string{"backup-a": "good", "backup-b": "expired"} {
+		base := backup.URL + "/" + id + "/v1"
+		entries = append(entries, fmt.Sprintf(`{"id":%q,"name":"B","type":"openai-compat","api_endpoint":%q,"api_key":"$K","default_large_model_id":"b","models":[{"id":"b"}]}`, id, base))
+		if err := store.Set(id, auth.Credential{Key: key, BaseURL: base}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(catalog.CacheDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(catalog.CacheDir(), "catalog.json"), []byte("["+strings.Join(entries, ",")+"]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A backup with a rejected key was found only by the run that needed it.
+func TestDoctorShowsModelFallbacks(t *testing.T) {
+	url, _ := lmStudio(t, 32768)
+	dir := modelEnv(t, url)
+	t.Setenv("DEEP_RESEARCH_CONCURRENCY", "1")
+	seedBackups(t, dir)
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "backup-a,backup-b")
+
+	got, err := runModelOnly(t)
+	if err != nil {
+		t.Errorf("err = %v", err)
+	}
+	for _, want := range []string{"\n✓ fallback backup-a: b via 127.0.0.1 answers", "\n! fallback backup-b: b via 127.0.0.1: ",
+		`→ replace it with: echo "$KEY" | drsh login --provider backup-b --model b --key-stdin (`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in:\n%s", want, got)
+		}
+	}
+	r, _, err := execDoctorJSON(t, New(LoadDeps), "--only", "model")
+	if err != nil || !r.Ready || r.Warnings != 1 || len(r.Checks) != 4 {
+		t.Fatalf("err = %v, %+v", err, r)
+	}
+	if a, b := r.Checks[2], r.Checks[3]; a.Name != "fallback" || a.Warn || b.Name != "fallback" || !b.Warn || b.Fix == "" {
+		t.Errorf("fallback checks = %+v, %+v", a, b)
+	}
+}
+
+// The fix for a rejected backup key named login --new-key, which --provider
+// ignores: it checked the rejected key again and replaced nothing.
+func TestDoctorFixReplacesARejectedBackupKey(t *testing.T) {
+	url, _ := lmStudio(t, 32768)
+	dir := modelEnv(t, url)
+	seedBackups(t, dir)
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "backup-b")
+	old := loadCatalog
+	loadCatalog = func(context.Context) []catalog.Provider { return catalog.Cached(catalog.CacheDir()) }
+	t.Cleanup(func() { loadCatalog = old })
+
+	r, _, err := execDoctorJSON(t, New(LoadDeps), "--only", "model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, command, ok := strings.Cut(checkNamed(t, r, "fallback").Fix, `echo "$KEY" | drsh `)
+	command, _, end := strings.Cut(command, " (")
+	if !ok || !end {
+		t.Fatalf("no command in the fix: %+v", r.Checks)
+	}
+	if out, err := runLoginCLI(t, "good\n", strings.Fields(command)...); err != nil {
+		t.Fatalf("drsh %s: %v\n%s", command, err, out)
+	}
+	r, _, err = execDoctorJSON(t, New(LoadDeps), "--only", "model")
+	if c := checkNamed(t, r, "fallback"); err != nil || !c.OK || c.Warn {
+		t.Errorf("after the fix: err = %v, %+v", err, c)
+	}
 }
