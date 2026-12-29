@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `openrouter/free` now picks from OpenRouter's live free models and switches when one is rate-limited, unavailable, stuck or cut off. It never uses paid models.
+- Streamed model calls now stop and retry early when a model gets stuck repeating the same passage verbatim, instead of streaming until the timeout or output limit.
 - In `drsh serve`, picking a model that reads images while reviewing a plan now leaves the plan's images on when the plan has more than eight sub-topics or none with a name.
 - In `drsh serve` with images on, "make the plan" on the first clarifying questions now checks that the model reads images before planning. If it does not, your answers stay on screen with the reason and images off, ready to be sent again, instead of being lost to a failed run.
 - A search in bare `/kb` that finds nothing or cannot run now says so in the picker and keeps the query to correct it, instead of clearing the box and reporting only after you leave `/kb`.

@@ -34,8 +34,8 @@ On Windows, use the [PowerShell installer](#quick-install).
 
 ![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only supported claims back the Answer section of the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
 
-- **Free by default.** It uses OpenRouter's free models and public SearXNG
-  search, so a free key is all it needs.
+- **Free by default.** It uses OpenRouter's free models and public web search
+  out of the box, so a free OpenRouter key is all it needs.
 - **It says what it did not read.** Reports mark sources that were
   `snippet only` or `never fetched`. Instant answers skip the fact-check and
   are marked unchecked.
@@ -88,10 +88,10 @@ drsh -p "Can AI agents do real software engineering work yet?"
 nothing until you confirm. A free OpenRouter key (no card) is at
 <https://openrouter.ai/keys> ([50 requests/day and 20/min](https://openrouter.ai/docs/api_reference/limits),
 or 1,000/day after buying 10 credits — about 2 to 3 runs/day at the
-17-request planned maximum, fewer with failed searches or retries). The default [search](#search) goes to public SearXNG servers (with automatic
-fallback to public degoog servers), whose operators can see your queries; to
-avoid third-party instances, [run your own SearXNG](https://drsh.app/docs/services/)
-(it still queries upstream search engines).
+17-request planned maximum, fewer with failed searches or retries). The default [search](#search) works out of the box using public search
+instances, whose operators can see your queries; to avoid third-party
+instances, [self-host SearXNG, degoog or OpenSERP](https://drsh.app/docs/services/)
+(they still query upstream search engines).
 
 Something off? `drsh doctor` checks the model, search, and what reads pages and PDFs.
 
@@ -137,7 +137,8 @@ page behind it:
 
 The same configured model writes the analysis, checks claims against bounded
 excerpts of the fetched pages, and writes the report in separate calls (with
-`openrouter/free`, OpenRouter picks a free model per request). For non-computed
+`openrouter/free`, drsh selects from OpenRouter's live free models, so calls in
+one run can be answered by different models). For non-computed
 `supported` claims, code verifies each quoted passage in the stored page or
 snippet text; computed figures are checked in code. Only `supported` claims
 back the `Answer` section, blocked conclusions may be rewritten once, and all
@@ -152,8 +153,10 @@ On the 30-case frozen checker replay (`deepseek/deepseek-v4.1-flash-1214`,
 0/51 unsupported claims were wrongly accepted and 0/162 supported claims were
 wrongly rejected, but that small dev set is not general accuracy: live runs had
 false alarms it did not show
-([20-run fact-check test](https://drsh.app/examples/fact-check-test/)), and
-`openrouter/free` was not tested.
+([20-run fact-check test](https://drsh.app/examples/fact-check-test/)). In a
+10-run clean default-setup trial (`openrouter/free` + public web search,
+`--mode standard`), 10/10 runs completed in 5.4–13.3 minutes (55/58 claims
+supported; [results](https://drsh.app/docs/evaluation/#results-default-setup-trial-10-runs)).
 
 ## Knowledge base
 
@@ -179,12 +182,12 @@ optional [LiteParse](docs/services.md#reading-pdfs-with-liteparse-optional),
 [Firecrawl](docs/services.md#3-add-firecrawl-optional), Exa, Tavily or snippets
 only):
 
-- **Free, no setup:** public SearXNG (default), with automatic fallback to
-  public [degoog](https://github.com/degoog-org/degoog) instances when public
-  SearXNG challenges queries (`search_fallback: off` disables it). Third
-  parties see the queries.
-- **Self-hosted, free (recommended):** local SearXNG in Docker (setup writes
-  the compose files), your own SearXNG,
+- **Free, no setup (default):** works out of the box across public search
+  instances (public SearXNG with automatic fallback to public
+  [degoog](https://github.com/degoog-org/degoog); `search_fallback: off`
+  disables fallback). Third parties see the queries.
+- **Self-hosted, free (optional, for privacy):** local SearXNG in Docker (setup
+  writes the compose files), your own SearXNG,
   [degoog](docs/services.md#using-degoog-instead-of-searxng), or
   [OpenSERP](docs/services.md#using-openserp-instead-of-searxng).
 - **Hosted API (key required):** [Exa](https://exa.ai), [Tavily](https://tavily.com)
@@ -205,8 +208,10 @@ your Claude subscription through Claude Code,
 [local model server](https://drsh.app/docs/local-models/). With a local model,
 web searches and page downloads still leave your machine.
 
-The default, `openrouter/free`, costs nothing and picks a free model per
-request, so every report records which model answered.
+The default, `openrouter/free`, costs nothing: drsh selects from OpenRouter's
+live large-context `:free` models, bounds reasoning tokens so free reasoning
+models finish within timeout, fails over past upstream rate limits or stuck
+streams, and records which model answered.
 [OpenRouter's free models](https://openrouter.ai/docs/api_reference/limits) are
 capped at 20 requests a minute and 50 a day, or 1,000 a day after buying 10
 credits (checked December 2026). The planned steps of a run with web search,

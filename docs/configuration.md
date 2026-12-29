@@ -231,11 +231,15 @@ How to run it: [services.md](services.md#using-openserp-instead-of-searxng).
 
 ### The default model
 
-`openrouter/free` is OpenRouter's free router: no cost, a free model picked
-per request, so runs are not reproducible model for model. Artifacts record
-`model`, `provider` (the endpoint host, none for loopback; under a harness,
-the model's first segment, plus `harness`) and `served_by`, the models that
-answered.
+`openrouter/free` is OpenRouter's free tier: no cost, and runs are not
+reproducible model for model. Against `openrouter.ai`, drsh discovers
+OpenRouter's live zero-priced large-context `:free` models from `/models`,
+promotes models that answer cleanly, rests models that return upstream rate
+limits (`429`), errors, empty replies, timeouts, repetition loops or output
+cutoffs, and falls back to `openrouter/free` itself if every candidate is
+resting (never to a paid model). Artifacts record `model`, `provider` (the
+endpoint host, none for loopback; under a harness, the model's first segment,
+plus `harness`) and `served_by`, the models that answered.
 
 Free models are capped at 20 requests a minute and 50 a day, or 1,000 a day
 after buying 10 credits
@@ -299,7 +303,7 @@ variables that replace its values.
 | Key | Default | Meaning |
 | --- | ------- | ------- |
 | `data_file` | `~/.deep-research/research.jsonl` | append-only run history |
-| `model_call_timeout` | `120s` | how long a streaming model call may send nothing; an attempt stops at five times this and is not retried, unless it is a call to a local server that never started ([Local models](local-models.md#common-problems)) |
+| `model_call_timeout` | `120s` | how long a streaming model call may send nothing; an attempt stops at five times this and is not retried (twice this on `openrouter/free`, which fails over to another free model), unless it is a call to a local server that never started ([Local models](local-models.md#common-problems)) |
 | `model_call_retries` | `2` | extra attempts for a failed call, each with double the timeout; not for 401s, and 429s don't count ([Rate limits](#rate-limits)). A local server that sends nothing at all is asked only once more, or not at all with `0` ([Local models](local-models.md#common-problems)) |
 | `run_timeout` | `30m` | the whole run. Durations need a unit (`1800s`); a bare number is refused |
 | `sources_per_topic` | `0` | sources per sub-agent; `0` lets `--mode` decide. Old name `max_depth` (`DEEP_RESEARCH_MAX_DEPTH`) still works |
@@ -371,7 +375,11 @@ questions and follow-up searches then run without thinking: set those phases to
 `medium` to keep it on. `vision` is sent as configured.
 
 OpenAI-compatible endpoints get `reasoning_effort`; Claude gets
-`output_config.effort`, with `low` for `none` and `minimal`. Keep `vision` at
+`output_config.effort`, with `low` for `none` and `minimal`. On
+`openrouter/free` against `openrouter.ai`, drsh sends OpenRouter's
+`reasoning.max_tokens` cap instead — 4,096 for `default` and `medium`, 1,536
+for `low`, and 1,024 for `minimal` (`high`, `xhigh`, `max` and `none` are sent
+as configured) — and falls back without it on a model that refuses the field. Keep `vision` at
 `low` or above: with thinking off (`none` or `--effort none`) some models
 that can see misread the image check and the run stops. A level an
 endpoint refuses (as Gemini refuses `none`) is dropped for the run. Calls

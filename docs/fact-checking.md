@@ -4,8 +4,8 @@ On every research run (`quick`, `standard` or `deep`), drsh runs a fact-check
 before writing the report. The same configured model writes the analysis, checks
 the claims, and writes the report in separate calls with their own
 instructions; there is no separate checker model setting. With the default
-`openrouter/free`, OpenRouter picks a free model per request, so calls in one
-run can be answered by different models. When the run retrieved pages—either
+`openrouter/free`, drsh selects from OpenRouter's live free models, so calls in
+one run can be answered by different models. When the run retrieved pages—either
 full scraped pages or retained search snippets (`snippet only` when a scrape
 failed)—the model receives bounded excerpts of long entries and code verifies
 exact quotes on `supported` verdicts against the stored page or snippet text.
@@ -225,8 +225,9 @@ drsh audit "$RUN_JSON"
   This is a small development set, some of it built from past failures, and is
   not a measure of general accuracy. Live runs had false alarms the frozen test
   set did not show
-  ([20-run fact-check test](https://drsh.app/examples/fact-check-test/)), and
-  `openrouter/free` was not tested.
+  ([20-run fact-check test](https://drsh.app/examples/fact-check-test/)); see
+  the [10-run default-setup trial](evaluation.md#results-default-setup-trial-10-runs)
+  for `openrouter/free`.
 - **Passage context depends on analyzer references.** In the first inference
   check, clarifying passages come from the analyzer's `refs`; claims without
   `refs` are judged on their claim text alone, except for first-name lookup on

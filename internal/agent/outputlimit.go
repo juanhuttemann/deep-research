@@ -57,7 +57,7 @@ func (a *impl) outputLimitFallback(req *http.Request, next option.MiddlewareNext
 		return next(withBody(req, body))
 	}
 	without := withOutputLimit(fields, body, 0)
-	if a.outputLimit.unsupported.Load() {
+	if a.freePool == nil && a.outputLimit.unsupported.Load() {
 		return next(withBody(req, without))
 	}
 	resp, err := next(withBody(req, body))
@@ -80,8 +80,10 @@ func (a *impl) outputLimitFallback(req *http.Request, next option.MiddlewareNext
 // noteLimitRefusal remembers and reports a refusal the retry got past.
 func (a *impl) noteLimitRefusal(kind limitRefusal, reason string, fits int) {
 	if kind == limitUnsupported {
-		a.outputLimit.unsupported.Store(true)
-		a.log("the endpoint refused the output limit (" + reason + "); asking without it from now on")
+		if a.freePool == nil {
+			a.outputLimit.unsupported.Store(true)
+			a.log("the endpoint refused the output limit (" + reason + "); asking without it from now on")
+		}
 		return
 	}
 	if a.outputLimit.warned.Swap(true) {

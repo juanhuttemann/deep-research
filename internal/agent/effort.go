@@ -169,6 +169,14 @@ func (a *impl) effortLabel(effort string) string {
 	if a.mapEffort != nil {
 		effort = a.mapEffort(effort)
 	}
+	if a.freePool != nil {
+		if capTokens, ok := freeReasoningMaxTokens(effort); ok {
+			if effort == "" {
+				return fmt.Sprintf("capped at %d reasoning tokens", capTokens)
+			}
+			return fmt.Sprintf("effort %s (max %d reasoning tokens)", effort, capTokens)
+		}
+	}
 	switch {
 	case effort == "":
 		return "provider's default effort"
@@ -222,13 +230,13 @@ func (a *impl) effortFallback(req *http.Request, next option.MiddlewareNext) (*h
 		return nil, err
 	}
 	without, level := body, ""
-	if bytes.Contains(body, []byte("effort")) || bytes.Contains(body, []byte("thinking")) {
+	if bytes.Contains(body, []byte("effort")) || bytes.Contains(body, []byte("thinking")) || bytes.Contains(body, []byte("reasoning")) {
 		without, level = stripEffort(body)
 	}
 	if level == "" {
 		return next(withBody(req, body))
 	}
-	if a.refused.has(level) {
+	if a.freePool == nil && a.refused.has(level) {
 		return next(withBody(req, without))
 	}
 	resp, err := next(withBody(req, body))
@@ -238,7 +246,7 @@ func (a *impl) effortFallback(req *http.Request, next option.MiddlewareNext) (*h
 	}
 	_ = resp.Body.Close()
 	resp, err = next(withBody(req, without))
-	if err == nil && resp.StatusCode < http.StatusMultipleChoices {
+	if err == nil && resp.StatusCode < http.StatusMultipleChoices && a.freePool == nil {
 		a.refused.add(level)
 		what := "reasoning effort " + level
 		if level == "default" {
@@ -271,6 +279,10 @@ func stripEffort(body []byte) (without []byte, level string) {
 	if raw, ok := req["reasoning_effort"]; ok {
 		delete(req, "reasoning_effort")
 		return remarshal(req, body), unquote(raw)
+	}
+	if _, ok := req["reasoning"]; ok {
+		delete(req, "reasoning")
+		return remarshal(req, body), "default"
 	}
 	var cfg map[string]json.RawMessage
 	if json.Unmarshal(req["output_config"], &cfg) == nil && cfg["effort"] != nil {

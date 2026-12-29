@@ -83,8 +83,10 @@ Live runs had false alarms the frozen test set did not show
 ([20-run fact-check test](https://drsh.app/examples/fact-check-test/): 0 real
 catches, 7 minor catches, 4 unclear, 17 false alarms across 28 flagged items;
 labels were drafted with AI help and approved by the author),
-this score covers 17 unsupported claims × 3 runs (`0/51`), and `openrouter/free`
-was not tested.
+this score covers 17 unsupported claims × 3 runs (`0/51`) on
+`deepseek/deepseek-v4.1-flash-1214` (see the
+[10-run default-setup trial](#results-default-setup-trial-10-runs) below for
+`openrouter/free`).
 
 - **Model:** `deepseek/deepseek-v4.1-flash-1214` via OpenRouter (`provider: openai`)
 - **Reasoning effort (`fact_check`):** `default` (unset)
@@ -110,6 +112,28 @@ was not tested.
 **Failed cases (1):**
 
 - `repair-keeps-figure` (`k2 revision`, repeat 3 of 3): the repair pass kept the `85 percent` figure and cited `c6`, but dropped the overall `61 percent` premise (`c2`) and handwritten/scanned-form details (`c3`/`c4`) expected by the case (`cites none of c2`).
+
+### Results: default-setup trial (10 runs)
+
+Ten sequential runs of the fixed Batch 2 public questions
+(`site/eval/fact-check-batch-2-questions.md`) on a clean isolated config and
+cache directory containing only an OpenRouter API key (built-in defaults:
+`openrouter/free`, public web search with automatic public `degoog` fallback,
+built-in page reader, `--mode standard --clarify=off`). This measures
+end-to-end reliability of the default setup rather than human-labelled
+fact-checker accuracy; free-model availability and speed vary over time.
+
+- **Date:** 2026-12-29
+- **Model:** `openrouter/free` (served by `nvidia/nemotron-3.5-super-vl:free` and `particle-ai/particle-1:free`)
+- **Command:** `drsh --mode standard --clarify=off --jsonl --reports <dir> -p "<question>"`
+
+| Metric | Result | Notes |
+| --- | --- | --- |
+| **Runs completed** | **10/10** | 0 incomplete, 0 failed |
+| Search & evidence gathering | 10/10 | 115 citations total (93 full page fetches, 22 snippet-only), 0 search failures |
+| Wall time per run | 5.4–13.3 min | Median 7.5 min; total 81.8 min for all 10 runs |
+| Claims supported | 55/58 | 2 partial, 1 insufficient, 0 contradicted |
+| Statements blocked | 7/37 | Across conclusions and recommendations |
 
 ## Measure the fact-checker on whole runs
 

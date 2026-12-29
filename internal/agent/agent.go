@@ -844,17 +844,21 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	// not as http.Client.Timeout: that one also caps reading the response
 	// body, so a report the model was still streaming died mid-write with
 	// "error reading response body" and no chance to retry.
+	httpClient := providerHTTPClient(cfg.Env)
+	if isOpenRouterFree(cfg.OpenAIModel, cfg.OpenAIBaseURL) {
+		impl.freePool = newFreePool(cfg.OpenAIBaseURL, key, httpClient)
+	}
 	opts := append(openAIEnvOptions(cfg.Env),
 		option.WithBaseURL(cfg.OpenAIBaseURL),
 		option.WithAPIKey(key),
-		option.WithHTTPClient(providerHTTPClient(cfg.Env)),
+		option.WithHTTPClient(httpClient),
 		// The SDK retries twice by default, underneath impl.call's own loop.
 		// Nested, the two multiply — up to nine HTTP attempts for one phase —
 		// and the inner loop re-dials hosts the outer one has already judged
 		// unreachable. Retry policy lives in impl.call, which knows the
 		// difference between a server that never answered and one that did.
 		option.WithMaxRetries(0),
-		option.WithMiddleware(impl.effortFallback, impl.contextRefusal, impl.capToContext, impl.outputLimitFallback, impl.sniffServedModel),
+		option.WithMiddleware(impl.freePoolMiddleware, impl.effortFallback, impl.contextRefusal, impl.capToContext, impl.outputLimitFallback, impl.sniffServedModel),
 	)
 	// Not openai.NewClient, which adds what the process's environment holds
 	// by now. Chat completions are all the agents use.
@@ -906,6 +910,7 @@ type impl struct {
 	outputLimit               outputLimit
 	context                   contextCap
 	onOff                     onOffThinking
+	freePool                  *freePool
 	logf                      func(string)
 	// early holds what was logged before a logger was set, as connecting
 	// does: SetProgress hands it to the first logger.
@@ -1107,44 +1112,143 @@ func (a *impl) call(ctx context.Context, ag *agent.Agent, prompt, effort string)
 func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, open openAttempt, opts ...agent.Option) (string, error) {
 	prompt = a.dated(prompt)
 	budget, err := a.timeout, error(nil)
+	var freeFailovers int
+	var savedCutOffText string
+	var savedCutOffErr error
 	for t := (tries{}); ; t.n++ {
 		// Checked before every attempt, a retry's included: an attempt
 		// started past the cap is the spending the cap is there to stop.
 		if capped := a.overBudget(); capped != nil {
-			return "", fmt.Errorf("agent %s: %w", ag.Name(), capped)
+			return fallbackCutOff(savedCutOffText, savedCutOffErr, fmt.Errorf("agent %s: %w", ag.Name(), capped))
 		}
-		if t.n > 0 {
-			if !t.limitedLast {
-				budget *= 2
-			}
-			if !a.beforeRetry(ctx, withPart(ctx, ag.Name()), open != nil, t, budget, err) {
-				return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
-			}
+		if !a.advanceRetry(ctx, ag.Name(), open != nil, &t, &budget, err) {
+			return fallbackCutOff(savedCutOffText, savedCutOffErr, fmt.Errorf("agent %s call failed: %w", ag.Name(), err))
 		}
-		out, callErr := a.admittedAttempt(ctx, ag, prompt, budget, open, opts, &t)
-		// A stream that runs as long again, or loops again, would only
-		// double the wait for the same failure; a cap reached stays reached.
-		if errors.Is(callErr, errStillStreaming) || errors.Is(callErr, ErrBudgetExceeded) {
-			return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), callErr)
-		}
+		actx, att, attBill := a.beginAttempt(ctx)
+		out, callErr := a.admittedAttempt(actx, ag, prompt, budget, open, opts, &t)
 		if callErr == nil {
-			return a.answered(ctx, ag, out)
+			text, ansErr := a.answered(ctx, ag, out)
+			if ansErr == nil {
+				a.mergeAttemptBill(ctx, attBill)
+				a.recordFreeOutcome(att, text)
+				return text, nil
+			}
+			if a.switchFreeModel(ctx, withPart(ctx, ag.Name()), att, ansErr, &freeFailovers, &t) {
+				if errors.Is(ansErr, errCutOff) && savedCutOffErr == nil && strings.TrimSpace(text) != "" {
+					savedCutOffText, savedCutOffErr = text, ansErr
+				}
+				err = ansErr
+				continue
+			}
+			a.mergeAttemptBill(ctx, attBill)
+			return text, ansErr
 		}
-		err = endpointError(a.baseURL, callErr)
-		// A local server that stopped answering had its one retry, and says
-		// more than finalError's "cannot reach" when its process is gone.
-		if _, stopped := errors.AsType[*serverStopped](callErr); stopped {
-			return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
+		if a.switchFreeModel(ctx, withPart(ctx, ag.Name()), att, callErr, &freeFailovers, &t) {
+			err = callErr
+			continue
 		}
-		if final := a.finalError(err); final != nil {
-			return "", final
-		}
-		// The caller gave up (reader cancelled, or the whole run timed out):
-		// retrying would only stall a run nobody is waiting for.
-		if ctx.Err() != nil || !t.next(callErr, a.limits.model != nil, a.retries) {
-			return "", fmt.Errorf("agent %s call failed: %w", ag.Name(), err)
+		var stopErr error
+		err, stopErr = a.classifyCallError(ctx, ag.Name(), callErr, &t)
+		if stopErr != nil {
+			return fallbackCutOff(savedCutOffText, savedCutOffErr, stopErr)
 		}
 	}
+}
+
+func fallbackCutOff(text string, cutOffErr, err error) (string, error) {
+	if cutOffErr != nil {
+		return text, cutOffErr
+	}
+	return "", err
+}
+
+func (a *impl) beginAttempt(ctx context.Context) (context.Context, *freeAttempt, *atomic.Int64) {
+	actx, attBill := withBill(ctx)
+	if a.freePool == nil {
+		return actx, nil, attBill
+	}
+	att := &freeAttempt{}
+	return withFreeAttempt(actx, att), att, attBill
+}
+
+func (a *impl) mergeAttemptBill(ctx context.Context, attBill *atomic.Int64) {
+	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok && attBill != nil {
+		addBill(bill, attBill.Load())
+	}
+}
+
+func (a *impl) recordFreeOutcome(att *freeAttempt, text string) {
+	if a.freePool == nil || att == nil {
+		return
+	}
+	if strings.TrimSpace(text) == "" {
+		a.freePool.rest(att.get(), freeShortRest)
+		return
+	}
+	a.freePool.succeed(att.get())
+}
+
+func (a *impl) switchFreeModel(ctx context.Context, call string, att *freeAttempt, err error, failovers *int, t *tries) bool {
+	if a.freePool == nil || att == nil || *failovers >= maxFreeStreamFailovers {
+		return false
+	}
+	restDur := freeFailoverRest(ctx, err)
+	if restDur == 0 {
+		return false
+	}
+	used := att.get()
+	a.freePool.rest(used, restDur)
+	*failovers++
+	t.switchedFree = true
+	t.limitedLast = false
+	a.log(fmt.Sprintf("%s on %s failed (%v); switching to another free model", call, cmp.Or(used, openRouterFreeModel), err))
+	a.callState(ctx, CallState{State: CallRetrying, Attempt: t.n + 1})
+	return true
+}
+
+func (a *impl) advanceRetry(ctx context.Context, name string, streamed bool, t *tries, budget *time.Duration, err error) bool {
+	if t.n == 0 {
+		return true
+	}
+	switched := t.switchedFree
+	t.switchedFree = false
+	if switched {
+		return true
+	}
+	if !t.limitedLast {
+		*budget *= 2
+	}
+	return a.beforeRetry(ctx, withPart(ctx, name), streamed, *t, *budget, err)
+}
+
+func (a *impl) classifyCallError(ctx context.Context, name string, callErr error, t *tries) (error, error) {
+	// A stream that runs as long again would only double the wait for the same
+	// failure; a cap reached stays reached. Outside the free pool, a looping
+	// model gets at most one retry so a paid model is not billed three times.
+	if errors.Is(callErr, errStillStreaming) || errors.Is(callErr, ErrBudgetExceeded) {
+		return callErr, fmt.Errorf("agent %s call failed: %w", name, callErr)
+	}
+	if errors.Is(callErr, errLooping) {
+		if t.looped {
+			return callErr, fmt.Errorf("agent %s call failed: %w", name, callErr)
+		}
+		t.looped = true
+	}
+	err := endpointError(a.baseURL, callErr)
+	// A local server that stopped answering had its one retry, and says
+	// more than finalError's "cannot reach" when its process is gone.
+	if _, stopped := errors.AsType[*serverStopped](callErr); stopped {
+		return err, fmt.Errorf("agent %s call failed: %w", name, err)
+	}
+	if final := a.finalError(err); final != nil {
+		return err, final
+	}
+	// The caller gave up (reader cancelled, or the whole run timed out):
+	// retrying would only stall a run nobody is waiting for.
+	if ctx.Err() != nil || !t.next(callErr, a.limits.model != nil, a.retries) {
+		return err, fmt.Errorf("agent %s call failed: %w", name, err)
+	}
+	return err, nil
 }
 
 // answered is a call's text once an attempt succeeded, or why it cannot be
@@ -1195,6 +1299,8 @@ func (e *rateLimitWait) Unwrap() error { return e.cause }
 type tries struct {
 	n, failed, limited int
 	limitedLast        bool
+	switchedFree       bool
+	looped             bool
 	// silent is how long the last attempt waited on a local server that sent
 	// nothing, 0 when it sent something; cause is the last attempt's error,
 	// kept for a local server only. See localOutcome.
@@ -1267,6 +1373,9 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 	}
 	callErr = a.localOutcome(ctx, t, out, heard.Load(), callErr)
 	o, wait := outcome(callErr)
+	if a.freePool != nil && isFreeUpstreamStream429(callErr) {
+		o, wait = limit.Other, 0
+	}
 	slot.Done(o, wait)
 	if slot != nil {
 		// The limit when the call was admitted and around its outcome, as
@@ -1383,6 +1492,8 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	ctx = withHearing(ctx, hear)
 	callCtx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	var thinkLoop, outLoop loopDetector
+	callCtx = withLoopWatch(callCtx, &thinkLoop, cancel)
 	tracker := siblingTrackerOf(ctx)
 	var callID int64
 	if tracker != nil {
@@ -1405,7 +1516,8 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 	})
 	close(set)
 	defer silence.Stop()
-	ceiling := streamCeiling * a.timeout
+	ceilingMult := a.streamCeilingMult()
+	ceiling := time.Duration(ceilingMult) * a.timeout
 	whole := time.AfterFunc(ceiling, func() {
 		if local && !heard.Load() {
 			// Held this long by siblings that streamed (SiblingTracker), it
@@ -1414,9 +1526,10 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 			return
 		}
 		cancel(fmt.Errorf("%w after %s, the most one attempt is given (%d × model_call_timeout)",
-			errStillStreaming, ceiling, streamCeiling))
+			errStillStreaming, ceiling, ceilingMult))
 	})
 	defer whole.Stop()
+	outSeen := 0
 	// Every provider path yields an update per streamed event, reasoning
 	// included even where it carries no text, so the stream alone says
 	// when the model was last heard from.
@@ -1430,14 +1543,49 @@ func (a *impl) attempt(ctx context.Context, ag *agent.Agent, prompt string, budg
 				tracker.NoteDelta(callID)
 			}
 		}
+		watchOutputLoop(&outLoop, &outSeen, p, cancel)
 		progress(p)
 	})
 	// The provider's error for a cancelled request is "context canceled";
 	// which timer cancelled it is the part worth reporting.
-	if cause := context.Cause(callCtx); err != nil && (errors.Is(cause, errSilent) || errors.Is(cause, errStillStreaming)) {
+	if cause := context.Cause(callCtx); err != nil && isStreamCancel(cause) {
 		return out, cause
 	}
 	return out, err
+}
+
+func (a *impl) streamCeilingMult() int {
+	if a.freePool != nil {
+		return freeStreamCeiling
+	}
+	return streamCeiling
+}
+
+func watchOutputLoop(d *loopDetector, seen *int, full string, cancel context.CancelCauseFunc) {
+	if len(full) <= *seen {
+		return
+	}
+	delta := full[*seen:]
+	*seen = len(full)
+	if d.add(delta) {
+		cancel(errLooping)
+	}
+}
+
+func isStreamCancel(err error) bool {
+	return errors.Is(err, errSilent) || errors.Is(err, errStillStreaming) || errors.Is(err, errLooping)
+}
+
+func withLoopWatch(ctx context.Context, d *loopDetector, cancel context.CancelCauseFunc) context.Context {
+	prev, _ := ctx.Value(reasoningKey{}).(func(string))
+	return context.WithValue(ctx, reasoningKey{}, func(delta string) {
+		if d.add(delta) {
+			cancel(errLooping)
+		}
+		if prev != nil {
+			prev(delta)
+		}
+	})
 }
 
 // attemptWhole is attempt for an unstreamed call.
