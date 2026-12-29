@@ -116,24 +116,29 @@ this score covers 17 unsupported claims × 3 runs (`0/51`) on
 ### Results: default-setup trial (10 runs)
 
 Ten sequential runs of the fixed Batch 2 public questions
-(`site/eval/fact-check-batch-2-questions.md`) on a clean isolated config and
-cache directory containing only an OpenRouter API key (built-in defaults:
-`openrouter/free`, public web search with automatic public `degoog` fallback,
-built-in page reader, `--mode standard --clarify=off`). This measures
+(`site/eval/fact-check-batch-2-questions.md`) with the released `drsh 0.93.0`
+binary on a clean isolated config and cache directory containing only an
+OpenRouter API key (built-in defaults: `openrouter/free`, public web search
+with automatic public `degoog` fallback, built-in page reader, `--mode standard
+--clarify=off`). Full per-run breakdown and downloadable JSONs (with full page
+text removed): [10-run default-setup trial](https://drsh.app/examples/default-setup-trial/)
+(repo copies: `site/eval/default-trial/q01.json`–`q10.json`). This measures
 end-to-end reliability of the default setup rather than human-labelled
 fact-checker accuracy; free-model availability and speed vary over time.
 
+- **Release:** `drsh 0.93.0`
 - **Date:** 2026-12-29
-- **Model:** `openrouter/free` (served by `nvidia/nemotron-3.5-super-vl:free` and `particle-ai/particle-1:free`)
+- **Model:** `openrouter/free` (served by `nvidia/nemotron-3.5-super-vl:free`, `particle-ai/particle-1:free`, and `nvidia/nemotron-3.5-lightning:free`)
 - **Command:** `drsh --mode standard --clarify=off --jsonl --reports <dir> -p "<question>"`
 
 | Metric | Result | Notes |
 | --- | --- | --- |
-| **Runs completed** | **10/10** | 0 incomplete, 0 failed |
-| Search & evidence gathering | 10/10 | 115 citations total (93 full page fetches, 22 snippet-only), 0 search failures |
-| Wall time per run | 5.4–13.3 min | Median 7.5 min; total 81.8 min for all 10 runs |
-| Claims supported | 55/58 | 2 partial, 1 insufficient, 0 contradicted |
-| Statements blocked | 7/37 | Across conclusions and recommendations |
+| **Runs completed** | **10/10** | 0 incomplete, 0 failed (up from 4/10 on `v0.91.0`) |
+| Search & evidence gathering | 10/10 | 140 citations total (115 full page fetches, 25 snippet-only), 0 search failures; 10/10 automatic public `degoog` failovers |
+| Free-model failover | 36 switches | 35 pre-stream rotations past upstream 429/404 refusals + 1 mid-stream failover (`Q07`), $0 model cost |
+| Wall time per run | 3.9–15.5 min | Median 8.3 min; total 84.5 min for all 10 runs (1,120,040 tokens) |
+| Claims supported | 64/64 | Automated fact-check verdicts; not human-reviewed accuracy |
+| Statements blocked | 11/38 | Across conclusions and recommendations (8 repair revisions generated) |
 
 ## Measure the fact-checker on whole runs
 
@@ -151,7 +156,7 @@ the repository root:
 
 ```sh
 export FACT_CHECK_EVAL_KEY=sk-or-...
-go run ./scripts/fact-check-eval run -drsh /path/to/drsh-0.89.0
+go run ./scripts/fact-check-eval run -drsh /path/to/drsh-0.93.0
 go run ./scripts/fact-check-eval sample
 go run ./scripts/fact-check-eval review
 go run ./scripts/fact-check-eval score

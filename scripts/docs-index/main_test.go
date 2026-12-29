@@ -118,6 +118,12 @@ func TestExampleMetadataFitsASearchResult(t *testing.T) {
 	if n := len([]rune(evalTestDesc)); n > 155 {
 		t.Errorf("%s: description is %d characters", evalTestURL, n)
 	}
+	if n := len([]rune(defaultTrialHeadTitle)); n > 60 {
+		t.Errorf("%s: title is %d characters", defaultTrialURL, n)
+	}
+	if n := len([]rune(defaultTrialDesc)); n > 155 {
+		t.Errorf("%s: description is %d characters", defaultTrialURL, n)
+	}
 }
 
 func TestReleaseVersionPrefersTheWorkflows(t *testing.T) {
@@ -560,5 +566,33 @@ func TestPageHeadSocialTags(t *testing.T) {
 		if !strings.Contains(custom, want) {
 			t.Errorf("custom head missing %s", want)
 		}
+	}
+}
+
+func TestDefaultTrialRunsAreStrippedAndValid(t *testing.T) {
+	t.Chdir("../..")
+	runs, tot, err := loadDefaultTrialRuns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 10 || tot.complete != 10 || tot.incomplete != 0 {
+		t.Fatalf("unexpected default trial totals: runs=%d complete=%d incomplete=%d", len(runs), tot.complete, tot.incomplete)
+	}
+	for _, m := range defaultTrialRuns {
+		var raw map[string]any
+		if err := json.Unmarshal([]byte(read("site/eval/default-trial/"+m.file)), &raw); err != nil {
+			t.Fatalf("%s: %v", m.file, err)
+		}
+		if _, hasPages := raw["pages"]; hasPages {
+			t.Errorf("%s still contains full scraped pages field", m.file)
+		}
+	}
+	ld := strings.TrimSuffix(strings.TrimPrefix(defaultTrialJSONLD(), `<script type="application/ld+json">`), "</script>\n")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(ld), &doc); err != nil {
+		t.Fatalf("invalid JSON-LD: %v", err)
+	}
+	if doc["url"] != origin+defaultTrialURL {
+		t.Errorf("JSON-LD url = %v, want %s", doc["url"], origin+defaultTrialURL)
 	}
 }

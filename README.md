@@ -30,7 +30,7 @@ On Windows, use the [PowerShell installer](#quick-install).
 
 </div>
 
-[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [20-run fact-check test](https://drsh.app/examples/fact-check-test/) · [Example report](https://drsh.app/examples/moe/) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
+[Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [20-run fact-check test](https://drsh.app/examples/fact-check-test/) · [10-run default trial](https://drsh.app/examples/default-setup-trial/) · [Example report](https://drsh.app/examples/moe/) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
 
 ![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only supported claims back the Answer section of the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
 
@@ -158,9 +158,10 @@ On the 30-case frozen checker replay (`deepseek/deepseek-v4.1-flash-1214`,
 wrongly rejected, but that small dev set is not general accuracy: live runs had
 false alarms it did not show
 ([20-run fact-check test](https://drsh.app/examples/fact-check-test/)). In a
-10-run clean default-setup trial (`openrouter/free` + public web search,
-`--mode standard`), 10/10 runs completed in 5.4–13.3 minutes (55/58 claims
-supported; [results](https://drsh.app/docs/evaluation/#results-default-setup-trial-10-runs)).
+10-run clean default-setup trial on `drsh 0.93.0` (`openrouter/free` + public
+web search, `--mode standard`), 10/10 runs completed in 3.9–15.5 minutes
+(140 citations, 64/64 claims supported;
+[results and JSONs](https://drsh.app/examples/default-setup-trial/)).
 
 ## Knowledge base
 

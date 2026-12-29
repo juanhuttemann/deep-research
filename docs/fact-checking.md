@@ -226,7 +226,7 @@ drsh audit "$RUN_JSON"
   not a measure of general accuracy. Live runs had false alarms the frozen test
   set did not show
   ([20-run fact-check test](https://drsh.app/examples/fact-check-test/)); see
-  the [10-run default-setup trial](evaluation.md#results-default-setup-trial-10-runs)
+  the [10-run default-setup trial](https://drsh.app/examples/default-setup-trial/)
   for `openrouter/free`.
 - **Passage context depends on analyzer references.** In the first inference
   check, clarifying passages come from the analyzer's `refs`; claims without

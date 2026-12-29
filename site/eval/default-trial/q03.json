@@ -1,0 +1,4471 @@
+{
+  "version": "1",
+  "question": "What are the default max_connections and shared_buffers in PostgreSQL 17, and what changed for vacuum memory management in PostgreSQL 17?",
+  "title": "PostgreSQL 17 Defaults and Vacuum Memory Changes",
+  "timestamp": "2026-12-29T13:53:16.814035188-03:00",
+  "depth": "standard",
+  "model": "openrouter/free",
+  "provider": "openrouter.ai",
+  "served_by": [
+    "particle-ai/particle-1:free"
+  ],
+  "confidence": "medium",
+  "tokens": 90838,
+  "sources": 13,
+  "executive_summary": "- PostgreSQL 17 introduced a new VACUUM memory management system intended to reduce memory consumption and improve vacuuming performance.\n- Secondary reports describe PostgreSQL 17's VACUUM change as a TIDStore/adaptive-radix-tree replacement for the old dead-tuple array, avoiding the 1GB cap and multiple index vacuum phases, with up to 20x less memory claimed.\n- PostgreSQL 17 documentation says initdb chooses the max_connections and shared_buffers defaults, while a parameter reference lists 100 for max_connections and PostgreSQL 19 documentation says shared_buffers is typically 128 MB.",
+  "report": "## Answer\n\n- PostgreSQL 17 introduced a new VACUUM memory management system intended to reduce memory consumption and improve vacuuming performance.\n- Secondary reports describe PostgreSQL 17's VACUUM change as a TIDStore/adaptive-radix-tree replacement for the old dead-tuple array, avoiding the 1GB cap and multiple index vacuum phases, with up to 20x less memory claimed.\n- PostgreSQL 17 documentation says initdb chooses the max_connections and shared_buffers defaults, while a parameter reference lists 100 for max_connections and PostgreSQL 19 documentation says shared_buffers is typically 128 MB.\n\n## How the defaults are chosen, and how VACUUM now tracks dead tuples\n\nPostgreSQL does not treat these two settings as ordinary fixed constants in the same way. The PostgreSQL 17 server documentation says the defaults for both `shared_buffers` (`-B`) and `max_connections` (`-N`) are chosen automatically by `initdb` ([PostgreSQL 17: postgres](https://www.postgresql.org/docs/17/app-postgres.html)). The usual starting points are therefore best read as the values `initdb` normally selects, subject to the machine on which it runs.\n\n### Connection and shared-memory defaults\n\nThe parameter reference gives `max_connections` a default of 100, while noting that the effective default is typically 100 and may be lower when kernel settings will not support it, as determined during `initdb` ([postgresqlco.nf: max_connections](https://postgresqlco.nf/doc/en/param/max_connections)). It can only be changed at server start. The same reference points out that PostgreSQL sizes other resources from this value, so raising it also raises shared-memory and related allocations.\n\nFor `shared_buffers`, current PostgreSQL documentation gives a typical default of 128 MB, with the same qualification: it may be less if kernel settings do not support it during initialization, and the parameter can only be set at server start ([PostgreSQL: Resource Consumption](https://www.postgresql.org/docs/current/runtime-config-resource.html)). This is the figure normally reported for a fresh cluster. The documented `128MB` value comes from the current documentation rather than a PostgreSQL 17-specific parameter page, so its attribution to 17 is based on the continuing default rather than a version-specific statement.\n\nThe practical distinction is that `initdb` chooses both values, while the familiar numbers are defaults rather than guarantees. A constrained system, or an initialization that detects insufficient kernel support, can leave `shared_buffers` or `max_connections` below the nominal values.\n\n### The VACUUM change\n\nPostgreSQL 17 replaced the way VACUUM remembers dead tuple identifiers while scanning a table. The release notes describe this as a new memory management system for VACUUM that reduces memory consumption and can improve overall vacuuming performance ([PostgreSQL 17 release notes](https://www.postgresql.org/docs/17/release-17.html)).\n\nBefore PostgreSQL 17, VACUUM accumulated dead tuple identifiers in a simple array. That representation imposed a 1 GB storage ceiling even when more memory was available; once the array filled, VACUUM had to process the indexes and then resume scanning the table, producing multiple index vacuum phases ([pganalyze: Faster VACUUM with Adaptive Radix Trees](https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees)). Those phases add work because the table scan and index processing are repeated.\n\nPostgreSQL 17 stores the identifiers in a `TIDStore` based on adaptive radix trees. The pganalyze analysis says this avoids the old 1 GB dead-tuple storage limit and makes the stored identifiers much more compact. In its benchmark, with `maintenance_work_mem` set to 64 MB, PostgreSQL 16 required nine index vacuum phases, while PostgreSQL 17 completed the operation in one ([pganalyze](https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees)).\n\nThe memory reduction has also been described publicly by the PostgreSQL team. InfoQ, quoting that description, reports that the new VACUUM internal memory structure consumes up to 20 times less memory, improving vacuum speed and reducing shared-resource use ([InfoQ](https://www.infoq.com/news/2024/11/postgresql-17)). This is a stated performance effect, not a promise that every table or workload will see the same reduction; the benchmark above is a concrete example of the single-phase result.\n\nThe change matters most for large tables with many dead tuples and for autovacuum workers with a limited memory allowance. Storing identifiers more compactly lets VACUUM retain more of them before index processing, so it is less likely to interrupt the heap scan repeatedly. The release notes also identify related work that lets vacuum store tuple references more efficiently and report index-processing progress, but the central PostgreSQL 17 change is the different in-memory representation.\n\n### Limits of the evidence\n\nThe exact 128 MB `shared_buffers` figure is not tied to PostgreSQL 17 by the version-specific documentation examined here; it comes from current documentation and is consistent with the version-specific statement that `initdb` chooses the default. Likewise, the names `TIDStore` and “adaptive radix tree,” and the “up to 20x” ratio, come from secondary analyses and reporting rather than from the PostgreSQL 17 release notes. What the official notes establish directly is the new memory-management system and its intended reductions in memory use and vacuuming cost.",
+  "pdf_pages": 2,
+  "replay": false,
+  "analysis": {
+    "answer": "PostgreSQL 17's server documentation says initdb chooses the defaults; the documented values are typically 100 for max_connections and 128MB for shared_buffers, subject to initdb possibly choosing less for shared_buffers when kernel settings do not support it. PostgreSQL 17 introduced a new VACUUM memory management system; secondary reports describe a TIDStore/adaptive-radix-tree replacement for the old dead-tuple array that avoids the 1GB cap, avoids multiple index vacuum phases, and is claimed to use up to 20x less memory.",
+    "topics": null,
+    "gaps": [
+      "No PostgreSQL 17-specific official page read states the exact shared_buffers default of 128MB; that figure comes from PostgreSQL 19 documentation, so the numeric PostgreSQL 17 attribution is qualified.",
+      "No read official PostgreSQL 17 document names TIDStore or adaptive radix trees or quantifies the memory reduction as up to 20x; those implementation details rest on secondary reports."
+    ],
+    "confidence": "medium",
+    "follow_up": [
+      "PostgreSQL 17 shared_buffers default 128MB official documentation",
+      "PostgreSQL 17 max_connections default 100 official documentation",
+      "PostgreSQL 17 vacuum TIDStore adaptive radix tree official commit"
+    ],
+    "follow_up_names": {
+      "PostgreSQL 17 max_connections default 100 official documentation": "PG17 max_connections default",
+      "PostgreSQL 17 shared_buffers default 128MB official documentation": "PG17 shared_buffers default",
+      "PostgreSQL 17 vacuum TIDStore adaptive radix tree official commit": "PG17 TIDStore official"
+    },
+    "interpretation": "Read the defaults as PostgreSQL's out-of-the-box values chosen at initdb time, with the documented caveat that shared_buffers may be lower if kernel settings do not support the nominal default. The VACUUM question is read as asking what changed in PostgreSQL 17's dead-tuple tracking and memory use, including stated performance effects.",
+    "claims": [
+      {
+        "id": "c1",
+        "claim": "The postgresqlco.nf parameter reference lists a default of 100 for max_connections, and notes that the default is typically 100 but may be less if kernel settings will not support it.",
+        "option": "max_connections",
+        "criterion": "default value",
+        "scope": "PostgreSQL parameter reference at postgresqlco.nf; not edition-specific",
+        "sources": [
+          "https://postgresqlco.nf/doc/en/param/max_connections"
+        ],
+        "refs": [
+          "9.5",
+          "9.7"
+        ],
+        "status": "supported",
+        "note": "The reference page states the default is typically 100 connections and may be less if kernel settings do not support it, matching the claim; the table also lists a default of 100."
+      },
+      {
+        "id": "c2",
+        "claim": "PostgreSQL 17 server documentation says the default values for shared_buffers (-B) and max_connections (-N) are chosen automatically by initdb.",
+        "option": "shared_buffers and max_connections",
+        "criterion": "default initialization",
+        "scope": "PostgreSQL 17 documentation",
+        "sources": [
+          "https://www.postgresql.org/docs/17/app-postgres.html"
+        ],
+        "refs": [
+          "10.23",
+          "10.48"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL 17 postgres reference states for both -B (shared_buffers) and -N (max_connections) that the default is chosen automatically by initdb."
+      },
+      {
+        "id": "c3",
+        "claim": "PostgreSQL 19 documentation says shared_buffers defaults to typically 128 megabytes, but may be less if kernel settings will not support it as determined during initdb; this parameter can only be set at server start.",
+        "option": "shared_buffers",
+        "criterion": "default value",
+        "scope": "PostgreSQL 19 documentation; not explicitly PostgreSQL 17",
+        "sources": [
+          "https://www.postgresql.org/docs/current/runtime-config-resource.html"
+        ],
+        "refs": [
+          "2.19"
+        ],
+        "status": "supported",
+        "note": "The current (PostgreSQL 19) documentation gives the typically 128MB default with the kernel-limitation caveat and the server-start restriction, matching the claim.",
+        "qualifier": "typically",
+        "value": "128",
+        "unit": "MB"
+      },
+      {
+        "id": "c4",
+        "claim": "PostgreSQL 17 release notes state that PostgreSQL 17 has a new memory management system for VACUUM which reduces memory consumption and can improve overall vacuuming performance.",
+        "option": "VACUUM",
+        "criterion": "memory management change",
+        "scope": "PostgreSQL 17 release notes",
+        "sources": [
+          "https://www.postgresql.org/docs/17/release-17.html"
+        ],
+        "refs": [
+          "6.15"
+        ],
+        "status": "supported",
+        "note": "The PostgreSQL 17 release notes overview lists this exact item."
+      },
+      {
+        "id": "c5",
+        "claim": "InfoQ, quoting the PostgreSQL team, reports that PostgreSQL 17's new VACUUM internal memory structure consumes up to 20x less memory, which improves vacuum speed and reduces shared-resource use.",
+        "option": "VACUUM",
+        "criterion": "memory consumption effect",
+        "scope": "PostgreSQL 17, as reported by InfoQ quoting the PostgreSQL team",
+        "sources": [
+          "https://www.infoq.com/news/2024/11/postgresql-17"
+        ],
+        "refs": [
+          "7.20"
+        ],
+        "status": "supported",
+        "note": "The InfoQ article attributes the quoted statement to the PostgreSQL team and contains the 20x figure and the speed and shared-resource benefits.",
+        "value": "20"
+      },
+      {
+        "id": "c6",
+        "claim": "pganalyze reports that PostgreSQL 17's TIDStore, based on adaptive radix trees, avoids the pre-17 1GB dead-tuple storage limit; in its benchmark with maintenance_work_mem at 64 MB, PostgreSQL 17 used one index vacuum phase versus nine in PostgreSQL 16.",
+        "option": "VACUUM",
+        "criterion": "dead-tuple storage and index vacuum phases",
+        "scope": "PostgreSQL 17 versus 16, pganalyze benchmark",
+        "sources": [
+          "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees"
+        ],
+        "refs": [
+          "11.29",
+          "11.36",
+          "11.55"
+        ],
+        "status": "supported",
+        "note": "The pganalyze article describes TIDStore built on adaptive radix trees, the pre-17 1GB dead-tuple limit, a 64MB maintenance_work_mem benchmark, and 1 versus 9 index vacuum phases for PostgreSQL 17 versus 16.",
+        "value": "1"
+      }
+    ],
+    "conclusions": [
+      {
+        "statement": "PostgreSQL 17's server documentation says initdb chooses the defaults; the documented values are typically 100 for max_connections and 128MB for shared_buffers, with shared_buffers possibly lower if kernel support is insufficient.",
+        "claims": [
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "blocked": "it does not follow from its claims: The conclusion attributes the typical values (100 for max_connections and 128MB for shared_buffers) to PostgreSQL 17's server documentation, but the premises only establish those values from a non-edition-specific postgresqlco.nf reference (c1) and PostgreSQL 19 documentation (c3). Premise c2 establishes only that PostgreSQL 17 documentation says initdb chooses the defaults, not what the typical documented values are. A premise tying those values to PostgreSQL 17 documentation is missing."
+      },
+      {
+        "statement": "PostgreSQL 17 introduced a new VACUUM memory management system intended to reduce memory consumption and improve vacuuming performance.",
+        "claims": [
+          "c4"
+        ]
+      },
+      {
+        "statement": "Secondary reports describe PostgreSQL 17's VACUUM change as a TIDStore/adaptive-radix-tree replacement for the old dead-tuple array, avoiding the 1GB cap and multiple index vacuum phases, with up to 20x less memory claimed.",
+        "claims": [
+          "c5",
+          "c6"
+        ]
+      },
+      {
+        "statement": "PostgreSQL 17 documentation says initdb chooses the max_connections and shared_buffers defaults, while a parameter reference lists 100 for max_connections and PostgreSQL 19 documentation says shared_buffers is typically 128 MB.",
+        "claims": [
+          "c1",
+          "c2",
+          "c3"
+        ],
+        "revises": "k1"
+      }
+    ],
+    "labels": {
+      "answer": "Answer",
+      "computed": "Key figures",
+      "contradicted": "contradicted",
+      "disputed": "disputed",
+      "does_not_follow": "does not follow from its claims",
+      "figure": "Figure",
+      "formula": "Formula",
+      "inputs": "Inputs",
+      "insufficient": "insufficient",
+      "limits_notice": "Some parts of the question remain unresolved; see the limits below.",
+      "no_approval_evidence": "The sources found do not support a firm answer.",
+      "no_approval_no_sources": "No sources could be found to answer this.",
+      "no_approval_unchecked": "These conclusions could not be checked against the sources.",
+      "no_conclusion": "No conclusion could be drawn from the sources.",
+      "not_established": "Not confirmed by the sources",
+      "not_shown": "Not shown, for want of a confirmed figure",
+      "partial": "partial",
+      "supported_facts": "What the sources do support",
+      "unsourced": "unsourced",
+      "value": "Value"
+    }
+  },
+  "fact_check": {
+    "verified": [
+      {
+        "claim": "The postgresqlco.nf parameter reference lists a default of 100 for max_connections, and notes that the default is typically 100 but may be less if kernel settings will not support it.",
+        "verified": true,
+        "evidence": "The reference page states the default is typically 100 connections and may be less if kernel settings do not support it, matching the claim; the table also lists a default of 100."
+      },
+      {
+        "claim": "PostgreSQL 17 server documentation says the default values for shared_buffers (-B) and max_connections (-N) are chosen automatically by initdb.",
+        "verified": true,
+        "evidence": "The PostgreSQL 17 postgres reference states for both -B (shared_buffers) and -N (max_connections) that the default is chosen automatically by initdb."
+      },
+      {
+        "claim": "PostgreSQL 19 documentation says shared_buffers defaults to typically 128 megabytes, but may be less if kernel settings will not support it as determined during initdb; this parameter can only be set at server start.",
+        "verified": true,
+        "evidence": "The current (PostgreSQL 19) documentation gives the typically 128MB default with the kernel-limitation caveat and the server-start restriction, matching the claim."
+      },
+      {
+        "claim": "PostgreSQL 17 release notes state that PostgreSQL 17 has a new memory management system for VACUUM which reduces memory consumption and can improve overall vacuuming performance.",
+        "verified": true,
+        "evidence": "The PostgreSQL 17 release notes overview lists this exact item."
+      },
+      {
+        "claim": "InfoQ, quoting the PostgreSQL team, reports that PostgreSQL 17's new VACUUM internal memory structure consumes up to 20x less memory, which improves vacuum speed and reduces shared-resource use.",
+        "verified": true,
+        "evidence": "The InfoQ article attributes the quoted statement to the PostgreSQL team and contains the 20x figure and the speed and shared-resource benefits."
+      },
+      {
+        "claim": "pganalyze reports that PostgreSQL 17's TIDStore, based on adaptive radix trees, avoids the pre-17 1GB dead-tuple storage limit; in its benchmark with maintenance_work_mem at 64 MB, PostgreSQL 17 used one index vacuum phase versus nine in PostgreSQL 16.",
+        "verified": true,
+        "evidence": "The pganalyze article describes TIDStore built on adaptive radix trees, the pre-17 1GB dead-tuple limit, a 64MB maintenance_work_mem benchmark, and 1 versus 9 index vacuum phases for PostgreSQL 17 versus 16."
+      }
+    ],
+    "unverified": null,
+    "contradictions": null,
+    "verdicts": [
+      {
+        "id": "c1",
+        "status": "supported",
+        "reason": "The reference page states the default is typically 100 connections and may be less if kernel settings do not support it, matching the claim; the table also lists a default of 100.",
+        "evidence": [
+          {
+            "source": "https://postgresqlco.nf/doc/en/param/max_connections",
+            "quote": "The default is typically 100 connections, but might be less if your kernel settings will not support it (as determined during initdb)."
+          },
+          {
+            "source": "https://postgresqlco.nf/doc/en/param/max_connections",
+            "quote": "| Default: | `100` |"
+          }
+        ]
+      },
+      {
+        "id": "c2",
+        "status": "supported",
+        "reason": "The PostgreSQL 17 postgres reference states for both -B (shared_buffers) and -N (max_connections) that the default is chosen automatically by initdb.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/17/app-postgres.html",
+            "quote": "Sets the number of shared buffers for use by the server processes. The default value of this parameter is chosen automatically by initdb."
+          },
+          {
+            "source": "https://www.postgresql.org/docs/17/app-postgres.html",
+            "quote": "Sets the maximum number of client connections that this server will accept. The default value of this parameter is chosen automatically by initdb."
+          }
+        ]
+      },
+      {
+        "id": "c3",
+        "status": "supported",
+        "reason": "The current (PostgreSQL 19) documentation gives the typically 128MB default with the kernel-limitation caveat and the server-start restriction, matching the claim.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+            "quote": "The default is typically 128 megabytes (`128MB`), but might be less if your kernel settings will not support it (as determined during initdb)."
+          },
+          {
+            "source": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+            "quote": "This parameter can only be set at server start."
+          }
+        ]
+      },
+      {
+        "id": "c4",
+        "status": "supported",
+        "reason": "The PostgreSQL 17 release notes overview lists this exact item.",
+        "evidence": [
+          {
+            "source": "https://www.postgresql.org/docs/17/release-17.html",
+            "quote": "New memory management system for `VACUUM`, which reduces memory consumption and can improve overall vacuuming performance."
+          }
+        ]
+      },
+      {
+        "id": "c5",
+        "status": "supported",
+        "reason": "The InfoQ article attributes the quoted statement to the PostgreSQL team and contains the 20x figure and the speed and shared-resource benefits.",
+        "evidence": [
+          {
+            "source": "https://www.infoq.com/news/2024/11/postgresql-17",
+            "quote": "The team explains:"
+          },
+          {
+            "source": "https://www.infoq.com/news/2024/11/postgresql-17",
+            "quote": "PostgreSQL 17 introduces a new internal memory structure for vacuum that consumes up to 20x less memory. This improves vacuum speed and also reduces the use of shared resources, making more available for your workload."
+          }
+        ]
+      },
+      {
+        "id": "c6",
+        "status": "supported",
+        "reason": "The pganalyze article describes TIDStore built on adaptive radix trees, the pre-17 1GB dead-tuple limit, a 64MB maintenance_work_mem benchmark, and 1 versus 9 index vacuum phases for PostgreSQL 17 versus 16.",
+        "evidence": [
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "one of the fundamental limits in autovacuum today on older Postgres versions is that you actually have a 1GB limit"
+          },
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "So in this commit Masahiko added the “TIDStore” based on this radix tree implementation."
+          },
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "`maintenance_work_mem` is set to 64 megabytes on both of these."
+          },
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "Postgres 16: A total of 9 Index VACUUM Phases!"
+          },
+          {
+            "source": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+            "quote": "Postgres 17: Half the memory use, 1 index VACUUM phase"
+          }
+        ]
+      }
+    ],
+    "inferences": [
+      {
+        "id": "k1",
+        "follows": false,
+        "reason": "The conclusion attributes the typical values (100 for max_connections and 128MB for shared_buffers) to PostgreSQL 17's server documentation, but the premises only establish those values from a non-edition-specific postgresqlco.nf reference (c1) and PostgreSQL 19 documentation (c3). Premise c2 establishes only that PostgreSQL 17 documentation says initdb chooses the defaults, not what the typical documented values are. A premise tying those values to PostgreSQL 17 documentation is missing."
+      },
+      {
+        "id": "k2",
+        "follows": true,
+        "reason": "Premise c4 directly states that PostgreSQL 17 has a new memory management system for VACUUM that reduces memory consumption and can improve overall vacuuming performance, which supports the conclusion."
+      },
+      {
+        "id": "k3",
+        "follows": true,
+        "reason": "Premise c6 provides the TIDStore/adaptive-radix-tree description, the replacement of the old array, avoiding the 1GB limit, and reducing index vacuum phases; premise c5 supplies the up-to-20x memory claim attributed to InfoQ/PostgreSQL team. Together they support the conclusion about secondary reports describing the change."
+      },
+      {
+        "id": "k4",
+        "follows": true,
+        "reason": "The conclusion is directly assembled from the named premises: c2 states that PostgreSQL 17 documentation says initdb automatically chooses the defaults for shared_buffers and max_connections; c1 states that the postgresqlco.nf parameter reference lists 100 for max_connections; and c3 states that PostgreSQL 19 documentation says shared_buffers is typically 128 MB. No premise beyond those named is needed."
+      }
+    ]
+  },
+  "citations": [
+    {
+      "query": "PostgreSQL 17 vacuum TidStore 1GB memory limit",
+      "title": "PostgreSQL 17 Internals: VACUUM Memory & Storage I/O | Codebumble",
+      "url": "https://codebumble.net/insights/postgresql-17-storage-engine-vacuum-radix-deep-dive",
+      "confidence": "",
+      "status": "ok",
+      "domain": "codebumble.net",
+      "cited": false,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 VACUUM memory management changes",
+      "title": "PostgreSQL 17 VACUUM Overhaul: Adaptive Radix Trees End the 1GB Limit - DEV Community",
+      "url": "https://dev.to/syed_anzar/postgresql-17-vacuum-overhaul-adaptive-radix-trees-end-the-1gb-limit-9ig",
+      "confidence": "",
+      "status": "ok",
+      "domain": "dev.to",
+      "cited": false,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "Mastering max_connections and Connection Management - Medium",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "medium.com",
+      "cited": false,
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 vacuum TidStore 1GB memory limit",
+      "title": "Waiting for Postgres 17: Faster VACUUM with Adaptive Radix Trees",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "confidence": "",
+      "status": "ok",
+      "domain": "pganalyze.com",
+      "cited": true,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 max_connections shared_buffers default documentation",
+      "title": "PostgreSQL Documentation: max_connections parameter",
+      "url": "https://postgresqlco.nf/doc/en/param/max_connections",
+      "confidence": "",
+      "status": "ok",
+      "domain": "postgresqlco.nf",
+      "cited": true,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "How to increase the max connections in postgres?",
+      "url": "https://stackoverflow.com/questions/30778015/how-to-increase-the-max-connections-in-postgres",
+      "confidence": "",
+      "status": "degraded",
+      "domain": "stackoverflow.com",
+      "cited": false,
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "Tuning Your PostgreSQL Server - PostgreSQL wiki",
+      "url": "https://wiki.postgresql.org/wiki/Tuning_Your_PostgreSQL_Server",
+      "confidence": "",
+      "status": "ok",
+      "domain": "wiki.postgresql.org",
+      "cited": false,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 VACUUM memory management changes",
+      "title": "PostgreSQL 17 Released with Improved Vacuum Process and Performance Gains - InfoQ",
+      "url": "https://www.infoq.com/news/2024/11/postgresql-17",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.infoq.com",
+      "cited": true,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 max_connections shared_buffers default documentation",
+      "title": "PostgreSQL: Documentation: 17: postgres",
+      "url": "https://www.postgresql.org/docs/17/app-postgres.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": true,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 VACUUM memory management changes",
+      "title": "PostgreSQL: Documentation: 17: E.13. Release 17",
+      "url": "https://www.postgresql.org/docs/17/release-17.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": true,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 vacuum TidStore 1GB memory limit",
+      "title": "PostgreSQL: Documentation: 17: VACUUM",
+      "url": "https://www.postgresql.org/docs/17/sql-vacuum.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": false,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "title": "PostgreSQL: Documentation: 19: 19.4. Resource Consumption",
+      "url": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": true,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    },
+    {
+      "query": "PostgreSQL 17 VACUUM memory management changes",
+      "title": "PostgreSQL: Release Notes",
+      "url": "https://www.postgresql.org/docs/release/17.0",
+      "confidence": "",
+      "status": "ok",
+      "domain": "www.postgresql.org",
+      "cited": false,
+      "reader": "direct/3",
+      "search_engine": "degoog"
+    }
+  ],
+  "source_clusters": {
+    "claims": [
+      {
+        "id": "c1",
+        "count": 1,
+        "clusters": [
+          "postgresqlco.nf"
+        ]
+      },
+      {
+        "id": "c2",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c3",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c4",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "c5",
+        "count": 1,
+        "clusters": [
+          "infoq.com"
+        ]
+      },
+      {
+        "id": "c6",
+        "count": 1,
+        "clusters": [
+          "pganalyze.com"
+        ]
+      }
+    ],
+    "units": [
+      {
+        "id": "k2",
+        "count": 1,
+        "clusters": [
+          "postgresql.org"
+        ]
+      },
+      {
+        "id": "k3",
+        "count": 2,
+        "clusters": [
+          "infoq.com",
+          "pganalyze.com"
+        ]
+      },
+      {
+        "id": "k4",
+        "count": 2,
+        "clusters": [
+          "postgresqlco.nf",
+          "postgresql.org"
+        ]
+      }
+    ]
+  },
+  "passages": [
+    {
+      "verdict": 0,
+      "page": "https://postgresqlco.nf/doc/en/param/max_connections",
+      "quote": "The default is typically 100 connections, but might be less if your kernel settings will not support it (as determined during initdb).",
+      "located": true
+    },
+    {
+      "verdict": 0,
+      "page": "https://postgresqlco.nf/doc/en/param/max_connections",
+      "quote": "| Default: | `100` |",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://www.postgresql.org/docs/17/app-postgres.html",
+      "quote": "Sets the number of shared buffers for use by the server processes. The default value of this parameter is chosen automatically by initdb.",
+      "located": true
+    },
+    {
+      "verdict": 1,
+      "page": "https://www.postgresql.org/docs/17/app-postgres.html",
+      "quote": "Sets the maximum number of client connections that this server will accept. The default value of this parameter is chosen automatically by initdb.",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+      "quote": "The default is typically 128 megabytes (`128MB`), but might be less if your kernel settings will not support it (as determined during initdb).",
+      "located": true
+    },
+    {
+      "verdict": 2,
+      "page": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+      "quote": "This parameter can only be set at server start.",
+      "located": true
+    },
+    {
+      "verdict": 3,
+      "page": "https://www.postgresql.org/docs/17/release-17.html",
+      "quote": "New memory management system for `VACUUM`, which reduces memory consumption and can improve overall vacuuming performance.",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.infoq.com/news/2024/11/postgresql-17",
+      "quote": "The team explains:",
+      "located": true
+    },
+    {
+      "verdict": 4,
+      "page": "https://www.infoq.com/news/2024/11/postgresql-17",
+      "quote": "PostgreSQL 17 introduces a new internal memory structure for vacuum that consumes up to 20x less memory. This improves vacuum speed and also reduces the use of shared resources, making more available for your workload.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "one of the fundamental limits in autovacuum today on older Postgres versions is that you actually have a 1GB limit",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "So in this commit Masahiko added the “TIDStore” based on this radix tree implementation.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "`maintenance_work_mem` is set to 64 megabytes on both of these.",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "Postgres 16: A total of 9 Index VACUUM Phases!",
+      "located": true
+    },
+    {
+      "verdict": 5,
+      "page": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "quote": "Postgres 17: Half the memory use, 1 index VACUUM phase",
+      "located": true
+    }
+  ],
+  "sub_agent_notes": [
+    {
+      "sub_id": "2",
+      "sub_name": "Vacuum Memory Management in PostgreSQL 17",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "1",
+      "sub_name": "PostgreSQL 17 Connection and Buffer Defaults",
+      "state": "done",
+      "sources": 4,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f2",
+      "sub_name": "Vacuum memory mechanism details",
+      "state": "done",
+      "sources": 3,
+      "progress": 100,
+      "last_line": "complete"
+    },
+    {
+      "sub_id": "f1",
+      "sub_name": "Official PG17 resource defaults",
+      "state": "done",
+      "sources": 2,
+      "progress": 100,
+      "last_line": "complete"
+    }
+  ],
+  "stages": [
+    {
+      "name": "Plan",
+      "wall_ms": 29891,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 15775,
+      "input_tokens": 1856,
+      "output_tokens": 722,
+      "reasoning_tokens": 471,
+      "wasted_tokens": 0,
+      "searches": 4,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Research",
+      "wall_ms": 3310,
+      "model_calls": 0,
+      "attempts": 0,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0
+    },
+    {
+      "name": "Follow-ups",
+      "wall_ms": 15545,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 10531,
+      "input_tokens": 13010,
+      "output_tokens": 434,
+      "reasoning_tokens": 375,
+      "wasted_tokens": 0,
+      "searches": 2,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Analyze",
+      "wall_ms": 102003,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 101998,
+      "input_tokens": 16841,
+      "output_tokens": 5089,
+      "reasoning_tokens": 3374,
+      "wasted_tokens": 0,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Fact-Check",
+      "wall_ms": 35943,
+      "model_calls": 3,
+      "attempts": 3,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 61826,
+      "input_tokens": 25218,
+      "output_tokens": 4366,
+      "reasoning_tokens": 3032,
+      "wasted_tokens": 0,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Revise",
+      "wall_ms": 14328,
+      "model_calls": 2,
+      "attempts": 2,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 14321,
+      "input_tokens": 6850,
+      "output_tokens": 1066,
+      "reasoning_tokens": 880,
+      "wasted_tokens": 0,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    },
+    {
+      "name": "Summarize",
+      "wall_ms": 32246,
+      "model_calls": 1,
+      "attempts": 1,
+      "retries": 0,
+      "rate_limited": 0,
+      "queued_ms": 0,
+      "call_ms": 32181,
+      "input_tokens": 13547,
+      "output_tokens": 1839,
+      "reasoning_tokens": 782,
+      "wasted_tokens": 0,
+      "searches": 0,
+      "search_rate_limited": 0,
+      "search_queued_ms": 0,
+      "limit_min": 8,
+      "limit_max": 8
+    }
+  ],
+  "timeline": [
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "searching the question to plan from today's web",
+      "time": "2026-12-29T13:49:23.542971989-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "searxng challenge · searching with degoog",
+      "time": "2026-12-29T13:49:33.543456965-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "asking openrouter/free for sub-topics (up to 2m) · effort low (max 1536 reasoning tokens)",
+      "time": "2026-12-29T13:49:37.658793209-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:49:37.658963451-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — waiting for the model to start (1s)",
+      "time": "2026-12-29T13:49:38.659409529-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — waiting for the model to start (2s)",
+      "time": "2026-12-29T13:49:39.660084539-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:02",
+      "time": "2026-12-29T13:49:40.267683545-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": "We",
+      "time": "2026-12-29T13:49:40.267728039-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:03",
+      "time": "2026-12-29T13:49:41.311171084-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": " need answer JSON only. Need plan subtopics. Question asks default max_connections and shared_buffers in PG17, and what changed for vacuum memory management in PG17. Multi-part? It asks defaults (two values maybe",
+      "time": "2026-12-29T13:49:41.311213774-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:04",
+      "time": "2026-12-29T13:49:42.409931011-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": " one subtopic) and vacuum change (second). Scope maybe multi-part? Could be narrow? It asks one thing about",
+      "time": "2026-12-29T13:49:42.410040528-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:05",
+      "time": "2026-12-29T13:49:43.466775467-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": " one subject? Actually two distinct things: defaults and vacuum change. \"multi-part\" when asks several distinct things one per part. So multi-part, 2 subtopics. No alternatives, options maybe PostgreSQL",
+      "time": "2026-12-29T13:49:43.466822026-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:06",
+      "time": "2026-12-29T13:49:44.549555036-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": " 17 current. Need include options list? The instructions say give \"options\" beside subtopics. For this question no alternatives, but status",
+      "time": "2026-12-29T13:49:44.549601333-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:07",
+      "time": "2026-12-29T13:49:45.62805421-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": " of option PG17. Could include [{\"name\":\"PostgreSQL 17\",\"status\":\"current\",\"why\":\"Release 17 documentation and release notes are present.\"}] Current. Need terms include subject PostgreSQL 17. Subtopics:\n\n",
+      "time": "2026-12-29T13:49:45.628094566-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:09",
+      "time": "2026-12-29T13:49:46.659235253-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": "1. Default max_connections and shared_buffers in PostgreSQL 17. Notes investigate official PG17 docs defaults. Query \"PostgreSQL 17 default max_connections shared_buffers\". Terms [\"PostgreSQL 17\",\"max_connections\",\"shared_buffers\",\"default\"] maybe 4. Name \"PostgreSQL 17 connection",
+      "time": "2026-12-29T13:49:46.659348989-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:10",
+      "time": "2026-12-29T13:49:47.659866341-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": " and buffer defaults\".\n\n2. Vacuum memory management changes in PostgreSQL 17. Notes investigate release notes and docs new memory management system for VACUUM reducing memory consumption improving performance. Query \"PostgreSQL 17 VACUUM memory management changes\". Terms [\"PostgreSQL ",
+      "time": "2026-12-29T13:49:47.659928348-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:11",
+      "time": "2026-12-29T13:49:48.672815136-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": "17\",\"VACUUM\",\"memory management\",\"release notes\"]. Name \"Vacuum memory management in PostgreSQL 17\".\n\nNeed title at most 8 words: \"PostgreSQL 17 Defaults and Vacuum Memory Changes\" (7",
+      "time": "2026-12-29T13:49:48.672891531-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — thinking · 0:12",
+      "time": "2026-12-29T13:49:49.68433007-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": "? PostgreSQL(1) 17(2) Defaults(3) and(4) Vacuum(5) Memory(6) Changes(7)). Good.\n\nQuestion exact as asked? \"What are the default max_connections and shared_buffers in PostgreSQL 17, and what changed for vacuum memory management in PostgreSQL ",
+      "time": "2026-12-29T13:49:49.684370897-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — 0 sub-topics so far · 0:13",
+      "time": "2026-12-29T13:49:50.668867393-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Plan",
+      "detail": "17?\" It has correct capitalization? PostgreSQL 17. Fine.\n\nNeed respond ONLY JSON. Ensure no markdown. Scope \"multi-part\". subtopics 2. Query under 80 chars. Good.",
+      "time": "2026-12-29T13:49:50.743273246-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — 1 sub-topic so far · 0:13",
+      "time": "2026-12-29T13:49:51.51514073-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — 1 sub-topic so far · 0:14",
+      "time": "2026-12-29T13:49:52.633992471-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Plan",
+      "detail": "planning — 2 sub-topics so far · 0:15",
+      "time": "2026-12-29T13:49:52.766487865-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Plan",
+      "time": "2026-12-29T13:49:53.434499981-03:00"
+    },
+    {
+      "type": "plan",
+      "time": "2026-12-29T13:49:53.434958739-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Plan",
+      "detail": "Planning research scope",
+      "time": "2026-12-29T13:49:53.435032949-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Running sub-agents",
+      "time": "2026-12-29T13:49:53.435042517-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:53.435061293-03:00",
+      "sub_id": "2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:53.435076552-03:00",
+      "sub_id": "2",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:53.435130343-03:00",
+      "query": "PostgreSQL 17 VACUUM memory management changes",
+      "terms": [
+        "PostgreSQL 17",
+        "VACUUM",
+        "memory management",
+        "release notes"
+      ],
+      "sub_id": "2",
+      "line": "Searching: PostgreSQL 17 VACUUM memory management changes"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:53.435253667-03:00",
+      "sub_id": "1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:53.435275518-03:00",
+      "sub_id": "1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:53.435310314-03:00",
+      "query": "PostgreSQL 17 default max_connections shared_buffers",
+      "terms": [
+        "PostgreSQL 17",
+        "max_connections",
+        "shared_buffers",
+        "default"
+      ],
+      "sub_id": "1",
+      "line": "Searching: PostgreSQL 17 default max_connections shared_buffers"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "degoog    10 results",
+      "time": "2026-12-29T13:49:54.818866874-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:54.81899176-03:00",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "sub_id": "1",
+      "line": "read medium.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:54.819004215-03:00",
+      "url": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+      "sub_id": "1",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:54.819034005-03:00",
+      "url": "https://stackoverflow.com/questions/30778015/how-to-increase-the-max-connections-in-postgres",
+      "sub_id": "1",
+      "line": "read stackoverflow.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:54.819105942-03:00",
+      "url": "https://wiki.postgresql.org/wiki/Tuning_Your_PostgreSQL_Server",
+      "sub_id": "1",
+      "line": "read wiki.postgresql.org"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "degoog    10 results",
+      "time": "2026-12-29T13:49:55.09129593-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.091376493-03:00",
+      "url": "https://dev.to/syed_anzar/postgresql-17-vacuum-overhaul-adaptive-radix-trees-end-the-1gb-limit-9ig",
+      "sub_id": "2",
+      "line": "read dev.to"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.091397128-03:00",
+      "url": "https://www.postgresql.org/docs/17/release-17.html",
+      "sub_id": "2",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.091427178-03:00",
+      "url": "https://www.postgresql.org/docs/release/17.0",
+      "sub_id": "2",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.091491917-03:00",
+      "url": "https://www.infoq.com/news/2024/11/postgresql-17",
+      "sub_id": "2",
+      "line": "read www.infoq.com"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.980970139-03:00",
+      "url": "https://learn.microsoft.com/en-us/azure/postgresql/parameters/concepts-parameters",
+      "sub_id": "1"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "1 of 5 results off-topic: learn.microsoft.com",
+      "time": "2026-12-29T13:49:55.981045752-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981061261-03:00",
+      "url": "https://stackoverflow.com/questions/30778015/how-to-increase-the-max-connections-in-postgres",
+      "sub_id": "1",
+      "line": "! stackoverflow.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.98107134-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "How to increase the max connections in postgres?",
+      "time": "2026-12-29T13:49:55.981077271-03:00",
+      "url": "https://stackoverflow.com/questions/30778015/how-to-increase-the-max-connections-in-postgres",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981100345-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981112418-03:00",
+      "url": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+      "sub_id": "1",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981129991-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Documentation: 19: 19.4. Resource Consumption",
+      "time": "2026-12-29T13:49:55.981137195-03:00",
+      "url": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981143346-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981147795-03:00",
+      "url": "https://wiki.postgresql.org/wiki/Tuning_Your_PostgreSQL_Server",
+      "sub_id": "1",
+      "line": "✓ wiki.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981152684-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Tuning Your PostgreSQL Server - PostgreSQL wiki",
+      "time": "2026-12-29T13:49:55.981156591-03:00",
+      "url": "https://wiki.postgresql.org/wiki/Tuning_Your_PostgreSQL_Server",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981160859-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981164987-03:00",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "sub_id": "1",
+      "line": "! medium.com snippet only"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.98117156-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Mastering max_connections and Connection Management - Medium",
+      "time": "2026-12-29T13:49:55.98117705-03:00",
+      "url": "https://medium.com/@jramcloud1/postgresql-17-database-administration-mastering-max-connections-and-connection-management-a8c28db60aad",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981184274-03:00",
+      "sub_id": "1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:55.981192059-03:00",
+      "sub_id": "1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.743967549-03:00",
+      "url": "https://en.wikipedia.org/wiki/PostgreSQL",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.743992767-03:00",
+      "url": "https://en.wikipedia.org/wiki/Debian",
+      "sub_id": "2"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "2 of 6 results off-topic: en.wikipedia.org",
+      "time": "2026-12-29T13:49:56.744016642-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744022152-03:00",
+      "url": "https://www.postgresql.org/docs/release/17.0",
+      "sub_id": "2",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744027432-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Release Notes",
+      "time": "2026-12-29T13:49:56.744055285-03:00",
+      "url": "https://www.postgresql.org/docs/release/17.0",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744059753-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.74406339-03:00",
+      "url": "https://www.postgresql.org/docs/17/release-17.html",
+      "sub_id": "2",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744067027-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Documentation: 17: E.13. Release 17",
+      "time": "2026-12-29T13:49:56.744069913-03:00",
+      "url": "https://www.postgresql.org/docs/17/release-17.html",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744072878-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744075914-03:00",
+      "url": "https://www.infoq.com/news/2024/11/postgresql-17",
+      "sub_id": "2",
+      "line": "✓ www.infoq.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744079671-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL 17 Released with Improved Vacuum Process and Performance Gains - InfoQ",
+      "time": "2026-12-29T13:49:56.744082336-03:00",
+      "url": "https://www.infoq.com/news/2024/11/postgresql-17",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744087085-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744090161-03:00",
+      "url": "https://dev.to/syed_anzar/postgresql-17-vacuum-overhaul-adaptive-radix-trees-end-the-1gb-limit-9ig",
+      "sub_id": "2",
+      "line": "✓ dev.to 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744093668-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL 17 VACUUM Overhaul: Adaptive Radix Trees End the 1GB Limit - DEV Community",
+      "time": "2026-12-29T13:49:56.744096162-03:00",
+      "url": "https://dev.to/syed_anzar/postgresql-17-vacuum-overhaul-adaptive-radix-trees-end-the-1gb-limit-9ig",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744099869-03:00",
+      "sub_id": "2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:49:56.744103697-03:00",
+      "sub_id": "2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Finding what the evidence leaves open",
+      "time": "2026-12-29T13:49:56.745546126-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "follow-up   openrouter/free · effort low (max 1536 reasoning tokens)",
+      "time": "2026-12-29T13:49:56.748221108-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:49:56.748279439-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:00",
+      "time": "2026-12-29T13:49:57.316538875-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "We",
+      "time": "2026-12-29T13:49:57.316612535-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:01",
+      "time": "2026-12-29T13:49:58.418884191-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " need answer only JSON follow-ups. Need assess gaps. Question: PG17 default max_connections and shared_buffers, and what changed for vacuum memory management.\n\nFindings: PG19 docs give defaults but version 19 not 17. Need official PG17 docs for defaults, caveats shared_buffers init. Release notes describe new memory management, TidStore",
+      "time": "2026-12-29T13:49:58.418942622-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:02",
+      "time": "2026-12-29T13:49:59.472294146-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": ", no 1GB limit, default vacuum_buffer_usage_limit 2MB. Secondary dev.to gives mechanism. But requirement: official PG17 defaults. Search official PG17 runtime-config-resource max",
+      "time": "2026-12-29T13:49:59.472352857-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:03",
+      "time": "2026-12-29T13:50:00.499123924-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": "_connections shared_buffers. Also need maybe vacuum memory specifics mechanisms and effects—release notes enough? It states new memory management system reduces",
+      "time": "2026-12-29T13:50:00.499213032-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:04",
+      "time": "2026-12-29T13:50:01.499365626-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " consumption improves performance, no 1GB limit, TidStore. But maybe authoritative HTML",
+      "time": "2026-12-29T13:50:01.499424979-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:05",
+      "time": "2026-12-29T13:50:02.610481288-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " chapter mechanism/results, because snippet only? Release notes adequate. Need maybe specific \"TidStore\" official? Search PG17 vacuum memory",
+      "time": "2026-12-29T13:50:02.610525873-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:06",
+      "time": "2026-12-29T13:50:03.673190496-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " management TidStore adaptive radix tree official maybe release notes only. We can do at most 3. Most consequential: PG17 docs defaults. Second: official",
+      "time": "2026-12-29T13:50:03.673232636-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:07",
+      "time": "2026-12-29T13:50:04.713132863-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " PG17 vacuum memory mechanism (TidStore, 1GB limit). Third maybe caveat shared_buffers initialization in PG17 docs. Can combine first with caveat. Query \"PostgreSQL 17 max_connections shared_buffers default documentation\" settles defaults and caveats. Second \"PostgreSQL 17 vacuum TidStore 1GB maintenance_work_mem\" settles mechanism. Third maybe \"PostgreSQL 17 vacuum_buffer_usage_limit default 2MB",
+      "time": "2026-12-29T13:50:04.713176266-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — thinking · 0:08",
+      "time": "2026-12-29T13:50:05.71420631-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " documentation\" but already release notes. Not needed. Could use read of release-17 link already read? URL current",
+      "time": "2026-12-29T13:50:05.714272746-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — 0 searches · 0:09",
+      "time": "2026-12-29T13:50:06.123536532-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Research",
+      "detail": " release-17 likely read? Findings include release notes. No.\n\nNeed labels 2-5 words in English. JSON only. Queries under 80 chars. Ensure exact.",
+      "time": "2026-12-29T13:50:06.745142685-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "choosing follow-up searches — 1 search (+1 in 1s) · 0:10",
+      "time": "2026-12-29T13:50:07.156154036-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:07.28020796-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Research",
+      "detail": "Following up 2 open questions",
+      "time": "2026-12-29T13:50:07.284038348-03:00"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:07.284108541-03:00",
+      "sub_id": "f2",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:07.284133518-03:00",
+      "sub_id": "f2",
+      "line": "starting"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:07.284138438-03:00",
+      "sub_id": "f1",
+      "line": "queued"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:07.2841816-03:00",
+      "sub_id": "f1",
+      "line": "starting"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:07.284194554-03:00",
+      "query": "PostgreSQL 17 max_connections shared_buffers default documentation",
+      "sub_id": "f1",
+      "line": "Searching: PostgreSQL 17 max_connections shared_buffers default documentation"
+    },
+    {
+      "type": "search",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:07.284285671-03:00",
+      "query": "PostgreSQL 17 vacuum TidStore 1GB memory limit",
+      "sub_id": "f2",
+      "line": "Searching: PostgreSQL 17 vacuum TidStore 1GB memory limit"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "degoog    10 results",
+      "time": "2026-12-29T13:50:08.840112428-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:08.840195696-03:00",
+      "url": "https://www.postgresql.org/docs/17/app-postgres.html",
+      "sub_id": "f1",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:08.840216104-03:00",
+      "url": "https://stackoverflow.com/questions/30778015/how-to-increase-the-max-connections-in-postgres",
+      "sub_id": "f1",
+      "line": "read stackoverflow.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:08.840250864-03:00",
+      "url": "https://postgresqlco.nf/doc/en/param/max_connections",
+      "sub_id": "f1",
+      "line": "read postgresqlco.nf"
+    },
+    {
+      "type": "info",
+      "phase": "Research",
+      "detail": "degoog    10 results",
+      "time": "2026-12-29T13:50:09.229425732-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.229511405-03:00",
+      "url": "https://codebumble.net/insights/postgresql-17-storage-engine-vacuum-radix-deep-dive",
+      "sub_id": "f2",
+      "line": "read codebumble.net"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.229548966-03:00",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "sub_id": "f2",
+      "line": "read pganalyze.com"
+    },
+    {
+      "type": "read",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.229571699-03:00",
+      "url": "https://www.postgresql.org/docs/17/sql-vacuum.html",
+      "sub_id": "f2",
+      "line": "read www.postgresql.org"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953921778-03:00",
+      "url": "https://www.postgresql.org/docs/current/runtime-config-resource.html",
+      "sub_id": "f1",
+      "line": "= www.postgresql.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953962585-03:00",
+      "url": "https://wiki.postgresql.org/wiki/Tuning_Your_PostgreSQL_Server",
+      "sub_id": "f1",
+      "line": "= wiki.postgresql.org already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953968055-03:00",
+      "url": "https://stackoverflow.com/questions/30778015/how-to-increase-the-max-connections-in-postgres",
+      "sub_id": "f1",
+      "line": "! stackoverflow.com snippet only"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953972003-03:00",
+      "url": "https://stackoverflow.com/questions/30778015/how-to-increase-the-max-connections-in-postgres",
+      "sub_id": "f1",
+      "line": "= stackoverflow.com already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953975269-03:00",
+      "url": "https://postgresqlco.nf/doc/en/param/max_connections",
+      "sub_id": "f1",
+      "line": "✓ postgresqlco.nf 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.95398123-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL Documentation: max_connections parameter",
+      "time": "2026-12-29T13:50:09.953984937-03:00",
+      "url": "https://postgresqlco.nf/doc/en/param/max_connections",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953988774-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953992532-03:00",
+      "url": "https://www.postgresql.org/docs/17/app-postgres.html",
+      "sub_id": "f1",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.953996058-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Documentation: 17: postgres",
+      "time": "2026-12-29T13:50:09.9540024-03:00",
+      "url": "https://www.postgresql.org/docs/17/app-postgres.html",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.954005626-03:00",
+      "sub_id": "f1"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:09.954009323-03:00",
+      "sub_id": "f1",
+      "line": "complete"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.29129261-03:00",
+      "url": "https://dev.to/syed_anzar/postgresql-17-vacuum-overhaul-adaptive-radix-trees-end-the-1gb-limit-9ig",
+      "sub_id": "f2",
+      "line": "= dev.to already cited"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291333137-03:00",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "sub_id": "f2",
+      "line": "✓ pganalyze.com 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291341483-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "Waiting for Postgres 17: Faster VACUUM with Adaptive Radix Trees",
+      "time": "2026-12-29T13:50:12.2913451-03:00",
+      "url": "https://pganalyze.com/blog/5mins-postgres-17-faster-vacuum-adaptive-radix-trees",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291349057-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291359577-03:00",
+      "url": "https://www.postgresql.org/docs/17/sql-vacuum.html",
+      "sub_id": "f2",
+      "line": "✓ www.postgresql.org 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291372231-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL: Documentation: 17: VACUUM",
+      "time": "2026-12-29T13:50:12.291374816-03:00",
+      "url": "https://www.postgresql.org/docs/17/sql-vacuum.html",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291377892-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "verify",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291380747-03:00",
+      "url": "https://codebumble.net/insights/postgresql-17-storage-engine-vacuum-radix-deep-dive",
+      "sub_id": "f2",
+      "line": "✓ codebumble.net 200 OK"
+    },
+    {
+      "type": "token",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291384174-03:00"
+    },
+    {
+      "type": "citation",
+      "phase": "Research",
+      "detail": "PostgreSQL 17 Internals: VACUUM Memory & Storage I/O | Codebumble",
+      "time": "2026-12-29T13:50:12.291386598-03:00",
+      "url": "https://codebumble.net/insights/postgresql-17-storage-engine-vacuum-radix-deep-dive",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291390255-03:00",
+      "sub_id": "f2"
+    },
+    {
+      "type": "subagent",
+      "phase": "Research",
+      "time": "2026-12-29T13:50:12.291393892-03:00",
+      "sub_id": "f2",
+      "line": "complete"
+    },
+    {
+      "type": "phase",
+      "phase": "Analyze",
+      "detail": "Synthesizing findings into an answer",
+      "time": "2026-12-29T13:50:12.291454737-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyze     openrouter/free · capped at 4096 reasoning tokens",
+      "time": "2026-12-29T13:50:12.295221425-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:50:12.295288112-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — waiting for the model to start (1s)",
+      "time": "2026-12-29T13:50:13.295566493-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:01",
+      "time": "2026-12-29T13:50:13.70198172-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "We",
+      "time": "2026-12-29T13:50:13.702574001-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:02",
+      "time": "2026-12-29T13:50:14.795763644-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " need answer. Need be careful. Question: default max_connections and shared_buffers in PostgreSQL 17, and what changed for vacuum memory management in PG17. Evidence: source 9 says max_connections default 100",
+      "time": "2026-12-29T13:50:14.795857903-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:03",
+      "time": "2026-12-29T13:50:15.796095274-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": ", typically, PG docs?",
+      "time": "2026-12-29T13:50:15.796287512-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:04",
+      "time": "2026-12-29T13:50:17.019912989-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " Site postgresqlco.nf, not official PG17 doc? It is documentation mirror but not",
+      "time": "2026-12-29T13:50:17.019961471-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:05",
+      "time": "2026-12-29T13:50:18.046029718-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " official. Source 2 is PostgreSQL 19 docs shared_buffers default 128MB, not 17. Source 10 PG17 postgres app says defaults chosen automatically by initdb for",
+      "time": "2026-12-29T13:50:18.046175163-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:07",
+      "time": "2026-12-29T13:50:19.296163365-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " -B and -N, not figures. Need maybe establish PG17 defaults? Maybe we have only secondary: StackOverflow says max_connections default typically 100. Source 9 includes PG docs parameter, but current/likely not 17. Does PG17 shared_buffers default 128MB? PG docs 19",
+      "time": "2026-12-29T13:50:19.296329009-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:08",
+      "time": "2026-12-29T13:50:20.296332087-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " says typically 128MB. We don't have PG17 official. Could be acceptable? Need source identity. The requirement",
+      "time": "2026-12-29T13:50:20.296388915-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:09",
+      "time": "2026-12-29T13:50:21.349274895-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " asks official PG17 defaults, caveats about shared_buffers initialization. We have PG17 app-postgres says default chosen automatically by initdb. Could infer? No. Need claims: max_connections default 100 (source 9 and StackOverflow), but not specifically",
+      "time": "2026-12-29T13:50:21.349318367-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:10",
+      "time": "2026-12-29T13:50:22.399633303-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " PG17 official. shared_buffers default 128MB per PG19 docs—not PG17. Is there any PG17 specific for shared_buffers? No. We can answer conditional? The evidence doesn't have PG17 official. But likely answer expected: 100 and 128MB, plus caveats \"possibly less if kernel settings",
+      "time": "2026-12-29T13:50:22.399679751-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:11",
+      "time": "2026-12-29T13:50:23.472163554-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " won't support; initdb chooses automatically\". We have source 2 (PG19 docs) states default 128MB and caveat. Since default likely same in 17 but source is 19. We must preserve scope. Could state \"PostgreSQL documentation (19) says shared_buffers default typically 128MB; the PG17 server docs say default is chosen automatically by initdb, and no PG17 page read states 128MB.\" But question asks PG",
+      "time": "2026-12-29T13:50:23.472213979-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:12",
+      "time": "2026-12-29T13:50:24.546036177-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "17. Need not pretend. But maybe answer likely with evidence: max_connections default in PG is typically 100; source 9 perhaps parameter docs (likely current) and StackOverflow. We can state \"max_connections default is typically 100 (documented for the parameter; PG17's server page says the default is chosen by initdb).",
+      "time": "2026-12-29T13:50:24.546115948-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:13",
+      "time": "2026-12-29T13:50:25.593538157-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "\" That is less specific. But answer needs direct.\n\nVacuum: PG17 release notes official say \"New memory management system for V",
+      "time": "2026-12-29T13:50:25.593610354-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:14",
+      "time": "2026-12-29T13:50:26.722573031-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "ACUUM, reduces memory consumption and can improve overall vacuuming performance.\" Also official release notes: allow vacuum more efficiently remove/freeze tuples, WAL more compact; more efficiently store tuple references; report index progress. Third parties: TIDStore based on ART, up",
+      "time": "2026-12-29T13:50:26.722622685-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:15",
+      "time": "2026-12-29T13:50:27.795973225-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " to 20x less memory, one pass, 1GB limit removed. Need exact. Official PG17 docs don't mention 20x. InfoQ quotes team \"up to 20x less memory\" and TidStore. pganalyze: half memory use, 1 index phase benchmark. Dev says 20x and 1GB limit. Need avoid overreliance maybe claims distinguish official vs third-party.\n\nLet's construct claims:\nc",
+      "time": "2026-12-29T13:50:27.796119943-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:16",
+      "time": "2026-12-29T13:50:28.796319227-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "1 max_connections default is typically 100 connections, can be less if kernel settings don't support it, set at server start. Source 9. This is parameter",
+      "time": "2026-12-29T13:50:28.796467267-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:17",
+      "time": "2026-12-29T13:50:29.886664091-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " documentation likely current, not PG17-specific. Could say \"PostgreSQL parameter documentation (postgresqlco.nf) lists default",
+      "time": "2026-12-29T13:50:29.886719266-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:18",
+      "time": "2026-12-29T13:50:30.954197552-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " 100.\" Not official. Also StackOverflow snippet says default typically 100. But snippet only, okay for background? We'll cite both? Claim from",
+      "time": "2026-12-29T13:50:30.954237808-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:19",
+      "time": "2026-12-29T13:50:32.046080651-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " 9.5 and 9.7. Option \"PostgreSQL max_connections\"; criterion \"default\". Scope \"PostgreSQL, parameter documentation page; not edition-specific\". But need PG",
+      "time": "2026-12-29T13:50:32.046152858-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:20",
+      "time": "2026-12-29T13:50:33.046293697-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "17. Hmm.\n\nc2 PG17 postgres server application docs: default for max_connections and shared_buffers is chosen automatically by initdb, with command line options equivalent to config. Source 10. This is official 17. Scope PG17 docs. This supports caveat that defaults are initdb-chosen, not fixed? But PG docs typically say \"The default value of",
+      "time": "2026-12-29T13:50:33.046363389-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:21",
+      "time": "2026-12-29T13:50:34.046376601-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " this parameter is chosen automatically by initdb\" for -N and -B, although actual default is known. So answer can mention.\n\nc3 PG19 documentation says shared_buffers default typically 128MB, but may be less if kernel settings won't support (as determined by initdb), min 128kB, set at server start;",
+      "time": "2026-12-29T13:50:34.046509382-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:22",
+      "time": "2026-12-29T13:50:35.055178085-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " if no units blocks. Source 2. Scope PG19 docs, not 17. We could answer",
+      "time": "2026-12-29T13:50:35.055229001-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:23",
+      "time": "2026-12-29T13:50:36.182343496-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " \"The current official documentation (PG19) states 128MB; the PG17 docs page only states init",
+      "time": "2026-12-29T13:50:36.182393921-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:25",
+      "time": "2026-12-29T13:50:37.296454547-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "db chooses it.\" But maybe question asks 17. This is a gap. Could still state 128MB likely, but evidence not PG17. Need flag gap. But perhaps we can write conclusion: \"In PostgreSQL 17, max_",
+      "time": "2026-12-29T13:50:37.296530241-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:26",
+      "time": "2026-12-29T13:50:38.498408778-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "connections defaults to typically 100 and shared_buffers to typically 128MB\"; claims c1, c3, c2? c3 not PG17. That",
+      "time": "2026-12-29T13:50:38.49845213-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:27",
+      "time": "2026-12-29T13:50:39.546068738-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " conclusion would overstate. Better: \"PostgreSQL's documented defaults are max_connections ",
+      "time": "2026-12-29T13:50:39.546130655-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:28",
+      "time": "2026-12-29T13:50:40.546254159-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "100 and shared_buffers 128MB, with PG17's server docs noting initdb chooses them",
+      "time": "2026-12-29T13:50:40.546318671-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:29",
+      "time": "2026-12-29T13:50:41.567626105-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "; the read PG17 page does not itself state the 128MB value.\" But conclusion can name c1, c3,",
+      "time": "2026-12-29T13:50:41.567675088-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:30",
+      "time": "2026-12-29T13:50:42.770598942-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " c2 and be accurate if wording says docs not PG17. However question asks PG17. Maybe answer statement: \"PostgreSQL 17",
+      "time": "2026-12-29T13:50:42.770646912-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:31",
+      "time": "2026-12-29T13:50:43.795657851-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " inherits default max_connections typically 100 and shared_buffers typically 128MB, though the PG17 page read only says initdb chooses these defaults.\" This relies c3 from ",
+      "time": "2026-12-29T13:50:43.795717975-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:32",
+      "time": "2026-12-29T13:50:44.796129514-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "19. Hmm.\n\nCould produce conclusion with qualification: \"The PostgreSQL parameter docs list max_connections default 100 and shared_buffers default 128MB, while PostgreSQL 17's server docs say initdb chooses these defaults.\" This isn't explicitly PG17 but answers with caveat. Good.\n\nVacuum conclusion: \"PG17 introduced",
+      "time": "2026-12-29T13:50:44.796192995-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:33",
+      "time": "2026-12-29T13:50:45.830988494-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " a new VACUUM memory management system intended to reduce memory consumption and improve vacuum performance.\" Official. Then maybe \"It replaced dead-tuple flat array/1GB cap with TIDStore/ART, reducing memory up to 20x and avoiding multiple index vacuum phases\" from third-party. Is this safely supported? InfoQ",
+      "time": "2026-12-29T13:50:45.831026355-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:34",
+      "time": "2026-12-29T13:50:46.892737313-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " quotes PostgreSQL team; pganalyze. We can claim. Need not overstate \"1GB hard cap\" from dev/pganalyze. Good.\n\nNeed maybe charts no. Computations none. Gaps: no PG17-specific official page states 128MB; that value is from PG19 doc. Also no official PG17 doc detailing that new memory system is ART/TIDStore or 20x; official release notes only general. But third-party supports. We can include gap: \"No read PG17 official page states the concrete",
+      "time": "2026-12-29T13:50:46.892780575-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:35",
+      "time": "2026-12-29T13:50:47.938264401-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " shared_buffers 128MB default; blocked a fully PG17-attributed numeric answer.\" Does not block central? It qualifies. Confidence medium?",
+      "time": "2026-12-29T13:50:47.938306411-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:36",
+      "time": "2026-12-29T13:50:49.045695989-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " The central request answered but exact PG17 official shared_buffers not directly supported. The vacuum answer supported. Max_connections default not PG17-specific.",
+      "time": "2026-12-29T13:50:49.045786781-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:37",
+      "time": "2026-12-29T13:50:50.045940937-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " Could confidence medium. Maybe high? Since defaults standard and parameter docs. But strict source",
+      "time": "2026-12-29T13:50:50.046006061-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:38",
+      "time": "2026-12-29T13:50:51.201273924-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " identity says PG19 not PG17. Since official PG17 docs say initdb chooses automatically, and parameter docs default 100. The answer central request partly answered. Medium.\n\nNeed JSON. Interpretation: read defaults as out-of-box initdb defaults, likely with kernel caveat; \"shared_buffers\" default may be lower if initdb detects insufficient kernel settings. Other reading actual initdb-selected value.\n\nClaims must have IDs. Let's craft 6 claims.\n",
+      "time": "2026-12-29T13:50:51.201315092-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:39",
+      "time": "2026-12-29T13:50:52.294426268-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "c1: \"The PostgreSQL parameter documentation for max_connections lists a default of 100 concurrent connections, with a caveat that the default can be lower if kernel settings do not support it.\" value \"100\" unit \"connections\"? This value is default. But claim includes \"typically\" maybe value. Set value \"100\", unit \"connections\", qualifier? Source says default",
+      "time": "2026-12-29T13:50:52.29447518-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:41",
+      "time": "2026-12-29T13:50:53.295399791-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " typically 100. If using value exact? \"typically\" qualifier. Could set qualifier \"typically\". But value allowed with",
+      "time": "2026-12-29T13:50:53.295495983-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:42",
+      "time": "2026-12-29T13:50:54.296338501-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " qualifier. We'll include value 100 unit connections qualifier \"typically\". Sources source 9. refs [\"9.5\",\"9.7\"].\nc2: \"PostgreSQL 17 server documentation says the default values for both shared_buffers (-",
+      "time": "2026-12-29T13:50:54.29640692-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:43",
+      "time": "2026-12-29T13:50:55.442723699-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "B) and max_connections (-N) are chosen automatically by initdb.\" No value. Sources 10. refs 10.23,10.48.\nc3: \"PostgreSQL 19 documentation says shared_buffers defaults to typically 128 megabytes, but may be less if kernel settings will not support it as determined during initdb; this parameter can only be set at server start.\" value \"128\" unit \"MB\"? Source",
+      "time": "2026-12-29T13:50:55.442770157-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:44",
+      "time": "2026-12-29T13:50:56.54542372-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " says 128 megabytes (`128MB`). Unit \"MB\". qualifier \"typically\". sources 2.\nc4: \"PostgreSQL 17 release notes state that PostgreSQL 17 has a new memory management system for VACUUM which reduces memory consumption",
+      "time": "2026-12-29T13:50:56.545494423-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:45",
+      "time": "2026-12-29T13:50:57.546159009-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " and can improve overall vacuuming performance.\" sources 6 (or 5). Use 6 official 17. refs 6.15.\nc5: \"Info",
+      "time": "2026-12-29T13:50:57.546292893-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:46",
+      "time": "2026-12-29T13:50:58.546250343-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "Q, quoting the PostgreSQL team, reports that PostgreSQL 17's new VACUUM internal memory structure consumes up to 20x less",
+      "time": "2026-12-29T13:50:58.546311238-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:47",
+      "time": "2026-12-29T13:50:59.654071426-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " memory, which improves vacuum speed and reduces shared-resource use.\" source 7. no exact value? \"20",
+      "time": "2026-12-29T13:50:59.654122292-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:48",
+      "time": "2026-12-29T13:51:00.670391002-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "x\" maybe could be value? Better no, because \"up to 20x\"",
+      "time": "2026-12-29T13:51:00.670435767-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:49",
+      "time": "2026-12-29T13:51:01.731051112-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " a multiplier. Could claim prose only. Maybe value? Avoid.\nc6: \"pganalyze reports that PostgreSQL 17's adaptive-radix-tree TIDStore avoids the pre-17 1GB dead-tuple storage limit, and in its 100",
+      "time": "2026-12-29T13:51:01.731093892-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:50",
+      "time": "2026-12-29T13:51:02.774615772-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "M-row benchmark at maintenance_work_mem 64MB it used one index vacuum phase versus nine in PostgreSQL 16.\" This has numbers 100M, 64MB, one, nine. Avoid values? Could just say avoids 1GB limit and can require fewer index vacuum phases; pganalyze benchmark had one phase vs nine. Good. It has facts. Need no value maybe. But if conclusion",
+      "time": "2026-12-29T13:51:02.774707286-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:51",
+      "time": "2026-12-29T13:51:03.794872742-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " mentions multiple phases no numbers. claim can mention. No need values. But all figures in claim okay. If values included? Not needed. Keep prose.\n\nc7: \"PostgreSQL 17",
+      "time": "2026-12-29T13:51:03.794917587-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:52",
+      "time": "2026-12-29T13:51:04.795914191-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " release notes also state that vacuum can more efficiently remove and freeze tuples, that vacuum WAL traffic is more compact, and that vacuum can more efficiently store tuple references.\" Could be one claim with multiple facts? Instruction says don't join several. Split maybe not needed; question asks what changed memory management. Focus c4,c5,c6. Could include official release notes \"allow",
+      "time": "2026-12-29T13:51:04.796004191-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:53",
+      "time": "2026-12-29T13:51:05.796301897-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " vacuum more efficiently store tuple references\" relates memory. But not necessary. The key",
+      "time": "2026-12-29T13:51:05.796396837-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:54",
+      "time": "2026-12-29T13:51:06.952688676-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " change is new memory management. c4 official general. c5,c6 details",
+      "time": "2026-12-29T13:51:06.952736055-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:55",
+      "time": "2026-12-29T13:51:07.977784071-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": ".\n\nWe should avoid claims about \"TIDStore\" if source InfoQ says data",
+      "time": "2026-12-29T13:51:07.977834997-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:56",
+      "time": "2026-12-29T13:51:09.046039812-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " structure TidStore, pganalyze. c6.\n\nConclusions:\n1. \"The PostgreSQL parameter documentation gives default max_connections as typically 100 and shared_buffers as typically 128MB, with shared_buffers possibly lower if initdb finds kernel support insufficient.\" claims c1,c3,c2? c2 says initdb chooses. It doesn't say \"for PG17\", but conclusion should maybe mention PG17? \"PostgreSQL 17's server docs say initdb chooses these defaults; the parameter docs list ",
+      "time": "2026-12-29T13:51:09.046101428-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:58",
+      "time": "2026-12-29T13:51:10.296154841-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "100 and 128MB.\"",
+      "time": "2026-12-29T13:51:10.417426523-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 0:59",
+      "time": "2026-12-29T13:51:11.5164019-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " This is two clauses. One sentence. claims c1,c2,c3. Word count ~32. Satisf",
+      "time": "2026-12-29T13:51:11.516445973-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:00",
+      "time": "2026-12-29T13:51:12.535157823-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "ies.\n2. \"PostgreSQL 17 introduced a new VACUUM memory management system intended to reduce memory use and improve vacuum performance.\" claims c4. Maybe 17 words.\n3. \"Reported implementation details are a TIDStore/adaptive-radix-tree replacement",
+      "time": "2026-12-29T13:51:12.535206956-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:01",
+      "time": "2026-12-29T13:51:13.540023762-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " for the old dead-tuple array, removing the 1GB cap and avoiding multiple index vacuum phases, with up to 20x less memory claimed.\" claims c5,c6. This has 20x. Good.\n\nNeed ensure conclusion \"up to 20x\" claim c5 says. \"removing 1GB cap",
+      "time": "2026-12-29T13:51:13.540067666-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:02",
+      "time": "2026-12-29T13:51:14.54578097-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "\" c6 says avoids pre-17 1GB limit. \"multiple index vacuum phases\" c6 pganalyze. Good.\n\nRecommendations? Question not asking choice/action. None.\n\nConflicts? Maybe source 11 says \"half memory use\" vs InfoQ 20x. Not",
+      "time": "2026-12-29T13:51:14.545880478-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:03",
+      "time": "2026-12-29T13:51:15.546167359-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " direct conflict because different claims and benchmarks. Source 8 says 20x. No conflict. Could mention no conflict. not needed.\n\nGaps: \"No PG17-specific official page read",
+      "time": "2026-12-29T13:51:15.546230638-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:04",
+      "time": "2026-12-29T13:51:16.779182077-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " states the exact shared_buffers default 128MB; that figure is from PG19 documentation, so the numerical PG17 attribution is qualified.\" \"No official PG17 document read names TIDStore/ART or quantifies 20x; those",
+      "time": "2026-12-29T13:51:16.779261287-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:05",
+      "time": "2026-12-29T13:51:17.789399144-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " details rest on secondary reports.\" These are gaps. They don't block central but qualify. Good.\n\nFollow",
+      "time": "2026-12-29T13:51:17.789453016-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:06",
+      "time": "2026-12-29T13:51:18.795816059-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "-up queries:\n\"PostgreSQL 17 shared_buffers default 128MB official docs\" settle PG17 attribution.\n\"PostgreSQL 17 max_connections default 100",
+      "time": "2026-12-29T13:51:18.795877094-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:07",
+      "time": "2026-12-29T13:51:19.796270344-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " official docs\" settle.\n\"PostgreSQL 17 vacuum TIDStore adaptive radix tree official commit\" settle mechanism.\nMaybe \"",
+      "time": "2026-12-29T13:51:19.796418835-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:08",
+      "time": "2026-12-29T13:51:21.045434479-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "PostgreSQL 17 vacuum memory 20x official\" but already. Need under 80 chars. Good.\n\nLabels language English. Include all keys. Need JSON only.\n\nNeed ensure answer field direct. \"In PostgreSQL 17...\" mention. However answer should be with",
+      "time": "2026-12-29T13:51:21.045493791-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:09",
+      "time": "2026-12-29T13:51:22.045512885-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " conditions. We'll write.\n\nNeed include sources actual URLs. Claims c1 source 9 only. c2 source 10. c3 source 2. c4 source 6. c5 source 7. c6 source 11. Good.\n\nQuestion says \"Today's date\" irrelevant.\n\nPotential issue c1 says \"PostgreSQL parameter documentation\" not official. \"postgresqlco.nf\" is a third-party docs site. It says \"By annotated",
+      "time": "2026-12-29T13:51:22.04557901-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:10",
+      "time": "2026-12-29T13:51:23.046334946-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": ".conf\". Better claim \"The postgresqlco.nf parameter reference lists...\" not \"PostgreSQL parameter documentation\". Do that",
+      "time": "2026-12-29T13:51:23.046433873-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:11",
+      "time": "2026-12-29T13:51:24.068091015-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": ". c1: \"The postgresqlco.nf parameter reference lists max_connections default as 100 concurrent connections, with a caveat that the default may be lower if kernel settings will not support it.\" Good. c1 from 9.5,9.7. It is not official. But StackOverflow also says. Fine. Could cite 1 too? Source 1 snippet says",
+      "time": "2026-12-29T13:51:24.06814129-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:12",
+      "time": "2026-12-29T13:51:25.086776819-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " default typically 100. Add source 1? Claim c1 sources both 9 and 1? But claim specific postgresqlco lists",
+      "time": "2026-12-29T13:51:25.086823737-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:13",
+      "time": "2026-12-29T13:51:26.146121317-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": "; no. Create c1 maybe \"Multiple secondary sources state max_connections default is typically 100, and postgresqlco.nf lists default 100.\" But that's joined. Use postgresqlco. Since question wants",
+      "time": "2026-12-29T13:51:26.146260931-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:15",
+      "time": "2026-12-29T13:51:27.296338104-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " official, c2 says PG17 initdb.\n\nCould c1 be \"The postgresqlco.nf parameter reference lists a default of 100 for max_connections, and notes the default can be less if kernel settings",
+      "time": "2026-12-29T13:51:27.296429397-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:16",
+      "time": "2026-12-29T13:51:28.296369125-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " do not support it.\" Perfect.\n\nc3 \"PostgreSQL 19 documentation\" official. Good.\n\nNow \"PG17 server documentation says default values are chosen automatically by initdb\" from source 10. Good.\n\nWe need maybe \"shared_buffers default is chosen automatically by initdb\" exactly. Good.\n\nAnswer: \"For",
+      "time": "2026-12-29T13:51:28.296457232-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — thinking · 1:17",
+      "time": "2026-12-29T13:51:29.362950022-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " PostgreSQL 17, the official server page says initdb chooses the defaults; the documented values are typically 100 for max_connections and 128MB for shared_buffers, with shared_buffers possibly lower on unsupported kernels. PG17 introduced a new VACUUM memory management system; secondary reports describe TIDStore/ART reducing memory use up to 20x and",
+      "time": "2026-12-29T13:51:29.362992683-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — reading the question · 1:17",
+      "time": "2026-12-29T13:51:30.27402432-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Analyze",
+      "detail": " avoiding multiple index phases.\" That's direct. Good.\n\nConfidence medium. Because numerical shared_buffers PG17 not direct.\n\nLet's ensure JSON valid.",
+      "time": "2026-12-29T13:51:30.365573934-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — reading the question · 1:18",
+      "time": "2026-12-29T13:51:31.288895162-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — reading the question · 1:20",
+      "time": "2026-12-29T13:51:32.295988352-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — drafting the answer · 1:21",
+      "time": "2026-12-29T13:51:33.308322291-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 1 claim (+1 in 1s) · 1:22",
+      "time": "2026-12-29T13:51:34.30869273-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 1 claim · 1:23",
+      "time": "2026-12-29T13:51:35.439329514-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 1 claim · 1:24",
+      "time": "2026-12-29T13:51:36.545757695-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 2 claims (+1 in 1s) · 1:25",
+      "time": "2026-12-29T13:51:37.546424575-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 3 claims (+1 in 1s) · 1:26",
+      "time": "2026-12-29T13:51:38.759059286-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 4 claims (+1 in 1s) · 1:27",
+      "time": "2026-12-29T13:51:39.795740695-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 4 claims · 1:28",
+      "time": "2026-12-29T13:51:40.796026665-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 5 claims (+1 in 1s) · 1:29",
+      "time": "2026-12-29T13:51:42.046396134-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 5 claims · 1:30",
+      "time": "2026-12-29T13:51:43.097601436-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 5 claims · 1:31",
+      "time": "2026-12-29T13:51:44.133765561-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 6 claims (+1 in 1s) · 1:32",
+      "time": "2026-12-29T13:51:45.152729619-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — listing what the sources show · 6 claims · 1:33",
+      "time": "2026-12-29T13:51:46.185075703-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — drawing conclusions · 6 claims · 1:35",
+      "time": "2026-12-29T13:51:47.295683256-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — drawing conclusions · 6 claims · 1:36",
+      "time": "2026-12-29T13:51:48.296467838-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — noting what is still unknown · 6 claims · 1:37",
+      "time": "2026-12-29T13:51:49.545641969-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — noting what is still unknown · 6 claims · 1:38",
+      "time": "2026-12-29T13:51:50.545869168-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — planning follow-up searches · 6 claims · 1:39",
+      "time": "2026-12-29T13:51:51.551874665-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — finishing · 6 claims · 1:40",
+      "time": "2026-12-29T13:51:52.581945275-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "analyzing — finishing · 6 claims · 1:41",
+      "time": "2026-12-29T13:51:53.795920657-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Analyze",
+      "time": "2026-12-29T13:51:54.29405082-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Analyze",
+      "detail": "6 claims, 0 recommendations, 3 conclusions, confidence medium; 2 gaps left open",
+      "time": "2026-12-29T13:51:54.294734243-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Verifying claims against sources",
+      "time": "2026-12-29T13:51:54.294749482-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "checking 6 claims and 3 recommendations and conclusions in 3 calls at once",
+      "time": "2026-12-29T13:51:54.328476654-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:54.328537329-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:54.328566644-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:54.32856959-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "asked": 3
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-check  openrouter/free · capped at 4096 reasoning tokens conclusions k1-k3",
+      "time": "2026-12-29T13:51:54.328620166-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-check  openrouter/free · capped at 4096 reasoning tokens claims c1-c6",
+      "time": "2026-12-29T13:51:54.328639477-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-check  openrouter/free · capped at 4096 reasoning tokens contradiction sweep",
+      "time": "2026-12-29T13:51:54.328668051-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:51:54.328698579-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:51:54.328712545-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:54.328723135-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 6
+      }
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:54.328826029-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 6
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:51:54.328967623-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:54.328995786-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "waiting",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:00",
+      "time": "2026-12-29T13:51:55.078315579-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:55.078352829-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "thinking",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "We",
+      "time": "2026-12-29T13:51:55.078358981-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:00",
+      "time": "2026-12-29T13:51:55.278404939-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:55.278445335-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "thinking",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 6
+      }
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "We",
+      "time": "2026-12-29T13:51:55.278453491-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — waiting for the model to start (1s)",
+      "time": "2026-12-29T13:51:55.329210956-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:01",
+      "time": "2026-12-29T13:51:55.93471132-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:51:55.934756195-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "thinking",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 6,
+        "seconds": 1
+      }
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "Let",
+      "time": "2026-12-29T13:51:55.934765152-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:01",
+      "time": "2026-12-29T13:51:56.079401852-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " need judge inferences k1-k3 from premises.\n\nk1: Conclusion attributes to PostgreSQL 17 server documentation claims: initdb chooses defaults; documented values typically 100 and 128MB, shared_buffers possibly lower if kernel insufficient",
+      "time": "2026-12-29T13:51:56.079469209-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:01",
+      "time": "2026-12-29T13:51:56.320066054-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " need audit claims for cross-source contradictions. Need find passages directly contradict/dispute claims. Must return inferences and verdicts? The instruction says cross-source contradiction check; return ONLY verdicts for claims contradicted/disputed, leave uncontradicted out. But format says \"inferences\" list and \"verdicts\". Here",
+      "time": "2026-12-29T13:51:56.320107022-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:02",
+      "time": "2026-12-29T13:51:56.989063958-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " me evaluate each claim.\n\nc1: postgresqlco.nf parameter reference lists default of 100 for max_connections, notes default typically 100 but may be less if kernel settings won't support it. Finding 9: table Default: 100, and text \"The default is typically 100 connections, but might be less if your kernel settings will not support it (as determined during initdb).\" Supported.",
+      "time": "2026-12-29T13:51:56.989107781-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:02",
+      "time": "2026-12-29T13:51:57.079600333-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": ".\n\nPremises: c1 postgresqlco.nf (not edition-specific) says max_connections default 100, may less kernel. c2 PG17 docs say initdb chooses defaults for shared_buffers and max_connections. c3 PG19 docs say shared_buffers typically 128MB may be less kernel. Scope not explicitly PG17.\n\nDoes conclusion follow? It says \"PostgreSQL 17's server documentation says ... documented values are typically 100 for max_connections and 128MB for shared_buffers, with shared_buffers possibly lower...\" Premises c2 establish PG",
+      "time": "2026-12-29T13:51:57.079665196-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:03",
+      "time": "2026-12-29T13:51:57.329372308-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " no recommendations, just claims. Need output empty inferences and verdicts for contradictions. Let's examine.\n\nClaims:\nc1 postgresqlco.nf default 100, typically 100 but may be less kernel. Finding 9 exactly supports. No contradiction. Other sources same. Leave out.\n\nc2 PostgreSQL 17 app-postgres says defaults for shared_buffers (-B) and max_connections (-N) chosen automatically by initdb. Finding 10 is PostgreSQL 17 app-postgres exactly: \"-B ... default value ...",
+      "time": "2026-12-29T13:51:57.329442642-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:03",
+      "time": "2026-12-29T13:51:58.075114605-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " Note claim says \"may be less if kernel settings will not support it\" - matches \"might be less if your kernel settings will not support it\". Supported.\n\nc2: PostgreSQL 17 documentation says default values for shared_buffers (-B) and max_connections (-N) chosen automatically by initdb. Finding 10: -B: \"The default value of this parameter is chosen automatically by initdb.\" -N",
+      "time": "2026-12-29T13:51:58.075167736-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:03",
+      "time": "2026-12-29T13:51:58.090894116-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "17 says initdb chooses. But typical values 100/128 come from c1 (not edition-specific, and likely parameter reference) and c3 PG19, not PG17 docs. The conclusion specifically claims PG17 server documentation documents these values. c1 not PG17 docs, c3 PG19 not 17. Missing premise that PG17 documentation also gives those values. So k1 doesn't follow.\n\nCould",
+      "time": "2026-12-29T13:51:58.090940033-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:04",
+      "time": "2026-12-29T13:51:58.471039451-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " chosen automatically by initdb\"; \"-N ... default ... chosen automatically by initdb\". Supported. Any contradiction? Finding 2 PG19 says shared_buffers default typically 128MB but might be less kernel determined during initdb; not conflict. Finding 9 max_connections default 100. No contradiction.\n\nc3 PG19 docs says shared_buffers default typically 128MB, may less kernel settings, can only set at",
+      "time": "2026-12-29T13:51:58.471081681-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:04",
+      "time": "2026-12-29T13:51:59.078829083-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": ": \"The default value of this parameter is chosen automatically by initdb.\" Supported.\n\nc3: PostgreSQL 19 docs says shared_buffers defaults to typically 128 megabytes",
+      "time": "2026-12-29T13:51:59.078884748-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:04",
+      "time": "2026-12-29T13:51:59.109312768-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " c2 plus c1? c1 is parameter reference at postgresqlco.nf not edition specific, so cannot attribute to PG17 server",
+      "time": "2026-12-29T13:51:59.109360969-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:05",
+      "time": "2026-12-29T13:51:59.57887545-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " server start. Finding 2 exact. No contradiction. Note \"not explicitly PG17\" no issue.\n\nc4 PG17 release notes new memory management system for VACUUM reducing memory and improving performance. Findings 5/6 exact. No contradiction. InfoQ says new internal memory structure consumes up to 20x less",
+      "time": "2026-12-29T13:51:59.578955151-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:05",
+      "time": "2026-12-29T13:52:00.079594487-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": ", but may be less if kernel settings... only at server start. Finding 2 (docs/current = 19 per finding title \"Documentation: 19\"). Text: \"The default is typically 128 megabytes (`128MB`), but might be less if your kernel settings will not support it (as determined during initdb).\" and \"This parameter can only be set at server start.\" Supported. Note claim says",
+      "time": "2026-12-29T13:52:00.079667035-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:05",
+      "time": "2026-12-29T13:52:00.303661168-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " documentation. c3 explicitly not PG17. Thus no.\n\nk2: c4 says PG17 release notes new memory management system for VACUUM reducing memory consumption and can improve overall vacuuming performance. Conclusion: \"PostgreSQL 17 introduced a new VACUUM memory management system intended to reduce memory consumption and improve vacuuming performance.\" Follows directly. Note \"intended to\" maybe release says reduces and can improve, not",
+      "time": "2026-12-29T13:52:00.303706474-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:06",
+      "time": "2026-12-29T13:52:00.57982145-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "; release notes exact. No.\n\nc5 InfoQ quoting team: up to 20x less memory, improves vacuum speed and reduces shared resources. Finding 7 exact block quote. No contradiction. Other sources 8/13 say up to 20",
+      "time": "2026-12-29T13:52:00.579880832-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:06",
+      "time": "2026-12-29T13:52:01.124510864-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " \"not explicitly PostgreSQL 17\" - it's PostgreSQL 19/current. Supported. Value 128 MB - quote writes \"128 megabytes (`128MB`)\". Good.\n\nc4: PostgreSQL 17 release notes state new memory management system for VACUUM which reduces memory consumption and can improve overall vacuuming",
+      "time": "2026-12-29T13:52:01.124980182-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:07",
+      "time": "2026-12-29T13:52:01.329721514-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " merely intended. But conclusion softer. It follows.\n\nk3: Conclusion: Secondary reports describe PG17 VACUUM change as TIDStore/adaptive-radix-tree replacement for old dead-tuple array, avoiding 1",
+      "time": "2026-12-29T13:52:01.329782269-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:07",
+      "time": "2026-12-29T13:52:01.634490632-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "x / 95%; compatible. No.\n\nc6 pganalyze reports PG17 TIDStore avoids pre-17 1GB limit; benchmark maintenance_work_mem 64MB, PG",
+      "time": "2026-12-29T13:52:01.634532852-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:07",
+      "time": "2026-12-29T13:52:02.136451268-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " performance. Finding 6: \"New memory management system for `VACUUM`, which reduces memory consumption and can improve overall vacuuming performance.\" Supported.\n\nc5: InfoQ quoting PostgreSQL team reports new VACUUM internal memory structure consumes up to 20x less memory, improves vacuum speed and reduces shared-resource use. Finding 7: quote: \"PostgreSQL 17 introduces a new internal memory structure for vacuum that consumes up to 20x less memory. This",
+      "time": "2026-12-29T13:52:02.136498557-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:08",
+      "time": "2026-12-29T13:52:02.3412378-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "GB cap and multiple index vacuum phases, with up to 20x less memory claimed.\n\nPremises c5: InfoQ quoting PostgreSQL team reports new internal memory structure consumes up to 20x less memory, improves speed etc. c6: pganalyze reports TIDStore based on adaptive radix trees avoids pre-17 1GB dead-tuple storage limit; benchmark 64MB used one index phase vs nine in PG16. Source",
+      "time": "2026-12-29T13:52:02.341283035-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:08",
+      "time": "2026-12-29T13:52:02.648885291-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "17 one index vacuum phase vs nine in PG16. Need compare finding 11 pganalyze. It says \"Postgres 16: A total of 9 Index VACUUM Phases!\" and \"Postgres 17: Half the memory use, 1 index VACUUM phase\"; maintenance_work_mem 64 MB. Does it say TIDStore avoids pre-17 1GB limit? Finding 11 may not explicitly mention 1GB cap. But",
+      "time": "2026-12-29T13:52:02.648936288-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:09",
+      "time": "2026-12-29T13:52:03.328889863-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " improves vacuum speed and also reduces the use of shared resources, making more available for your workload.\" The claim says \"quoting the PostgreSQL team\" - article says \"The team explains:\" Good. Supported.\n\nc6: pganalyze reports PostgreSQL 17's TIDStore, based on adaptive radix trees, avoids pre-17 1GB dead-tuple storage limit; benchmark with maintenance_work_m",
+      "time": "2026-12-29T13:52:03.32897829-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:09",
+      "time": "2026-12-29T13:52:03.402763896-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " passages mention adaptive radix tree, simple array, 1GB limit, multiple index phases, and title \"Half memory use, 1 index VACUUM phase\". Does premise c6 say \"TIDStore\" name? Premise c6 wording says \"pganalyze reports that PostgreSQL 17's TIDStore, based on adaptive radix trees...\" Yes premise itself names TIDStore and replacement?",
+      "time": "2026-12-29T13:52:03.402801998-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:09",
+      "time": "2026-12-29T13:52:03.662284764-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " absence not contradiction. Other sources 8,13 say pre-17 1GB cap; PG17 avoids. No contradiction. Claim c6 maybe value one; supported. No cross-source contradiction.\n\nThus no contradictions. Return {\"inferences\":[],\"verdicts\":[]}. Need ensure no hidden conflict: c3 says PG19 docs default shared_buffers 128 MB;",
+      "time": "2026-12-29T13:52:03.662337804-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:10",
+      "time": "2026-12-29T13:52:04.362000103-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "em at 64 MB, PostgreSQL 17 used one index vacuum phase versus nine in PostgreSQL 16. Finding 11: \"Postgres 16: A total of 9 Index VACUUM Phases!\" and \"Postgres 17: Half the memory use, 1 index VACUUM phase\", maintenance_work_mem set to 64 megabytes on both. \"one of the fundamental limits in autovacuum today on older Postgres versions is that you actually have a 1",
+      "time": "2026-12-29T13:52:04.362049556-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:10",
+      "time": "2026-12-29T13:52:04.51569441-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " It says \"avoids the pre-17 1GB dead-tuple storage limit\". Conclusion says \"TIDStore/adaptive-radix-tree replacement for the old dead-tuple array, avoiding the 1GB cap and multiple index vacuum phases, with up to 20x less memory claimed.\" Combining c5 and c6 supports: c",
+      "time": "2026-12-29T13:52:04.51573656-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — thinking · 0:10",
+      "time": "2026-12-29T13:52:04.761903232-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " finding 3 wiki says defaults low; no. c2 PG17 says default chosen automatically by",
+      "time": "2026-12-29T13:52:04.761950893-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:11",
+      "time": "2026-12-29T13:52:05.534700182-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "GB limit\". TIDStore based on radix tree. Supported.\n\nAll supported. Let me write evidence quotes carefully, exact contiguous snippets.\n\nc1: quote \"The default is typically 100 connections, but might be less if your kernel settings will not support it (as determined during initdb).\" also table row \"| Default: | `100` |\". Hmm, table row exact text in source might",
+      "time": "2026-12-29T13:52:05.534745397-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking contradiction sweep — 0 judged · 0:11",
+      "time": "2026-12-29T13:52:05.5367946-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:05.536819818-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 6,
+        "seconds": 11
+      }
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " initdb; finding 2 PG19 says shared_buffers default typically 128 MB but might less if kernel settings not support as determined during initdb. Not contradictory; initdb chooses based on kernel. No.\n\nNeed output exactly JSON with empty lists.",
+      "time": "2026-12-29T13:52:05.552047375-03:00",
+      "part": "contradiction sweep"
+    },
+    {
+      "type": "token",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:05.55210317-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:05.55227745-03:00",
+      "part": "contradiction sweep",
+      "call": {
+        "state": "done",
+        "asked": 6
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — thinking · 0:11",
+      "time": "2026-12-29T13:52:05.574193345-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "6 TIDStore/adaptive radix, old simple array, avoids 1GB, fewer phases. c5 up to 20x. \"Secondary reports\" yes InfoQ and pganalyze. Follows. Need ensure c6 mentions \"dead-tuple array\" yes premise says dead-tuple storage limit, source says simple array stored IDs. Fine.\n\nReturn",
+      "time": "2026-12-29T13:52:05.574233671-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — 0 judged · 0:11",
+      "time": "2026-12-29T13:52:05.849107606-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:05.849154846-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 3,
+        "seconds": 11
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:12",
+      "time": "2026-12-29T13:52:06.561907414-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " be rendered as \"| Default: | `100` |\". Safer to quote sentence. But claim says \"lists a default of 100\"; the sentence says \"typically 100 connections\". I'll use the sentence plus maybe the table row. The table row in the finding is \"| Default: | `100` |\". Quoting table row is allowed. I'll include both facts",
+      "time": "2026-12-29T13:52:06.561959192-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " JSON with inferences. No verdicts.\n\nNeed provide reason. Ensure exactly format.",
+      "time": "2026-12-29T13:52:06.579815844-03:00",
+      "part": "conclusions k1-k3"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — 1 judged (+1 in 1s) · 0:12",
+      "time": "2026-12-29T13:52:07.078824899-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:07.078885754-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "judged": 1,
+        "asked": 3,
+        "seconds": 12
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:13",
+      "time": "2026-12-29T13:52:07.57971721-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " in separate evidence items. Actually the quote must be copied exactly. I'll use the sentence as primary; the \"Default: 100\" table row could be risky formatting. I'll include both? The instruction: split separate facts into separate evidence items. I'll use sentence only, which covers \"lists",
+      "time": "2026-12-29T13:52:07.579777794-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — 3 judged (+2 in 1s) · 0:13",
+      "time": "2026-12-29T13:52:08.078896719-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:08.078983343-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "judged": 3,
+        "asked": 3,
+        "seconds": 13
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:14",
+      "time": "2026-12-29T13:52:08.815549341-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " default of 100\" arguably. Actually table lists Default 100. Let me include both with the table row as written in the source material: \"| Default: | `100` |\". That is literally in finding text. Fine.\n\nc2: two quotes: \"-B nbuffers ... The default value of this parameter is chosen automatically by initdb.\" Actually contiguous: \"Sets the number of shared",
+      "time": "2026-12-29T13:52:08.815589837-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking conclusions k1-k3 — 3 judged · 0:14",
+      "time": "2026-12-29T13:52:09.079274603-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:09.119725028-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:09.119856547-03:00",
+      "part": "conclusions k1-k3",
+      "call": {
+        "state": "done",
+        "judged": 3,
+        "asked": 3
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:15",
+      "time": "2026-12-29T13:52:09.829234166-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " buffers for use by the server processes. The default value of this parameter is chosen automatically by initdb.\" and for -N: \"The default value of this parameter is chosen automatically by initdb. Specifying this option is equivalent to setting the max_connections configuration parameter.\" Wait",
+      "time": "2026-12-29T13:52:09.829329496-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:16",
+      "time": "2026-12-29T13:52:10.829513024-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": ", the text says \"Sets the maximum number of client connections that this server will accept. The default value of this parameter is chosen automatically by initdb.\" Good.\n\nc3: \"The default is typically 128 megabytes (`128MB`), but might be less if your kernel settings will not support",
+      "time": "2026-12-29T13:52:10.829609948-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:17",
+      "time": "2026-12-29T13:52:11.853532573-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " it (as determined during initdb).\" and \"This parameter can only be set at server start.\"\n\nc4: \"- New memory management system for `VACUUM`, which reduces memory consumption and can improve overall vacuuming performance.\" Quote without bullet: \"New memory management system for `VACUUM`, which reduces memory consumption and can improve overall vacuuming performance.\"\n\nc5: \"PostgreSQL 17 introduces a new internal memory structure for vacuum that consumes up to 20x less memory. This improves vacuum speed and also reduces the use of shared resources, making more available for your workload",
+      "time": "2026-12-29T13:52:11.853574142-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:18",
+      "time": "2026-12-29T13:52:12.923140727-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": ".\" That's the blockquote. Also \"The team explains:\" for attribution. Two evidence items maybe.\n\nc6: multiple: \"Postgres 16: A total of 9 Index VACUUM Phases!\" and \"Postgres 17: Half the memory use, 1 index VACUUM phase",
+      "time": "2026-12-29T13:52:12.923182325-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:19",
+      "time": "2026-12-29T13:52:13.933249721-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "\" — headings. Also \"maintenance_work_mem is set to 64 megabytes on both of these.\" And \"one of the fundamental limits in autovacuum today on older Postgres versions is that you actually have a 1GB limit\". And \"in this commit Masahiko added the “TIDStore” based on this radix tree implementation.\" Hmm the exact wording: \"So",
+      "time": "2026-12-29T13:52:13.933296349-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:20",
+      "time": "2026-12-29T13:52:14.953775327-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " in this commit Masahiko added the “TIDStore” based on this radix tree implementation.\" Also claim says \"based on adaptive radix trees\" — the section title says \"Adaptive Radix Trees and TIDStore\". Good enough.\n\nCareful with quotes containing special characters like “TIDStore” — I'll reproduce them. Or choose the heading \"Post",
+      "time": "2026-12-29T13:52:14.953819059-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:21",
+      "time": "2026-12-29T13:52:15.957515173-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "gres 17: Half the memory use, 1 index VACUUM phase\" which has no special chars (maybe em dash? no, colon and comma). Actually the finding text: \"### Postgres 17: Half the memory use, 1 index VACU",
+      "time": "2026-12-29T13:52:15.957557232-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:22",
+      "time": "2026-12-29T13:52:17.078993126-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "UM phase\". Good.\n\n1GB limit quote exact: \"one of the fundamental limits in autovacuum today on",
+      "time": "2026-12-29T13:52:17.079081623-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — thinking · 0:23",
+      "time": "2026-12-29T13:52:18.079230825-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " older Postgres versions is that you actually have a 1GB limit\" — the original has bold markers \"**one of the fundamental limits in autovacuum today on older Postgres versions is that you actually have a 1GB limit**\". I'd omit asterisks since they're formatting; the quote text is the words. Should be fine.\n\nAlso need to verify the claim's \"avoids the pre-17 1GB",
+      "time": "2026-12-29T13:52:18.079310526-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 0 judged · 0:24",
+      "time": "2026-12-29T13:52:18.748036605-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:18.748104202-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "asked": 6,
+        "seconds": 24
+      }
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " dead-tuple storage limit\" — supported.\n\nNo inferences requested (no recommendations given). Output \"inferences\": [].\n\nLet me produce.",
+      "time": "2026-12-29T13:52:19.290257368-03:00",
+      "part": "claims c1-c6"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 0 judged · 0:25",
+      "time": "2026-12-29T13:52:19.805790523-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 1 judged (+1 in 1s) · 0:26",
+      "time": "2026-12-29T13:52:20.829454918-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:20.829558414-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "judged": 1,
+        "asked": 6,
+        "seconds": 26
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 1 judged · 0:27",
+      "time": "2026-12-29T13:52:22.079565003-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 2 judged (+1 in 1s) · 0:28",
+      "time": "2026-12-29T13:52:23.249192621-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:23.249241454-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "judged": 2,
+        "asked": 6,
+        "seconds": 28
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 3 judged (+1 in 1s) · 0:29",
+      "time": "2026-12-29T13:52:24.262470992-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:24.262518872-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "judged": 3,
+        "asked": 6,
+        "seconds": 29
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 4 judged (+1 in 1s) · 0:30",
+      "time": "2026-12-29T13:52:25.272875003-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:25.272924156-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "judged": 4,
+        "asked": 6,
+        "seconds": 30
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 4 judged · 0:31",
+      "time": "2026-12-29T13:52:26.31984077-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 5 judged (+1 in 1s) · 0:33",
+      "time": "2026-12-29T13:52:27.330346724-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:27.330715877-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "writing",
+        "attempt": 1,
+        "attempts": 3,
+        "judged": 5,
+        "asked": 6,
+        "seconds": 33
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 5 judged · 0:34",
+      "time": "2026-12-29T13:52:28.395397962-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking claims c1-c6 — 5 judged · 0:35",
+      "time": "2026-12-29T13:52:29.472340332-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:30.141277268-03:00"
+    },
+    {
+      "type": "call",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:30.141641306-03:00",
+      "part": "claims c1-c6",
+      "call": {
+        "state": "done",
+        "judged": 6,
+        "asked": 6
+      }
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "6 of 6 claims supported (0 with no located quote); 2 of 3 recommendations and conclusions approved",
+      "time": "2026-12-29T13:52:30.238413833-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Fact-Check",
+      "detail": "Revising 1 statements the check did not approve",
+      "time": "2026-12-29T13:52:30.238758355-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "analyze     openrouter/free · capped at 4096 reasoning tokens",
+      "time": "2026-12-29T13:52:30.238822056-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "analyzing — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:52:30.238888441-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "analyzing — thinking · 0:00",
+      "time": "2026-12-29T13:52:30.79087196-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "We",
+      "time": "2026-12-29T13:52:30.790945028-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "analyzing — thinking · 0:01",
+      "time": "2026-12-29T13:52:31.808609978-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " need revise k1 only? k2, k3 approved and printed. k1 rejected because values attributed to PG17 docs when not. Need revise so it follows claims. Claims: c1 postgresqlco.nf lists default 100 max_connections, typical 100 may be less kernel. c2 PG17 docs says defaults chosen automatically by initdb. c3",
+      "time": "2026-12-29T13:52:31.808664321-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "analyzing — thinking · 0:02",
+      "time": "2026-12-29T13:52:32.989650414-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " PG19 docs shared_buffers typically 128MB may be less if kernel insufficient; only set at server start. We need answer default max_connections and shared_buffers in PG17. Can state PG17 docs says initdb chooses defaults automatically, while reference lists max_connections default 100 and PG19 docs says shared_buffers typically 128MB. But a conclusion",
+      "time": "2026-12-29T13:52:32.98977018-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "analyzing — thinking · 0:03",
+      "time": "2026-12-29T13:52:33.989677815-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " should not misattribute. It can say \"PostgreSQL 17 documentation says initdb chooses the defaults; a parameter reference lists 100 for max_connections and PostgreSQL 19 documentation says shared_buffers is typically 128 MB.\" That's 29ish words. Need cite c1,c2,c3. Is PG19 doc okay in conclusion? It's supported but not PG17. The question asks PG17. We can note evidence gap perhaps. The revision should preserve central answer. The check: statement follows from claims. It attributes correctly",
+      "time": "2026-12-29T13:52:33.989788434-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "analyzing — reading the question · 0:04",
+      "time": "2026-12-29T13:52:35.110815191-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": ". Let's craft one sentence <=35 words. \"PostgreSQL 17 documentation says initdb chooses the max_connections and shared_buffers defaults, while a parameter reference lists 100 for max_connections and PostgreSQL 19 documentation says shared_buffers is typically 128 MB.\" Count ~32. This doesn't claim these are PG17 doc values. Fine.\n\nDo we need include \"may be less if kernel...\"? Not necessary; keep central. Could include but too long. The revision's claims c1,c2,c3.\n\nReturn only JSON.",
+      "time": "2026-12-29T13:52:35.110871457-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:35.69071773-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-check  openrouter/free · capped at 4096 reasoning tokens",
+      "time": "2026-12-29T13:52:35.69119313-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:52:35.691287258-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — thinking · 0:00",
+      "time": "2026-12-29T13:52:36.096504094-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "We",
+      "time": "2026-12-29T13:52:36.096557164-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — thinking · 0:01",
+      "time": "2026-12-29T13:52:37.191995803-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " need to judge k4 against premises c1, c2, c3. No findings. Need return inferences entry for k4, empty verdicts.\n\nParse k4: \"conclude: PostgreSQL 17 documentation says initdb chooses the max_connections and shared_buffers defaults, while a parameter reference lists",
+      "time": "2026-12-29T13:52:37.192097025-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — thinking · 0:02",
+      "time": "2026-12-29T13:52:38.423288728-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " 100 for max_connections and PostgreSQL 19 documentation says shared_buffers is typically 128 MB.\"\n\nPremises:\nc1: postgresqlco.nf parameter reference lists default 100 for max_connections, notes default typically 100 but may be less if kernel settings won't support it. Scope not edition-specific.\nc2: PostgreSQL 17 server documentation says default",
+      "time": "2026-12-29T13:52:38.423347129-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — thinking · 0:03",
+      "time": "2026-12-29T13:52:39.442191566-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " values for shared_buffers (-B) and max_connections (-N) are chosen automatically by initdb.\nc3: PostgreSQL 19 documentation says shared_buffers defaults to typically 128 megabytes, but may be less if kernel settings will not support it as determined during initdb; only set at server start. Scope not explicitly 17.\n\nNeed determine if conclusion follows from premises. It says PostgreSQL 17 documentation says initdb chooses max_connections and shared_buffers defaults — c2 supports that. Parameter reference lists 100 for max_connections — c",
+      "time": "2026-12-29T13:52:39.442277578-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — thinking · 0:04",
+      "time": "2026-12-29T13:52:40.484291523-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": "1 supports. PostgreSQL 19 documentation says shared_buffers typically 128 MB — c3 supports. Conclusion combines, attributes correctly. Does conclusion imply anything else? It says \"while\" connecting. All components named premises. PostgreSQL 19 documentation says shared_buffers is typically 128 MB — c3 explicitly says typically 128 megabytes (128MB). Good.\n\nPotential issue: c2 source",
+      "time": "2026-12-29T13:52:40.484341748-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — thinking · 0:05",
+      "time": "2026-12-29T13:52:41.522710454-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " passage says default value of \"this parameter\" chosen automatically by initdb for each; premise states both. Conclusion matches. No issue.\n\nThus follows true. Need produce JSON with inferences [{\"id\":\"k4\",\"follows\":true,\"reason\":\"...\"}], verdicts []. The instructions: \"return exactly one verdict for each claim ID you were given, and none for any other\" but no claims; \"There",
+      "time": "2026-12-29T13:52:41.522759547-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — thinking · 0:06",
+      "time": "2026-12-29T13:52:42.594988793-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " are no claims to verify and no findings: return an 'inferences' entry for each ID and an empty 'verdicts' list.\" Good.\n\nReason concise: c1 supplies 100 parameter reference, c2 supplies 17 initdb defaults for both, c3 supplies",
+      "time": "2026-12-29T13:52:42.595042124-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — 0 judged · 0:07",
+      "time": "2026-12-29T13:52:43.437355482-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Fact-Check",
+      "detail": " 19 128 MB typical. All components directly match premises; no missing premise.\n\nNeed ensure JSON valid.",
+      "time": "2026-12-29T13:52:43.610084311-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "fact-checking — 1 judged (+1 in 1s) · 0:08",
+      "time": "2026-12-29T13:52:44.439949808-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Fact-Check",
+      "time": "2026-12-29T13:52:44.56181273-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Fact-Check",
+      "detail": "1 of 1 revisions approved",
+      "time": "2026-12-29T13:52:44.562111956-03:00"
+    },
+    {
+      "type": "phase",
+      "phase": "Summarize",
+      "detail": "Writing the report",
+      "time": "2026-12-29T13:52:44.562693437-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "summarize   openrouter/free · capped at 4096 reasoning tokens",
+      "time": "2026-12-29T13:52:44.567350446-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — waiting for the model to start (0s)",
+      "time": "2026-12-29T13:52:44.56743708-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:00",
+      "time": "2026-12-29T13:52:45.364248644-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": "We",
+      "time": "2026-12-29T13:52:45.364293499-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:01",
+      "time": "2026-12-29T13:52:46.369586731-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": " need write report, heading for supporting explanation, not answer/restatement. Need cover defaults and vacuum memory. Marks. Need careful: approved conclusions not repeat as answer? We can explain supporting. Answer section written program presumably not by us. We need start with heading useful explanation. Maybe \"## How the defaults are set, and what VACUUM now stores",
+      "time": "2026-12-29T13:52:46.369637627-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:02",
+      "time": "2026-12-29T13:52:47.411460181-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": "\" then sections.\n\nNeed discuss defaults: initdb chooses automatically. max_connections reference lists default 100, caveat kernel may lower. shared_buffers typical 128MB from current docs (PG19), may be lower based kernel at initdb, set at server start. Important qualification PG17-specific exact number not official we read. Can't say no PG17 docs. State current docs give 128MB and PG17 docs only say initdb chooses. Open limit.\n\nVacuum: PG",
+      "time": "2026-12-29T13:52:47.41150726-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:04",
+      "time": "2026-12-29T13:52:48.567698188-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": "17 release notes new memory management system reduces memory consumption improves vacuuming performance. Mechanism: TIDStore adaptive radix trees replacing flat",
+      "time": "2026-12-29T13:52:48.567755115-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:05",
+      "time": "2026-12-29T13:52:49.567987856-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": " array; avoids 1GB dead-tuple ceiling, one index vacuum phase vs nine under benchmark maintenance_work_mem 64MB. Up to 20x less memory (InfoQ quoting team). Mention secondary reports. Could describe how ART groups TIDs by block and more memory efficient; not supported?",
+      "time": "2026-12-29T13:52:49.568067858-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:06",
+      "time": "2026-12-29T13:52:50.585850853-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": " c6 only TIDStore based ART, avoids cap. Approved c5/c6. The DEV and Codebumble extra details not supported claims; should not include? We can use c6 enough. Maybe release notes also vacuum more efficiently store tuple references and index progress. But support c4. We can mention progress stats? Not necessary.\n\nNeed distinct jobs",
+      "time": "2026-12-29T13:52:50.585896238-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:07",
+      "time": "2026-12-29T13:52:51.602302824-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": ". Section 1 defaults and initdb caveat. Section 2 vacuum architecture. Section 3 effect. Limits.\n\nNeed source links exact URLs. Quote only up to 20x maybe supported verbatim \"consumes up to 20x less memory\" from InfoQ quote. Could avoid quotation. Need no arithmetic. Mention ",
+      "time": "2026-12-29T13:52:51.602346587-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:08",
+      "time": "2026-12-29T13:52:52.625515007-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": "1GB cap and one vs nine.\n\nNeed not use \"Answer\". Heading. 700-1000 words for substantial. We can target ~650? Need concise. Since question two parts, 600-800. Let's craft 700ish.\n\nBe cautious not saying \"the default is 128",
+      "time": "2026-12-29T13:52:52.625569951-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:09",
+      "time": "2026-12-29T13:52:53.72765708-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": "MB in 17\". Phrase \"For a PostgreSQL 17 cluster, the postgres man page says initdb chooses the values. The parameter reference gives max_connections default 100. Current docs give shared_buffers typically 128MB...\" The question asks what are defaults, but program's answer likely states. We can support.\n\nNeed avoid",
+      "time": "2026-12-29T13:52:53.727697306-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:10",
+      "time": "2026-12-29T13:52:54.761983285-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": " causal exclusivity.\n\nOpen questions: numeric shared_buffers attribution relies on PG19 docs, implementation specifics on secondary reports. End limits.\n\nLet's write with short paragraphs. No table perhaps.\n\nNeed heading maybe",
+      "time": "2026-12-29T13:52:54.762069787-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:11",
+      "time": "2026-12-29T13:52:55.809979197-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": " \"## How the defaults are chosen\". Start heading explanation. Begin \"PostgreSQL's defaults...\" Good.\n\nMention \"shared_buffers can only be set at server start\" from c",
+      "time": "2026-12-29T13:52:55.810028891-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:12",
+      "time": "2026-12-29T13:52:56.818034109-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": "3. Kernel might reduce. Max connections solely server start.\n\nVacuum: explain process: before storing IDs in simple array capped 1GB, requiring index vacuum phases. PG17 TIDStore based on ART. It still controlled",
+      "time": "2026-12-29T13:52:56.818144568-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:13",
+      "time": "2026-12-29T13:52:57.818590264-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": " by maintenance_work_mem/autovacuum_work_mem? c6 says maintenance_work_mem 64 MB. pganalyze says autovacuum_work_mem controls size; supported c6 only says maintenance_work_mem. We can say benchmark with maintenance_work_mem 64MB. Avoid",
+      "time": "2026-12-29T13:52:57.81865187-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — thinking · 0:14",
+      "time": "2026-12-29T13:52:58.900620498-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": " \"still controlled\".\n\nPerformance: one phase versus nine and up to 20x less memory; improves speed and shared resources. Good.\n\nOpen uncertainties. Make sure \"not established\" no need mention fact-check. State what evidence leaves open.\n\nLet's produce",
+      "time": "2026-12-29T13:52:58.900664181-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 2 words · 0:14",
+      "time": "2026-12-29T13:52:58.900738602-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 46 words (+44 in 1s) · 0:15",
+      "time": "2026-12-29T13:52:59.902663626-03:00"
+    },
+    {
+      "type": "thinking",
+      "phase": "Summarize",
+      "detail": ".",
+      "time": "2026-12-29T13:52:59.902710665-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 92 words (+46 in 1s) · 0:16",
+      "time": "2026-12-29T13:53:00.940035962-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 113 words (+21 in 1s) · 0:17",
+      "time": "2026-12-29T13:53:01.955864594-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 159 words (+46 in 1s) · 0:18",
+      "time": "2026-12-29T13:53:02.983408193-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 207 words (+48 in 1s) · 0:19",
+      "time": "2026-12-29T13:53:04.013069774-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 269 words (+62 in 1s) · 0:20",
+      "time": "2026-12-29T13:53:05.068574121-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 302 words (+33 in 1s) · 0:21",
+      "time": "2026-12-29T13:53:06.309579419-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 315 words (+13 in 1s) · 0:22",
+      "time": "2026-12-29T13:53:07.318393523-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 364 words (+49 in 1s) · 0:23",
+      "time": "2026-12-29T13:53:08.412162354-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 402 words (+38 in 1s) · 0:24",
+      "time": "2026-12-29T13:53:09.453698728-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 450 words (+48 in 1s) · 0:25",
+      "time": "2026-12-29T13:53:10.473797631-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 472 words (+22 in 1s) · 0:26",
+      "time": "2026-12-29T13:53:11.511348526-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 503 words (+31 in 1s) · 0:27",
+      "time": "2026-12-29T13:53:12.516665301-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 545 words (+42 in 1s) · 0:29",
+      "time": "2026-12-29T13:53:13.568588882-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 569 words (+24 in 1s) · 0:30",
+      "time": "2026-12-29T13:53:14.587424893-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 606 words (+37 in 1s) · 0:31",
+      "time": "2026-12-29T13:53:15.614337202-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "writing the report — 652 words (+46 in 1s) · 0:32",
+      "time": "2026-12-29T13:53:16.621143026-03:00"
+    },
+    {
+      "type": "token",
+      "phase": "Summarize",
+      "time": "2026-12-29T13:53:16.748671999-03:00"
+    },
+    {
+      "type": "info",
+      "phase": "Summarize",
+      "detail": "1 quoted passage is in no fetched page: shown without quotation marks",
+      "time": "2026-12-29T13:53:16.813970215-03:00"
+    },
+    {
+      "type": "report",
+      "phase": "Report",
+      "detail": "Research complete",
+      "time": "2026-12-29T13:53:16.816507176-03:00"
+    }
+  ]
+}

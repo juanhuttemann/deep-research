@@ -89,6 +89,9 @@ func copyAssets() error {
 	for _, r := range evalRuns {
 		assets = append(assets, "eval/runs/"+r.file)
 	}
+	for _, r := range defaultTrialRuns {
+		assets = append(assets, "eval/default-trial/"+r.file)
+	}
 	for _, file := range assets {
 		if err := write(file, read("site/"+file)); err != nil {
 			return err
@@ -126,6 +129,9 @@ func build() error {
 		}
 	}
 	if err := buildEvalTest(home); err != nil {
+		return err
+	}
+	if err := buildDefaultTrial(home); err != nil {
 		return err
 	}
 	if err := buildNotFound(home); err != nil {
@@ -168,6 +174,8 @@ func metadata() error {
 	llms.WriteString("\n## Examples\n\n")
 	add(evalTestURL, "site/eval/runs")
 	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", evalTestTitle, origin, evalTestURL, evalTestDesc)
+	add(defaultTrialURL, "site/eval/default-trial")
+	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", defaultTrialTitle, origin, defaultTrialURL, defaultTrialDesc)
 	for _, e := range examples {
 		add(e.url(), e.source())
 		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", e.title, origin, e.url(), e.summary)
@@ -269,6 +277,7 @@ func document(home, url, head, body string) string {
 		item(d.url, d.title)
 	}
 	item(evalTestURL, evalTestNavLabel)
+	item(defaultTrialURL, defaultTrialNavLabel)
 	for _, e := range examples {
 		item(e.url(), e.navLabel)
 	}
