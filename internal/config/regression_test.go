@@ -520,6 +520,26 @@ func TestABrokenDotEnvDoesNotShowItsKeys(t *testing.T) {
 	}
 }
 
+// The parser takes a last line with no "=" and no newline, and one with
+// nothing before its "=", as a variable with no name. The load stopped on it
+// with "setenv: invalid argument" alone, and init --docker saw no error.
+func TestADotEnvLineWithoutANameIsNotValid(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	envPath := filepath.Join(dir, ".env")
+	want := "load " + envPath + ": not valid: look for a quote left open or a line that is not NAME=value"
+	for _, content := range []string{"OPENAI_API_KEY dummysecret", "OPENAI_API_KEY dummysecret\n", "A=1\nOPENAI_API_KEY dummysecret", " =dummysecret", " =dummysecret\n", "=dummysecret\nA=1\n"} {
+		writeFile(t, envPath, content)
+		if _, err := Load(); err == nil || err.Error() != want {
+			t.Errorf("%q: Load: %v, want %s", content, err, want)
+		}
+		if _, err := SearchOverridesIn(dir, SearchSettings{Engine: "searxng", SearXNGURL: LocalSearXNG}); err == nil || err.Error() != want {
+			t.Errorf("%q: SearchOverridesIn: %v, want %s", content, err, want)
+		}
+	}
+}
+
 // A key command reads the .env's variables. Its answer was kept for five
 // minutes by the command's text alone, so an edit that pointed it at
 // another entry went on sending the old key.

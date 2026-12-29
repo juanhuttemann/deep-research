@@ -1186,6 +1186,8 @@ func loadDotEnv(dirs []string) error {
 	return dotEnv.apply(vars)
 }
 
+var errDotEnvNotValid = errors.New("not valid: look for a quote left open or a line that is not NAME=value")
+
 // readDotEnv is what the .env files say, the first of dirs winning, also for
 // a variable the shell overrides.
 func readDotEnv(dirs []string) (map[string]string, error) {
@@ -1193,6 +1195,11 @@ func readDotEnv(dirs []string) (map[string]string, error) {
 	for _, d := range dirs {
 		p := filepath.Join(d, ".env")
 		got, err := godotenv.Read(p)
+		if err == nil && hasKey(got, "") {
+			// The parser takes some lines that are not NAME=value, such as a
+			// last one with no "=" and no newline, as a variable with no name.
+			err = errDotEnvNotValid
+		}
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -1201,7 +1208,7 @@ func readDotEnv(dirs []string) (map[string]string, error) {
 			// included, and serve shows a failed load in the browser.
 			var pathErr *fs.PathError
 			if !errors.As(err, &pathErr) {
-				err = errors.New("not valid: look for a quote left open or a line that is not NAME=value")
+				err = errDotEnvNotValid
 			}
 			return nil, fmt.Errorf("load %s: %w", p, err)
 		}

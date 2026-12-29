@@ -450,15 +450,21 @@ func TestInitDockerWarnsOnDotEnvOverride(t *testing.T) {
 // init --docker said nothing about a .env no run can load, and the next command
 // stopped on it. It warns, whatever search is configured, and still succeeds.
 func TestInitDockerWarnsOnUnreadableDotEnv(t *testing.T) {
-	for name, cfg := range map[string]string{"local": "", "other engine": "search_engine: \"exa\"\n"} {
+	quote := "SEARXNG_URL=\"http://secret.example:8888\n"
+	for name, c := range map[string]struct{ env, cfg string }{
+		"local":           {quote, ""},
+		"other engine":    {quote, "search_engine: \"exa\"\n"},
+		"no = or newline": {"OPENAI_API_KEY secret.example", ""},
+		"no name":         {" =secret.example\n", ""},
+	} {
 		t.Run(name, func(t *testing.T) {
 			cfgDir, _ := setupEnv(t)
 			envPath := filepath.Join(cfgDir, ".env")
-			if err := os.WriteFile(envPath, []byte("SEARXNG_URL=\"http://secret.example:8888\n"), 0o600); err != nil {
+			if err := os.WriteFile(envPath, []byte(c.env), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if cfg != "" {
-				if err := os.WriteFile(filepath.Join(cfgDir, "config.yaml"), []byte(cfg), 0o600); err != nil {
+			if c.cfg != "" {
+				if err := os.WriteFile(filepath.Join(cfgDir, "config.yaml"), []byte(c.cfg), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -472,6 +478,11 @@ func TestInitDockerWarnsOnUnreadableDotEnv(t *testing.T) {
 			for _, want := range []string{"Warning: load " + envPath + ": not valid", "not checked for overrides", "runs will stop until the file is fixed", "docker compose -f "} {
 				if !strings.Contains(out.String(), want) {
 					t.Errorf("init --docker output lacks %q:\n%s", want, out.String())
+				}
+			}
+			for _, f := range []string{"docker-compose.yml", filepath.Join("searxng", "settings.yml")} {
+				if _, err := os.Stat(filepath.Join(cfgDir, f)); err != nil {
+					t.Errorf("init --docker did not write %s: %v", f, err)
 				}
 			}
 			if strings.Contains(out.String(), "secret.example") {
