@@ -88,9 +88,9 @@ drsh -p "Can AI agents do real software engineering work yet?"
 nothing until you confirm. A free OpenRouter key (no card) is at
 <https://openrouter.ai/keys> ([50 requests/day and 20/min](https://openrouter.ai/docs/api_reference/limits),
 or 1,000/day after buying 10 credits — about 2 to 3 runs/day at the
-17-request planned maximum, fewer with failed searches or retries). The default [search](#search) goes to
-public SearXNG servers whose operators can see your queries; to avoid
-third-party instances, [run your own SearXNG](https://drsh.app/docs/services/)
+17-request planned maximum, fewer with failed searches or retries). The default [search](#search) goes to public SearXNG servers (with automatic
+fallback to public degoog servers), whose operators can see your queries; to
+avoid third-party instances, [run your own SearXNG](https://drsh.app/docs/services/)
 (it still queries upstream search engines).
 
 Something off? `drsh doctor` checks the model, search, and what reads pages and PDFs.

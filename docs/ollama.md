@@ -12,10 +12,11 @@ llama.cpp, vLLM or LM Studio, see
 | The model, and every prompt drsh sends it | Search queries, sent to the search service you choose |
 | Your saved reports and run history | Requests for the pages drsh reads, sent to those websites |
 
-The default search uses public SearXNG servers run by third parties, so they
-see your queries. If you [run your own SearXNG](services.md), queries go to
-your server first, but it still asks search engines on the web. A hosted page
-reader, such as Firecrawl's, also sees the address of each page.
+The default search uses public SearXNG servers (falling back to public degoog
+servers) run by third parties, so they see your queries. If you
+[run your own SearXNG](services.md), queries go to your server first, but it
+still asks search engines on the web. A hosted page reader, such as Firecrawl's,
+also sees the address of each page.
 
 Use a model you have pulled. Ollama's cloud models do not run on your machine.
 

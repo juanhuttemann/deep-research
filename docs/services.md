@@ -1,6 +1,7 @@
 # Running SearXNG and Firecrawl
 
-Out of the box, web search uses public SearXNG instances. Running your own
+Out of the box, web search uses public SearXNG instances (falling back
+automatically to public degoog instances on bot challenges). Running your own
 keeps queries on your machine. The built-in page reader extracts HTML, plain
 text, and text-based PDFs, and reads a page built by JavaScript only from the
 data it carries (its JSON-LD, or its Next.js or Nuxt page data); adding

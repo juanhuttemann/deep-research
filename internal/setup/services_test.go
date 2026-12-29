@@ -443,6 +443,32 @@ func TestFallbackStepKeepsALongerList(t *testing.T) {
 	}
 }
 
+func TestFallbackStepPublicSearXNGNoFallbackTurnsAutoOff(t *testing.T) {
+	pub := Services{Engine: "searxng", SearXNGURL: "auto", Scraper: "direct"}
+	o := svcOpts(pub, true, false)
+	o.Fallback = true
+	// Pressing Enter on public SearXNG opens fallbackStep on "automatic (public degoog)".
+	fb := driveSvc(t, NewServices(o), enterKey)
+	if fb.step != svcFallback {
+		t.Fatalf("step %d, want svcFallback", fb.step)
+	}
+	if s, ok := driveSvc(t, fb, enterKey).Result(); !ok || s.Fallback != "" || s.FallbackOff || s.FallbackAsked {
+		t.Errorf("keeping auto: %+v, %v", s, ok)
+	}
+	// Choosing "no fallback" explicitly marks FallbackAsked and FallbackOff.
+	if s, ok := driveSvc(t, moveTo(t, fb, ""), enterKey).Result(); !ok || s.Fallback != "" || !s.FallbackOff || !s.FallbackAsked {
+		t.Errorf("turning auto off: %+v, %v", s, ok)
+	}
+	// Starting with FallbackOff=true and choosing automatic clears it and asks to save.
+	off := Services{Engine: "searxng", SearXNGURL: "auto", Scraper: "direct", FallbackOff: true}
+	oOff := svcOpts(off, true, false)
+	oOff.Fallback = true
+	fbOff := driveSvc(t, NewServices(oOff), enterKey)
+	if s, ok := driveSvc(t, moveTo(t, fbOff, autoFallback), enterKey).Result(); !ok || s.Fallback != "" || s.FallbackOff || !s.FallbackAsked {
+		t.Errorf("re-enabling auto: %+v, %v", s, ok)
+	}
+}
+
 // atSearXNGFallback is the address of a SearXNG behind a degoog, with cur's
 // SearXNG setting.
 func atSearXNGFallback(t *testing.T, cur Services) ServicesModel {

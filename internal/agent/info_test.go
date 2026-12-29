@@ -87,6 +87,7 @@ func TestSearchSource(t *testing.T) {
 		{"hosted", Config{SearchEngine: "exa", ExaAPIKey: "k"}, SearchHosted},
 		{"brave", Config{SearchEngine: "brave", BraveAPIKey: "k"}, SearchHosted},
 		{"degoog", Config{SearchEngine: "degoog", DegoogURL: "http://localhost:4444", SearXNGURL: "auto"}, SearchDegoog},
+		{"public degoog", Config{SearchEngine: "degoog", DegoogURL: "auto", SearXNGURL: "auto"}, SearchPublicDegoog},
 		{"openserp", Config{SearchEngine: "openserp", OpenSERPURL: "http://localhost:7000", SearXNGURL: "auto"}, SearchOpenSERP},
 		{"openserp without its address", Config{SearchEngine: "openserp"}, SearchInvalid},
 		{"degoog without its address", Config{SearchEngine: "degoog"}, SearchInvalid},

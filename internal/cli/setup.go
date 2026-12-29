@@ -252,7 +252,7 @@ func currentServices(st loginState) setup.Services {
 	// searxng is the engine, and a fallback saved on that was refused by the
 	// next run.
 	noAddress := st.env.SearXNGUnset || st.env.SearXNGURL == ""
-	return setup.Services{Engine: s.Engine, Fallback: s.Fallback, SearXNGUnset: noAddress, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
+	return setup.Services{Engine: s.Engine, Fallback: s.Fallback, FallbackOff: st.env.SearchFallbackOff, SearXNGUnset: noAddress, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
 		Docker: s.Engine == "searxng" && auth.SameEndpoint(s.SearXNGURL, config.LocalSearXNG) && err == nil}
 }
 
@@ -293,7 +293,7 @@ func settings(s setup.Services) (full, write config.SearchSettings) {
 		}
 	}
 	if s.FallbackAsked {
-		full.Fallback = cmp.Or(s.Fallback, "off")
+		full.Fallback = fallbackSettingValue(s)
 		write.Fallback = full.Fallback
 	}
 	if s.FallbackURL {
@@ -511,10 +511,27 @@ func engineLine(s setup.Services) string {
 	return "SearXNG at " + shownURL(s.SearXNGURL)
 }
 
+func fallbackSettingValue(s setup.Services) string {
+	if s.Fallback != "" {
+		return s.Fallback
+	}
+	if isPublicSearXNG(s) && !s.FallbackOff {
+		return "auto"
+	}
+	return "off"
+}
+
+func isPublicSearXNG(s setup.Services) bool {
+	return s.Engine == "searxng" && strings.EqualFold(strings.TrimSpace(s.SearXNGURL), "auto")
+}
+
 // fallbackLine is s's fallbacks in the review's words.
 func fallbackLine(s setup.Services) string {
 	names := agent.FallbackNames(s.Fallback, s.Engine)
 	if len(names) == 0 {
+		if isPublicSearXNG(s) && !s.FallbackOff {
+			return "automatic (public degoog)"
+		}
 		return "none"
 	}
 	for i, name := range names {

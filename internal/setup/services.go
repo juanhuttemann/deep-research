@@ -18,8 +18,10 @@ type Services struct {
 	Engine     string // searxng, degoog, openserp, exa, tavily, brave or off
 	SearXNGURL string // "auto", or one or more URLs
 	// Fallback is the engines asked when Engine fails, comma-separated, ""
-	// for none.
-	Fallback string
+	// for none (or automatic public degoog on public SearXNG unless
+	// FallbackOff is set).
+	Fallback    string
+	FallbackOff bool
 	// SearXNGUnset is set when SearXNGURL is only the default, or off.
 	SearXNGUnset bool
 	// DegoogURL and OpenSERPURL are one URL each.
@@ -163,10 +165,17 @@ func (m ServicesModel) hasKey(service string) bool {
 	return m.typedKey(service) || m.opts.KeyMark(service, m.baseURL(service)) != ""
 }
 
+func (m ServicesModel) publicSearXNG() bool {
+	return (m.s.Engine == "" || m.s.Engine == "searxng") && strings.EqualFold(strings.TrimSpace(m.s.SearXNGURL), "auto")
+}
+
 func (m ServicesModel) engineItems() []item {
+	publicDetail := "free; falls back to public degoog on challenges; third parties see queries"
+	if m.s.FallbackOff {
+		publicDetail = "free; third parties see the queries, and often refuse a run partway"
+	}
 	return []item{
-		{id: "public", title: "public SearXNG instances",
-			detail: "free; falls back to public degoog on challenges; third parties see queries"},
+		{id: "public", title: "public SearXNG instances", detail: publicDetail},
 		{id: "docker", title: "local SearXNG in Docker",
 			detail: "free and private; setup writes the files, you start it with one command"},
 		{id: "own", title: "my own SearXNG", detail: "one address, or several separated by commas"},
@@ -249,11 +258,20 @@ func (m ServicesModel) afterEngine() (tea.Model, tea.Cmd) {
 }
 
 // keepFallback is the row that leaves a list of several fallbacks, which the
-// step cannot make, as it is.
-const keepFallback = "keep"
+// step cannot make, as it is. autoFallback picks public SearXNG's automatic
+// public degoog fallback.
+const (
+	keepFallback = "keep"
+	autoFallback = "auto"
+)
 
 func (m ServicesModel) fallbackItems() []item {
-	items := []item{{id: "", title: "no fallback", detail: "a failed search has the model suggest URLs"}}
+	var items []item
+	if m.publicSearXNG() {
+		items = append(items, item{id: autoFallback, title: "automatic (public degoog)",
+			detail: "default for public SearXNG; switches to public degoog on challenges"})
+	}
+	items = append(items, item{id: "", title: "no fallback", detail: "a failed search has the model suggest URLs"})
 	if strings.Contains(m.s.Fallback, ",") {
 		items = append(items, item{id: keepFallback, title: "keep " + strings.ReplaceAll(m.s.Fallback, ",", ", then "),
 			detail: "the search_fallback you have now"})
@@ -277,9 +295,12 @@ func (m ServicesModel) fallbackItems() []item {
 func (m ServicesModel) fallbackStep() ServicesModel {
 	m.step, m.inFallback = svcFallback, true
 	m.list = newPlainList(m.fallbackItems())
-	if strings.Contains(m.s.Fallback, ",") {
+	switch {
+	case strings.Contains(m.s.Fallback, ","):
 		m.list.selectID(keepFallback)
-	} else {
+	case m.publicSearXNG() && m.s.Fallback == "" && !m.s.FallbackOff:
+		m.list.selectID(autoFallback)
+	default:
 		m.list.selectID(m.s.Fallback)
 	}
 	return m
@@ -289,8 +310,11 @@ func (m ServicesModel) fallbackChosen(id string) (tea.Model, tea.Cmd) {
 	if id == keepFallback {
 		return m.afterEngine()
 	}
+	if handled := m.applyPublicFallback(id); handled {
+		return m.afterEngine()
+	}
 	m.s.FallbackAsked = m.s.FallbackAsked || id != m.s.Fallback
-	m.s.Fallback = id
+	m.s.Fallback, m.s.FallbackOff = id, false
 	switch id {
 	case "":
 		return m.afterEngine()
@@ -306,6 +330,20 @@ func (m ServicesModel) fallbackChosen(id string) (tea.Model, tea.Cmd) {
 		return m.ask(svcOpenSERPURL, "address: ", "http://localhost:7000", false, m.s.OpenSERPURL)
 	}
 	return m.askKey(id)
+}
+
+func (m *ServicesModel) applyPublicFallback(id string) bool {
+	if id == autoFallback {
+		m.s.FallbackAsked = m.s.FallbackAsked || m.s.Fallback != "" || m.s.FallbackOff
+		m.s.Fallback, m.s.FallbackOff = "", false
+		return true
+	}
+	if id == "" && m.publicSearXNG() {
+		m.s.FallbackAsked = m.s.FallbackAsked || !m.s.FallbackOff || m.s.Fallback != ""
+		m.s.Fallback, m.s.FallbackOff = "", true
+		return true
+	}
+	return false
 }
 
 // fallbackAddress takes the address typed for the fallback.

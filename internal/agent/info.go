@@ -165,13 +165,14 @@ func hosts(list string) string {
 // Search sources, as SearchSource names them: where a run's searches go,
 // read from the configuration alone.
 const (
-	SearchOff        = "off"
-	SearchPublic     = "public_searxng"
-	SearchConfigured = "configured_searxng"
-	SearchDegoog     = "configured_degoog"
-	SearchOpenSERP   = "configured_openserp"
-	SearchHosted     = "hosted"
-	SearchInvalid    = "invalid"
+	SearchOff          = "off"
+	SearchPublic       = "public_searxng"
+	SearchPublicDegoog = "public_degoog"
+	SearchConfigured   = "configured_searxng"
+	SearchDegoog       = "configured_degoog"
+	SearchOpenSERP     = "configured_openserp"
+	SearchHosted       = "hosted"
+	SearchInvalid      = "invalid"
 )
 
 // SearchSource is where a run's searches go, from the configuration alone,
@@ -191,6 +192,9 @@ func (c Config) SearchSource() string {
 	case err != nil || fallbackErr != nil:
 		return SearchInvalid
 	case engine.Name() == tools.EngineDegoog:
+		if strings.EqualFold(strings.TrimSpace(c.DegoogURL), "auto") {
+			return SearchPublicDegoog
+		}
 		return SearchDegoog
 	case engine.Name() == tools.EngineOpenSERP:
 		return SearchOpenSERP

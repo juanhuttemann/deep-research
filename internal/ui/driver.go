@@ -1960,23 +1960,23 @@ func noSearch(lead string, err error) error {
 		// the setting points at the wrong place, and both are the reader's to
 		// fix.
 		f.Fix = []string{"Check SEARXNG_URL and that SearXNG is running (drsh doctor checks it)"}
-	case status == "unauthorized" || status == "quota":
-		// Only a hosted engine takes a key, and its error already names it.
-		f.Status, f.Fix = status, []string{"Check the engine's API key and its credit (drsh doctor checks it)"}
 	case tools.PublicSearchRefused(err):
 		f.Status = status
 		publicRefusal(f, "retrying will not help")
+	case status == "unauthorized" || status == "quota":
+		// Only a hosted engine takes a key, and its error already names it.
+		f.Status, f.Fix = status, []string{"Check the engine's API key and its credit (drsh doctor checks it)"}
 	default:
 		f.Status = status
 	}
 	return f
 }
 
-// publicRefusal says what to do when the public SearXNG instances refuse
-// the run, the same advice as publicRefusalHint, in parts. They challenge
+// publicRefusal says what to do when public search instances refuse the run,
+// the same advice as publicRefusalHint, in parts. They challenge or refuse
 // scripted traffic by design, which is what then follows.
 func publicRefusal(f *Failure, so string) {
-	f.Reason = "Public SearXNG instances challenge automated queries by design, so " + so
+	f.Reason = "Public search instances challenge or refuse automated queries, so " + so
 	f.Fix = []string{
 		"Run SearXNG in Docker: drsh setup search sets it up and prints the one command that starts it",
 		"Without Docker, choose a hosted engine there: Exa, Tavily or Brave",

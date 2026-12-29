@@ -158,7 +158,14 @@ func (c *DegoogPool) Search(ctx context.Context, query string) ([]SearchResult, 
 			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, err))
 			break
 		}
-		in.rest(c.clock(), err)
+		// Match SearXNGClient.failed: do not bench an instance on
+		// enginesDownError (0 results / upstream engines silent), so a niche
+		// or unindexed query never benches the whole pool.
+		if ed, down := errors.AsType[*enginesDownError](err); down {
+			ed.public = c.Public
+		} else {
+			in.rest(c.clock(), err)
+		}
 		failed.errs = append(failed.errs, err)
 	}
 	if answered {
@@ -168,14 +175,24 @@ func (c *DegoogPool) Search(ctx context.Context, query string) ([]SearchResult, 
 }
 
 func (c *DegoogPool) searchOne(ctx context.Context, in *degoogInstance, query string) ([]SearchResult, error) {
-	pctx, cancel := context.WithTimeout(ctx, degoogProbeTimeout)
-	defer cancel()
-	client := NewDegoogClient(in.url, "", degoogProbeTimeout)
+	// Do not wrap ctx in a per-instance timeout before admitRequest: waiting
+	// in the rate limiter must not consume the instance's probe timeout.
+	// Use a shallow copy of HTTPClient with Timeout and redirect refusal so
+	// redirects are never followed to another host and only the HTTP round
+	// trip is bounded by degoogProbeTimeout.
+	hc := &http.Client{Timeout: degoogProbeTimeout}
 	if c.HTTPClient != nil {
-		client.HTTPClient = c.HTTPClient
+		cp := *c.HTTPClient
+		if cp.Timeout <= 0 || cp.Timeout > degoogProbeTimeout {
+			cp.Timeout = degoogProbeTimeout
+		}
+		hc = &cp
 	}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client := NewDegoogClient(in.url, "", degoogProbeTimeout)
+	client.HTTPClient = hc
 	client.ResultLimit = cmp.Or(c.ResultLimit, 10)
-	return client.Search(pctx, query)
+	return client.Search(ctx, query)
 }
 
 func (c *DegoogPool) prefer(in *degoogInstance) {
@@ -260,7 +277,7 @@ func DiscoverDegoogInstances(ctx context.Context, client *http.Client, listURL s
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &httpError{Code: resp.StatusCode}
+		return nil, &discoveryError{source: "degoog instances list", code: resp.StatusCode}
 	}
 	var data struct {
 		Instances []struct {

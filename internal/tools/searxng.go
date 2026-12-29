@@ -1108,6 +1108,18 @@ func (he *httpError) status() string {
 	return ""
 }
 
+// discoveryError marks a non-200 answer from an instance registry (searx.space
+// or degoog's instances.json). It is intentionally not an *httpError so a
+// registry 404 is never treated as a user SettingFailure.
+type discoveryError struct {
+	source string
+	code   int
+}
+
+func (e *discoveryError) Error() string {
+	return fmt.Sprintf("%s returned status %d", e.source, e.code)
+}
+
 // DiscoverInstances reads the searx.space list and returns the instances worth
 // a probe: normal network, reachable, no analytics, some search success —
 // best first. It is a candidate list, not a working one: searx.space's own
@@ -1125,7 +1137,7 @@ func DiscoverInstances(ctx context.Context, client *http.Client, listURL string)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &httpError{Code: resp.StatusCode}
+		return nil, &discoveryError{source: "searx.space", code: resp.StatusCode}
 	}
 	var data struct {
 		Instances map[string]struct {

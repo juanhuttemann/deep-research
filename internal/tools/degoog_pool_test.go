@@ -210,3 +210,99 @@ func TestDegoogPoolStopsImmediatelyOnBenchedError(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscovery404IsNotSettingFailure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	if _, err := DiscoverInstances(context.Background(), srv.Client(), srv.URL); err == nil {
+		t.Fatal("DiscoverInstances: expected error on 404")
+	} else if SettingFailure(err) {
+		t.Errorf("DiscoverInstances 404 treated as SettingFailure: %v", err)
+	}
+
+	if _, err := DiscoverDegoogInstances(context.Background(), srv.Client(), srv.URL); err == nil {
+		t.Fatal("DiscoverDegoogInstances: expected error on 404")
+	} else if SettingFailure(err) {
+		t.Errorf("DiscoverDegoogInstances 404 treated as SettingFailure: %v", err)
+	}
+
+	// In an engineChain, a 404 from searx.space must fall through to degoog
+	// rather than stopping the run with settingError.
+	okDegoog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"results":       []map[string]any{{"title": "T", "url": "https://example.org", "snippet": "S", "source": "DuckDuckGo"}},
+			"engineTimings": []map[string]any{{"name": "DuckDuckGo", "resultCount": 1, "status": "ok"}},
+		})
+	}))
+	defer okDegoog.Close()
+
+	searx := &SearXNGClient{
+		HTTPClient: srv.Client(),
+		Public:     true,
+		discover:   func(ctx context.Context) ([]string, error) { return DiscoverInstances(ctx, srv.Client(), srv.URL) },
+	}
+	degoog := &DegoogPool{
+		HTTPClient: okDegoog.Client(),
+		Public:     true,
+		discover:   func(context.Context) ([]string, error) { return []string{okDegoog.URL}, nil },
+	}
+	st := &SearchTools{Engine: searx, chain: newEngineChain(searx, []Searcher{degoog})}
+	res, used, err := st.chainSearch(context.Background(), "tides", nil)
+	if err != nil {
+		t.Fatalf("chainSearch after searx.space 404: %v", err)
+	}
+	if used.Name() != EngineDegoog || len(res) != 1 {
+		t.Fatalf("used=%s results=%d, want degoog with 1 result", used.Name(), len(res))
+	}
+}
+
+func TestDegoogPoolDoesNotRestInstanceOnEnginesDown(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"results":       []any{},
+			"engineTimings": []map[string]any{{"name": "DuckDuckGo", "resultCount": 0, "status": "ok"}},
+		})
+	}))
+	defer srv.Close()
+
+	pool := &DegoogPool{
+		HTTPClient: srv.Client(),
+		Public:     true,
+		discover:   func(context.Context) ([]string, error) { return []string{srv.URL}, nil },
+	}
+	if _, err := pool.Search(context.Background(), "obscure"); err == nil {
+		t.Fatal("expected enginesDownError")
+	}
+	if why := pool.instances[0].resting(pool.clock()); why != nil {
+		t.Fatalf("instance rested on enginesDownError: %v", why)
+	}
+}
+
+func TestDegoogPoolRefusesRedirects(t *testing.T) {
+	var targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+
+	redir := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer redir.Close()
+
+	pool := &DegoogPool{
+		HTTPClient: redir.Client(),
+		Public:     true,
+		discover:   func(context.Context) ([]string, error) { return []string{redir.URL}, nil },
+	}
+	if _, err := pool.Search(context.Background(), "tides"); err == nil {
+		t.Fatal("expected redirect refusal error")
+	}
+	if targetHits.Load() != 0 {
+		t.Fatalf("redirect target received %d hits, want 0", targetHits.Load())
+	}
+}

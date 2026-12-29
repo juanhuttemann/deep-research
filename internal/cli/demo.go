@@ -147,8 +147,10 @@ func serveDemo(cmd *cobra.Command, raw []byte) error {
 	run := func(_ context.Context, _ web.Request, w io.Writer) {
 		ui.JSONL{W: w}.Emit(doneEvent(ui.RunResult{}, errors.New("offline demo: run drsh setup and drsh serve to start live runs")))
 	}
+	ctx, stop := stopOnSignal(cmd, false)
+	defer stop()
 	kbBase := webKBBase(dir)
-	return web.Serve(cmd.Context(), addr, dir, run, web.Hooks{
+	return web.Serve(ctx, addr, dir, run, web.Hooks{
 		RunFilters: web.RunFilters{Modes: depthTiers(), Confidences: listConfidences},
 		RunID:      webRunID,
 		KBSearch:   webKBSearch(kbBase),

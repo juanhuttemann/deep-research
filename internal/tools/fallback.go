@@ -471,7 +471,8 @@ func (s *SearchTools) SetLimiters(open func(name, url string) *limit.Limiter) {
 }
 
 // FallbackNames is a search_fallback as a list: lower-case, each engine once,
-// without main, which is asked first already. "off", "none" and "" name none.
+// without main, which is asked first already. "off", "none", "auto" and ""
+// name no explicit engines.
 func FallbackNames(list, main string) []string {
 	main = cmp.Or(strings.ToLower(strings.TrimSpace(main)), EngineSearXNG)
 	var out []string
@@ -480,7 +481,7 @@ func FallbackNames(list, main string) []string {
 			out = append(out, name)
 		}
 	}
-	if len(out) == 1 && (out[0] == "off" || out[0] == ScraperNone) {
+	if len(out) == 1 && (out[0] == "off" || out[0] == ScraperNone || out[0] == "auto") {
 		return nil
 	}
 	return out
@@ -488,9 +489,9 @@ func FallbackNames(list, main string) []string {
 
 // PublicSearchFallback reports whether o's public SearXNG pool gets the
 // built-in public degoog pool as an automatic fallback: only when using
-// public SearXNG ("auto") with no search_fallback set and not explicitly
-// turned off ("off"/"none"). Self-hosted SearXNG never falls back to third-
-// party public degoog instances.
+// public SearXNG ("auto") with no explicit search_fallback ("" or "auto") and
+// not explicitly turned off ("off"/"none"). Self-hosted SearXNG never falls
+// back to third-party public degoog instances.
 func PublicSearchFallback(o Options) bool {
 	e := strings.ToLower(strings.TrimSpace(o.Engine))
 	if e != "" && e != EngineSearXNG {
@@ -500,7 +501,8 @@ func PublicSearchFallback(o Options) bool {
 	if raw != "" && !strings.EqualFold(raw, "auto") {
 		return false
 	}
-	return strings.TrimSpace(o.Fallback) == "" && !o.FallbackOff
+	fb := strings.ToLower(strings.TrimSpace(o.Fallback))
+	return (fb == "" || fb == "auto") && !o.FallbackOff
 }
 
 // NewFallbacks builds the engines search_fallback names, or the automatic
