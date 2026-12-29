@@ -27,7 +27,7 @@ import (
 // The method's constants: METHOD.md states each of them, and a test holds the
 // two together.
 const (
-	measuredVersion = "0.89.0"
+	measuredVersion = "0.93.0"
 	measuredModel   = "deepseek/deepseek-v4.1-flash-1214"
 	reviewerModel   = "google/gemini-4-neon"
 	reviewerEffort  = "medium"

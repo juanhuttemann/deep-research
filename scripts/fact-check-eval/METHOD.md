@@ -24,7 +24,7 @@ error rate.
 
 | | |
 | --- | --- |
-| Measured | drsh 0.89.0, built from tag `v0.89.0` |
+| Measured | drsh 0.93.0, built from tag `v0.93.0` |
 | Its model | `deepseek/deepseek-v4.1-flash-1214` on OpenRouter, every phase, drsh's default reasoning effort |
 | Its command | `drsh --mode standard --clarify=off --silent --reports <dir> -p "<question>"` |
 | Its configuration | [`drsh-config.yaml`](drsh-config.yaml) only: self-hosted SearXNG and Firecrawl, defaults for the rest |
