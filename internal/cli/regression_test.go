@@ -3694,3 +3694,69 @@ func TestSetupShowsNoCredentialsOfAnAddressWithoutAScheme(t *testing.T) {
 		}
 	}
 }
+
+// A blank DEEP_RESEARCH_<KEY> hides the address init --docker saves, and it
+// said nothing. One without a value would read as "NAME=, set in".
+func TestInitDockerWarnsOnBlankVariable(t *testing.T) {
+	cfgDir, _ := setupEnv(t)
+	envPath := filepath.Join(cfgDir, ".env")
+	if err := os.WriteFile(envPath, []byte("DEEP_RESEARCH_SEARXNG_URL=\"  \"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{"init", "--docker"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("init --docker: %v", err)
+	}
+	if want := "DEEP_RESEARCH_SEARXNG_URL is blank, set in " + envPath + " — remove that line"; !strings.Contains(out.String(), want) {
+		t.Errorf("init --docker output lacks %q:\n%s", want, out.String())
+	}
+}
+
+// A blank variable names no degoog, so it is not why a key would not reach the
+// chosen one: setup has to go on and ask for the key.
+func TestBlankVariableIsNoKeyOverride(t *testing.T) {
+	setupEnv(t)
+	t.Setenv("DEEP_RESEARCH_SEARCH_FALLBACK", "  ")
+	full := config.SearchSettings{Engine: "degoog", DegoogURL: "http://saved:4444", Fallback: "exa"}
+	if len(config.SearchOverrides(full)) != 1 {
+		t.Fatalf("overrides = %+v, want the blank fallback", config.SearchOverrides(full))
+	}
+	if o, ok := keyOverride(full); ok {
+		t.Errorf("keyOverride = %+v, want none", o)
+	}
+}
+
+// An auto picked for a SearXNG fallback was hidden by a blank variable without
+// a word: unset reads as auto too, but a fallback on it is refused, so the
+// check failed and nothing said which variable to remove.
+func TestPickedFallbackAutoHiddenByABlankVariable(t *testing.T) {
+	const name = "DEEP_RESEARCH_SEARXNG_URL"
+	dir, _ := setupEnv(t)
+	t.Setenv("OPENAI_API_KEY", "sk-good")
+	t.Setenv(name, "  ")
+	writeSetupFile(t, dir, "config.yaml", "search_engine: degoog\ndegoog_url: http://dg.example:4444\n")
+	st, err := loadLoginState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := setupDraft{services: pickSearXNGFallback(t, st, "auto"), asked: sections{search: true}}
+	if got := review(st, d, 0); !strings.Contains(got, name+" is blank, set in ") {
+		t.Errorf("the review does not name %s:\n%s", name, got)
+	}
+	if err := saveSetup(io.Discard, st, d); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := loadLoginState(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.search.SearXNGUnset {
+		t.Error("the load took the saved auto past the blank variable")
+	}
+	if _, err := agent.New(saved.search.Config); err == nil {
+		t.Error("a run took the fallback, so there was nothing to warn about")
+	}
+}

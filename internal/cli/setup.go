@@ -469,6 +469,9 @@ func degoogHomeKnown(st loginState, s setup.Services) error {
 // full names, if any: a key entered for full's would never reach it.
 func keyOverride(full config.SearchSettings) (config.Override, bool) {
 	for _, o := range config.SearchOverrides(full) {
+		if o.Value == "" {
+			continue // a blank one hides a setting and names no degoog
+		}
 		if o.Setting == "search_engine" || o.Setting == "search_fallback" || o.Setting == "degoog_url" {
 			return o, true
 		}
@@ -484,7 +487,11 @@ func writeOverrides(w io.Writer, indent string, overrides []config.Override, wid
 	}
 	fmt.Fprintln(w, setup.Row(indent, "The environment overrides part of this, so a run will not use it as chosen:", "", width))
 	for _, o := range overrides {
-		line := fmt.Sprintf("%s=%s, set in %s — %s", o.Var, shownOverride(o), o.Source, overrideFix(o))
+		set := o.Var + "=" + shownOverride(o)
+		if o.Value == "" {
+			set = o.Var + " is blank"
+		}
+		line := fmt.Sprintf("%s, set in %s — %s", set, o.Source, overrideFix(o))
 		// Its other rows go further in, so the next override stands out.
 		fmt.Fprintf(w, "%s  %s\n", indent, setup.Fit(line, width, len(indent)+4))
 	}

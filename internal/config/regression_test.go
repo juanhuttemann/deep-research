@@ -6,6 +6,7 @@ package config
 // read as unfinished work.
 
 import (
+	"cmp"
 	"crypto/x509"
 	"encoding/pem"
 	"net/http"
@@ -731,6 +732,165 @@ func TestACheckoutsDefaultsAreNotStray(t *testing.T) {
 			}
 			if got := StrayFiles(); !slices.Equal(got, want) {
 				t.Errorf("StrayFiles() = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// savedSearch is a config directory whose config.yaml setup wrote s to.
+func savedSearch(t *testing.T, s SearchSettings) string {
+	t.Helper()
+	clearSearchEnv(t)
+	t.Setenv("DEEP_RESEARCH_SEARCH_FALLBACK", "")
+	_ = os.Unsetenv("DEEP_RESEARCH_SEARCH_FALLBACK")
+	dir := chdirTemp(t)
+	// Else a later test's variable of the same value is taken for this .env's.
+	t.Cleanup(func() { _ = dotEnv.apply(nil) })
+	p, err := SearchFile(dir, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Write(); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Setup skipped a variable of spaces alone and warned about the next one, which
+// a run ignores, and said nothing when a blank DEEP_RESEARCH_<KEY> hid what it
+// saved. The variables are set in the shell, then in the .env, and what is
+// warned about and in effect has to be what Load comes to.
+func TestSearchOverridesFollowTheLoadPastABlankVariable(t *testing.T) {
+	const ownURL = "DEEP_RESEARCH_SEARXNG_URL"
+	searxng := SearchSettings{Engine: "searxng", Fallback: "exa", SearXNGURL: "http://saved:1", Scraper: "tavily"}
+	exa := SearchSettings{Engine: "exa", Fallback: "off", Scraper: "direct"}
+	fallback := SearchSettings{Engine: "degoog", DegoogURL: "http://saved:3", Fallback: "searxng", SearXNGURL: "auto", SearXNGSet: true, Scraper: "direct"}
+	public := SearchSettings{Engine: "searxng", Fallback: "off", SearXNGURL: "auto", SearXNGSet: true, Scraper: "direct"}
+	firecrawl := SearchSettings{Engine: "searxng", Fallback: "off", SearXNGURL: "auto", Scraper: "firecrawl", FirecrawlURL: "http://saved:2"}
+	for name, c := range map[string]struct {
+		saved SearchSettings
+		env   map[string]string
+		want  string // the variable warned about, "" for none
+		value string
+	}{
+		"blank first":                 {searxng, map[string]string{"SEARXNG_URL": "  "}, "", ""},
+		"blank, then own":             {searxng, map[string]string{"SEARXNG_URL": "  ", ownURL: "http://own:1"}, ownURL, "http://own:1"},
+		"blank, then blank own":       {searxng, map[string]string{"SEARXNG_URL": "  ", ownURL: "  "}, ownURL, ""},
+		"first, then blank own":       {searxng, map[string]string{"SEARXNG_URL": "http://first:1", ownURL: "  "}, "SEARXNG_URL", "http://first:1"},
+		"blank own address":           {searxng, map[string]string{ownURL: "  "}, ownURL, ""},
+		"blank, a fallback's auto":    {fallback, map[string]string{ownURL: "  "}, ownURL, ""},
+		"blank, the engine's auto":    {public, map[string]string{ownURL: "  "}, "", ""},
+		"blank engine":                {exa, map[string]string{"DEEP_RESEARCH_SEARCH_ENGINE": "  "}, "DEEP_RESEARCH_SEARCH_ENGINE", ""},
+		"blank engine, the default":   {searxng, map[string]string{"DEEP_RESEARCH_SEARCH_ENGINE": "  "}, "", ""},
+		"blank fallback":              {searxng, map[string]string{"DEEP_RESEARCH_SEARCH_FALLBACK": "  "}, "DEEP_RESEARCH_SEARCH_FALLBACK", ""},
+		"blank fallback, off":         {exa, map[string]string{"DEEP_RESEARCH_SEARCH_FALLBACK": "  "}, "", ""},
+		"blank fallback, public, off": {firecrawl, map[string]string{"DEEP_RESEARCH_SEARCH_FALLBACK": "  "}, "DEEP_RESEARCH_SEARCH_FALLBACK", ""},
+		"blank scraper":               {searxng, map[string]string{"DEEP_RESEARCH_SCRAPER": "  "}, "DEEP_RESEARCH_SCRAPER", ""},
+		"blank scraper, its address":  {firecrawl, map[string]string{"DEEP_RESEARCH_SCRAPER": "  "}, "", ""},
+		"blank scraper, inline text":  {exa, map[string]string{"DEEP_RESEARCH_SCRAPER": "  "}, "DEEP_RESEARCH_SCRAPER", ""},
+		"blank scraper address":       {firecrawl, map[string]string{"DEEP_RESEARCH_FIRECRAWL_URL": "  "}, "DEEP_RESEARCH_FIRECRAWL_URL", ""},
+	} {
+		check := func(t *testing.T, got []Override, source string) {
+			t.Helper()
+			var want []Override
+			if c.want != "" {
+				want = []Override{{Var: c.want, Value: c.value, Source: source}}
+			}
+			for i := range got {
+				got[i].Setting = ""
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("overrides = %+v, want %+v", got, want)
+			}
+		}
+		loaded := func(t *testing.T) {
+			t.Helper()
+			cfg, err := LoadSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, want := c.saved.InEffect(), cfg.Search()
+			if cfg.SearXNGUnset && got.SearXNGSet {
+				t.Error("InEffect has an address chosen, Load has none")
+			}
+			got.SearXNGSet = false // Search does not say
+			got.Fallback = fallbackList(got.Fallback, got.Engine)
+			got.SearXNGURL = cmp.Or(got.SearXNGURL, "auto") // not saved, so not in it
+			if got != want {
+				t.Errorf("InEffect = %+v, Load takes %+v", got, want)
+			}
+		}
+		t.Run(name+"/shell", func(t *testing.T) {
+			dir := savedSearch(t, c.saved)
+			var environ []string
+			for k, v := range c.env {
+				t.Setenv(k, v)
+				environ = append(environ, k+"="+v)
+			}
+			startEnv = nonEmptyEnv(environ)
+			loaded(t)
+			check(t, SearchOverrides(c.saved), "your shell")
+			got, err := SearchOverridesIn(dir, c.saved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(t, got, "your shell")
+		})
+		t.Run(name+"/.env", func(t *testing.T) {
+			dir := savedSearch(t, c.saved)
+			var lines strings.Builder
+			for k, v := range c.env {
+				lines.WriteString(k + "=\"" + v + "\"\n")
+			}
+			writeFile(t, filepath.Join(dir, ".env"), lines.String())
+			// Before a load, as init --docker asks, then after one.
+			got, err := SearchOverridesIn(dir, c.saved)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(t, got, filepath.Join(dir, ".env"))
+			loaded(t)
+			check(t, SearchOverrides(c.saved), filepath.Join(dir, ".env"))
+		})
+	}
+}
+
+// The same for the model: with OPENAI_MODEL of spaces alone, a run uses the
+// saved model while setup said that OPENROUTER_MODEL overrides it.
+func TestModelOverridesFollowTheLoadPastABlankVariable(t *testing.T) {
+	const own = "DEEP_RESEARCH_OPENAI_MODEL"
+	for name, c := range map[string]struct {
+		env  map[string]string
+		want string // the variable warned about, "" for none
+	}{
+		"blank, then legacy": {map[string]string{"OPENAI_MODEL": "  ", "OPENROUTER_MODEL": "x/legacy"}, ""},
+		"blank, then own":    {map[string]string{"OPENAI_MODEL": "  ", own: "x/own"}, ""},
+		"blank own":          {map[string]string{own: "  "}, ""},
+		"legacy, then own":   {map[string]string{"OPENROUTER_MODEL": "x/legacy", own: "x/own"}, "OPENROUTER_MODEL"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clearSearchEnv(t)
+			dir := chdirTemp(t)
+			sel := auth.Selection{Provider: "openrouter", Transport: "openai", BaseURL: "https://openrouter.ai/api/v1", Model: "x/saved"}
+			if err := auth.SaveSelection(dir, sel); err != nil {
+				t.Fatal(err)
+			}
+			for k, v := range c.env {
+				t.Setenv(k, v)
+			}
+			cfg, err := LoadSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := cmp.Or(c.env[c.want], "x/saved"); cfg.OpenAIModel != want {
+				t.Fatalf("Load took %q, want %q", cfg.OpenAIModel, want)
+			}
+			got := ""
+			for _, o := range ModelOverrides(sel) {
+				got += o.Var
+			}
+			if got != c.want {
+				t.Errorf("warned about %q, want %q", got, c.want)
 			}
 		})
 	}

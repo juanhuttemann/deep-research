@@ -14,6 +14,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - With search off, a key `drsh setup` stored for Firecrawl, Exa or Tavily is now used when that service reads pages, ahead of the environment's. It was ignored, so the Exa and Tavily readers were refused as having no key.
 - On Windows, `drsh init --docker` now warns about a search variable in `.env` that overrides the local SearXNG when its name is not in upper case, such as `searxng_url`.
 - `drsh init --docker` now warns when `.env` cannot be read, with the reason, instead of ignoring it. The files are still written.
+- The environment warnings of `drsh setup` and `drsh init --docker` no longer name a variable that a run ignores because one read before it holds only spaces.
+- `drsh setup` and `drsh init --docker` now warn when a `DEEP_RESEARCH_*` variable that holds only spaces hides a saved search setting, and setup's check uses the default a run would.
 
 ## [0.93.0] - 2026-12-29
 

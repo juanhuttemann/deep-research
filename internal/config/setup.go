@@ -111,15 +111,31 @@ var searchSettings = []searchSetting{
 
 // envNames is the variables that set key, in the order pick reads them.
 func envNames(key string, names ...string) []string {
-	return append(append([]string(nil), names...), EnvPrefix+"_"+strings.ToUpper(key))
+	return append(append([]string(nil), names...), envVar(key))
 }
 
-// firstSet is the variable among names a run takes key's value from, if any.
-func firstSet(key string, names ...string) (name, value string, ok bool) {
+// takenVariable is the variable a load takes key's value from, if any, and
+// that value, trimmed. names are key's variables besides DEEP_RESEARCH_<KEY>,
+// and getenv reads one, "" when it is not set.
+//
+// The load stops at the first variable that is not empty (firstEnv). One of
+// spaces alone sets nothing and hides those after it. model.json's value is
+// next, which saved says there is, then viper's: DEEP_RESEARCH_<KEY> again,
+// before config.yaml. A blank one taken there hides config.yaml's value, so
+// the setting has its default, and value is "".
+func takenVariable(getenv func(string) string, saved bool, key string, names ...string) (name, value string, ok bool) {
 	for _, n := range envNames(key, names...) {
-		if v := strings.TrimSpace(os.Getenv(n)); v != "" {
+		raw := getenv(n)
+		if v := strings.TrimSpace(raw); v != "" {
 			return n, v, true
 		}
+		if raw != "" {
+			break
+		}
+	}
+	name = envVar(key)
+	if raw := getenv(name); raw != "" && !saved {
+		return name, strings.TrimSpace(raw), true
 	}
 	return "", "", false
 }
@@ -243,14 +259,31 @@ func firstOf(vars map[string]string, names []string) string {
 }
 
 // InEffect is s as a run in this environment uses it once saved: a setting a
-// variable sets has that value, as in WithSearch.
+// variable sets has that value, as in WithSearch, and one a blank variable
+// hides has the default.
 func (s SearchSettings) InEffect() SearchSettings {
+	return s.inEffect(os.Getenv)
+}
+
+func (s SearchSettings) inEffect(getenv func(string) string) SearchSettings {
 	dst := map[string]*string{"search_engine": &s.Engine, "search_fallback": &s.Fallback, "searxng_url": &s.SearXNGURL, "degoog_url": &s.DegoogURL, "openserp_url": &s.OpenSERPURL,
 		"scraper": &s.Scraper, "firecrawl_url": &s.FirecrawlURL}
+	blank := map[string]bool{}
 	for _, st := range searchSettings {
-		if _, v, ok := firstSet(st.key, st.env...); ok {
+		if _, v, ok := takenVariable(getenv, false, st.key, st.env...); ok {
 			*dst[st.key] = v
+			blank[st.key] = v == ""
 		}
+	}
+	// The defaults that are not empty, as a load and Search have them.
+	if blank["search_engine"] {
+		s.Engine = "searxng"
+	}
+	if blank["searxng_url"] {
+		s.SearXNGURL, s.SearXNGSet = "auto", false
+	}
+	if blank["scraper"] && s.FirecrawlURL != "" {
+		s.Scraper = ServiceFirecrawl
 	}
 	s.Engine, s.Scraper = strings.ToLower(s.Engine), strings.ToLower(s.Scraper)
 	if s.Engine == "none" { // as a load reads it
@@ -371,7 +404,8 @@ func (c Config) scrapesWith(name string) bool {
 	return c.Search().Scraper == name && reads
 }
 
-// Override is an environment variable that wins over what setup saves.
+// Override is an environment variable that wins over what setup saves. Value
+// is "" for one of spaces alone, which hides the saved value and sets none.
 type Override struct {
 	Setting, Var, Value string
 	// Source is where the variable was set: "your shell", or the .env file.
@@ -395,6 +429,14 @@ func SearchOverridesIn(dir string, s SearchSettings) ([]Override, error) {
 }
 
 func searchOverrides(s SearchSettings, envPath string, dotEnv map[string]string) []Override {
+	// As the load applies a .env: a variable the shell has, empty or not, wins.
+	getenv := func(n string) string {
+		if v, exists := os.LookupEnv(n); exists {
+			return v
+		}
+		return dotEnv[n]
+	}
+	inEffect := s.inEffect(getenv)
 	var out []Override
 	for _, st := range searchSettings {
 		want := st.get(s)
@@ -405,27 +447,52 @@ func searchOverrides(s SearchSettings, envPath string, dotEnv map[string]string)
 		if !st.used(s) || want == "" {
 			continue
 		}
-		name, v, src, ok := firstSetWithEnv(envPath, dotEnv, st.key, st.env...)
-		if ok && !strings.EqualFold(normalSetting(v), normalSetting(want)) {
-			out = append(out, Override{Setting: st.key, Var: name, Value: v, Source: src})
+		name, v, ok := takenVariable(getenv, false, st.key, st.env...)
+		if !ok {
+			continue
 		}
+		got := v
+		if v == "" {
+			got = unsetValue(st, s, inEffect)
+		}
+		if strings.EqualFold(normalSetting(got), normalSetting(want)) {
+			continue
+		}
+		src := envPath
+		if _, exists := os.LookupEnv(name); exists {
+			src = envSource(name)
+		}
+		out = append(out, Override{Setting: st.key, Var: name, Value: v, Source: src})
 	}
 	return out
 }
 
-func firstSetWithEnv(envPath string, dotEnv map[string]string, key string, names ...string) (name, value, source string, ok bool) {
-	for _, n := range envNames(key, names...) {
-		if v, exists := os.LookupEnv(n); exists {
-			if v = strings.TrimSpace(v); v != "" {
-				return n, v, envSource(n), true
-			}
-			continue
+// unsetValue is what a run on s, the settings in effect, does for st when a
+// blank variable hides its value in saved, in the words setup saves: a default
+// that comes to the same as saved's is no override.
+func unsetValue(st searchSetting, saved, s SearchSettings) string {
+	want := st.get(saved)
+	switch st.key {
+	case "searxng_url":
+		// Unset reads as auto, but as a fallback it is no address and is
+		// refused, which a chosen auto is not (tools.NewFallback).
+		if saved.SearXNGSet && slices.Contains(agent.FallbackNames(s.Fallback, s.Engine), "searxng") {
+			return ""
 		}
-		if v := strings.TrimSpace(dotEnv[n]); v != "" {
-			return n, v, envPath, true
+	case "search_fallback":
+		// Off or automatic is one thing except on public SearXNG
+		// (tools.PublicSearchFallback).
+		public := s.Engine == "searxng" && strings.EqualFold(s.SearXNGURL, "auto")
+		if !public && len(agent.FallbackNames(want, s.Engine)) == 0 {
+			return want
 		}
+		return "auto"
+	case "scraper":
+		var c Config
+		c.setSearch(s)
+		return effectiveScraper(c)
 	}
-	return "", "", "", false
+	return st.get(s)
 }
 
 // ModelOverrides lists the variables that will override sel once it is
@@ -448,7 +515,8 @@ func ModelOverrides(sel auth.Selection) []Override {
 	}
 	var out []Override
 	for _, w := range wants {
-		if name, v, ok := firstSet(w.key, w.env...); ok && !w.same(v, w.value) {
+		// Blank, it hides config.yaml's value and none that setup saves here.
+		if name, v, ok := takenVariable(os.Getenv, w.value != "", w.key, w.env...); ok && v != "" && !w.same(v, w.value) {
 			out = append(out, Override{Setting: w.key, Var: name, Value: v, Source: envSource(name)})
 		}
 	}
@@ -464,7 +532,8 @@ func normalSetting(v string) string {
 	return v
 }
 
-// startEnv is the non-empty environment the process started with, before a
+// startEnv is the non-empty environment the process started with, variables
+// of spaces alone included as they can hide a setting, before a
 // .env was loaded into it. Once loaded, a .env's variables look like the
 // shell's, and setup has to say which file to edit.
 var startEnv = nonEmptyEnv(os.Environ())
@@ -472,7 +541,7 @@ var startEnv = nonEmptyEnv(os.Environ())
 func nonEmptyEnv(environ []string) map[string]string {
 	m := map[string]string{}
 	for _, kv := range environ {
-		if k, v, ok := strings.Cut(kv, "="); ok && strings.TrimSpace(v) != "" {
+		if k, v, ok := strings.Cut(kv, "="); ok && v != "" {
 			m[envName(k)] = v
 		}
 	}

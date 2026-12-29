@@ -79,7 +79,9 @@ MiniMax use the key.
 Each setting has an environment variable, from the shell or the config
 directory's `.env`, that wins over setup: use it for CI or one run
 (`OPENAI_MODEL=x drsh -p ...`). One left set by mistake overrides later
-setup choices.
+setup choices. A `DEEP_RESEARCH_<KEY>` that holds only spaces hides the search
+setting saved in `config.yaml`, so a run uses the default; `setup` and
+`init --docker` warn about that too.
 
 | Env var | Meaning | Default |
 | ------- | ------- | ------- |

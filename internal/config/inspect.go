@@ -392,27 +392,15 @@ func outsideOrigin(key string) KeyOrigin {
 }
 
 // variable is the environment variable the load takes k from, if any, with
-// saved as model.json's value.
-//
-// The load stops at the first variable that is not empty (firstEnv). One of
-// spaces alone sets nothing and hides those after it: model.json's value is
-// next, then viper's, which is DEEP_RESEARCH_<KEY> again before config.yaml.
+// saved as model.json's value (takenVariable).
 func (k configKey) variable(saved string) (string, bool) {
-	name := envVar(k.key)
-	for _, n := range append(slices.Clone(k.env), name) {
-		if v := os.Getenv(n); strings.TrimSpace(v) != "" {
-			return n, true
-		} else if v != "" {
-			break
-		}
+	if n, _, ok := takenVariable(os.Getenv, saved != "" || k.firstOnly, k.key, k.env...); ok {
+		return n, true
 	}
 	if k.firstOnly {
 		return "", false
 	}
-	val, set := os.LookupEnv(name)
-	if val != "" && saved == "" {
-		return name, true
-	}
+	_, set := os.LookupEnv(envVar(k.key))
 	// As sourcesPerTopic and concurrency read a former name.
 	if k.old != "" && !set {
 		if _, err := strconv.Atoi(strings.TrimSpace(os.Getenv(envVar(k.old)))); err == nil {
