@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-29
+
 ### Added
 
 - `/research-kb --latest [query]`, and `latest` on `research_kb`, list or search the sources of the session's last finished run, or of the newest saved one, without a path.

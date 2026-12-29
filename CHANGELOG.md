@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-29
+
 - `drsh setup` and `drsh login` now include NVIDIA NIM (`nvidia`) and Google AI Studio (`google-ai-studio`) as built-in OpenAI-compatible providers.
 - `model_fallback` (`DEEP_RESEARCH_MODEL_FALLBACK`) lets you list backup OpenAI-compatible providers (such as `nvidia,google-ai-studio` or `provider:model`) to switch to automatically when the primary provider hits a daily limit, auth error, rate limit, outage or stuck stream.
 - `openrouter/free` now picks from OpenRouter's live free models and switches when one is rate-limited, unavailable, stuck or cut off. It never uses paid models.
