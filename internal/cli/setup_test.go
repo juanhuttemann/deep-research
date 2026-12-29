@@ -1074,7 +1074,8 @@ func TestScriptedFallbackOffWithPublicSearXNG(t *testing.T) {
 
 // publicSearch stands in for the internet: every connection goes to one local
 // server, which is searx.space's list and its one instance, degoog's list and
-// its one instance, and dg.example, a degoog of the reader's own. contacted
+// its one instance, dg.example and own.example, a degoog and a SearXNG of the
+// reader's own, and Exa, which takes "exa-key". contacted
 // returns the hosts asked since its last call. The SearXNG instance answers
 // until refuse is set, which is when a run goes to a fallback.
 func publicSearch(t *testing.T) (refuse *atomic.Bool, contacted func() []string) {
@@ -1105,6 +1106,16 @@ func publicSearch(t *testing.T) (refuse *atomic.Bool, contacted func() []string)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"results":[{"url":"https://a.example/x","title":"open source metasearch engine","snippet":"s","source":"Bing"}],
 				"engineTimings":[{"name":"Bing","resultCount":1,"status":"ok"}]}`)
+		case "own.example:8888":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"results":[{"url":"https://a.example/x","title":"open source metasearch engine","content":"c"}]}`)
+		case "api.exa.ai":
+			if r.Header.Get("x-api-key") != "exa-key" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"results":[{"url":"https://a.example/x","title":"open source metasearch engine","text":"t"}]}`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -1282,7 +1293,7 @@ func TestPickedPublicSearXNGFallback(t *testing.T) {
 			}
 			d := setupDraft{services: pickSearXNGFallback(t, st, tc.typed), asked: sections{search: true}}
 			full, _ := settings(d.services)
-			draft, err := checkedConfig(st).WithSearch(full, nil, st.store)
+			draft, err := st.search.WithSearch(full, nil, st.store)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1297,7 +1308,7 @@ func TestPickedPublicSearXNGFallback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := agent.New(checkedConfig(saved).Config); err != nil {
+			if _, err := agent.New(saved.search.Config); err != nil {
 				t.Errorf("once saved: %v\n%s", err, readConfig(t, dir))
 			}
 		})
@@ -1407,5 +1418,130 @@ func TestDockerSetupChecksARunningServer(t *testing.T) {
 	var out bytes.Buffer
 	if ok, _ := checkServices(t.Context(), &out, st, d); !ok || !strings.Contains(ansi.Strip(out.String()), "✓ search") {
 		t.Errorf("ok = %v:\n%s", ok, out.String())
+	}
+}
+
+// lockedKeyEngines are configurations whose model key is locked, each with
+// the only host a check of its search may ask.
+var lockedKeyEngines = map[string]struct{ config, env, asks string }{
+	"searxng":                     {"search_engine: searxng\nsearxng_url: http://own.example:8888\n", "", "own.example:8888"},
+	"degoog":                      {"search_engine: degoog\ndegoog_url: http://dg.example:4444\n", "", "dg.example:4444"},
+	"exa, key in the file":        {"search_engine: exa\nexa_api_key: exa-key\n", "", "api.exa.ai"},
+	"exa, key in the environment": {"search_engine: exa\n", "exa-key", "api.exa.ai"},
+}
+
+// TestLockedKeyScraperSetupChecksTheConfiguredEngine: with the model's key
+// locked, setup of the scraper started from the defaults, and its check sent
+// a query to public SearXNG instead of asking the engine runs use.
+func TestLockedKeyScraperSetupChecksTheConfiguredEngine(t *testing.T) {
+	for name, tc := range lockedKeyEngines {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			writeSetupFile(t, dir, "config.yaml", tc.config)
+			if tc.env != "" {
+				t.Setenv("EXA_API_KEY", tc.env)
+			}
+			lockModelKey(t, dir, "https://openrouter.ai/api/v1")
+			_, contacted := publicSearch(t)
+			out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "none")
+			if err != nil {
+				t.Errorf("%v\n%s", err, out)
+			}
+			if got := contacted(); !slices.Equal(got, []string{tc.asks}) {
+				t.Errorf("the check asked %v, want only %s\n%s", got, tc.asks, out)
+			}
+			if got := readConfig(t, dir); !strings.HasPrefix(got, tc.config) || !strings.Contains(got, `scraper: "none"`) {
+				t.Errorf("config.yaml:\n%s", got)
+			}
+		})
+	}
+}
+
+// TestLockedEngineKeyIsNamed: an engine whose own key is locked cannot be
+// checked. Setup says so, and asks no other engine in its place.
+func TestLockedEngineKeyIsNamed(t *testing.T) {
+	dir, _ := setupEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "search_engine: exa\n")
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetService("exa", "!exit 1", agent.ExaURL); err != nil {
+		t.Fatal(err)
+	}
+	_, contacted := publicSearch(t)
+	out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "none")
+	if err == nil || !strings.Contains(err.Error(), "nothing saved") || !strings.Contains(out, "stored exa key") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if got := contacted(); len(got) != 0 {
+		t.Errorf("asked %v", got)
+	}
+	if out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "none", "--no-check"); err != nil {
+		t.Errorf("--no-check: %v\n%s", err, out)
+	}
+}
+
+// TestLockedKeyScraperSetupWithSearchOff: a locked model key hid that search
+// is off, and the scraper was checked with public SearXNG and saved.
+func TestLockedKeyScraperSetupWithSearchOff(t *testing.T) {
+	for _, off := range []string{"search_engine: off\n", "searxng_url: off\n"} {
+		dir, _ := setupEnv(t)
+		writeSetupFile(t, dir, "config.yaml", off)
+		lockModelKey(t, dir, "https://openrouter.ai/api/v1")
+		_, contacted := publicSearch(t)
+		out, err := runLoginCLI(t, "", "setup", "scraper", "--scraper", "direct")
+		if err == nil || !strings.Contains(err.Error(), "search is off") {
+			t.Errorf("%q: %v\n%s", off, err, out)
+		}
+		if got := contacted(); len(got) != 0 || readConfig(t, dir) != off {
+			t.Errorf("%q: asked %v, config.yaml:\n%s", off, got, readConfig(t, dir))
+		}
+	}
+}
+
+// TestLockedKeyFallbackKeepsTheEngine: --fallback alone, with the model's key
+// locked, took public SearXNG for the engine and did not see the addresses
+// and keys already there.
+func TestLockedKeyFallbackKeepsTheEngine(t *testing.T) {
+	dir, _ := setupEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "search_engine: searxng\nsearxng_url: http://own.example:8888\ndegoog_url: http://dg.example:4444\n")
+	t.Setenv("EXA_API_KEY", "exa-key")
+	lockModelKey(t, dir, "https://openrouter.ai/api/v1")
+	_, contacted := publicSearch(t)
+	out, err := runLoginCLI(t, "", "setup", "search", "--fallback", "degoog,exa")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got, want := contacted(), []string{"api.exa.ai", "dg.example:4444", "own.example:8888"}; !slices.Equal(got, want) {
+		t.Errorf("the check asked %v, want %v\n%s", got, want, out)
+	}
+	if got := readConfig(t, dir); !strings.Contains(got, "searxng_url: http://own.example:8888\n") || !strings.Contains(got, `search_fallback: "degoog,exa"`) {
+		t.Errorf("config.yaml:\n%s", got)
+	}
+}
+
+// TestLoadNoteSaysWhatSetupStartsFrom: the steps open on the saved engine
+// when only a key is locked, and on the defaults when no setting loads.
+func TestLoadNoteSaysWhatSetupStartsFrom(t *testing.T) {
+	for name, tc := range map[string]struct{ config, note, engine string }{
+		"locked key":  {"search_engine: degoog\ndegoog_url: http://dg.example:4444\n", "setup starts from the settings that do", "degoog"},
+		"bad setting": {"search_engine: degoog\nclarify: maybe\n", "setup starts from the defaults", "searxng"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			writeSetupFile(t, dir, "config.yaml", tc.config)
+			lockModelKey(t, dir, "https://openrouter.ai/api/v1")
+			st, err := loadSetupState(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := loadNote(st); !strings.HasPrefix(got, "note: the current configuration does not load (") || !strings.HasSuffix(got, tc.note) {
+				t.Errorf("note: %s", got)
+			}
+			if got := currentServices(st).Engine; got != tc.engine {
+				t.Errorf("setup starts on %s, want %s", got, tc.engine)
+			}
+		})
 	}
 }

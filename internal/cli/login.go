@@ -86,9 +86,15 @@ type loginState struct {
 	// env is the run config without login's choice applied to keys: where
 	// the environment's keys go (Config.FallbackKey).
 	env config.Config
-	// loadErr is why env did not load; env is then empty, and setup starts
-	// from the defaults rather than refusing to repair the setup.
+	// loadErr is why env did not load; env is then empty, rather than login
+	// and setup refusing to repair the setup.
 	loadErr error
+	// search is the configuration setup's search and page steps start from and
+	// are checked on: env, or what loads without the stored keys when env did
+	// not (loadSetupState). searchErr says that nothing did; search is then
+	// empty, and those steps start from the defaults.
+	search    config.Config
+	searchErr error
 	// degoog is degoog's keys in the environment and config.yaml, each with
 	// the address it belongs to. They are read apart from env; degoogErr says
 	// why they could not be.
@@ -120,7 +126,7 @@ func loadLoginState(ctx context.Context) (loginState, error) {
 	providers := loadCatalog(ctx)
 	degoog, degoogErr := config.SetupDegoogKeys(store)
 	return loginState{dir: dir, store: store, current: current, providers: providers,
-		env: env, loadErr: loadErr, degoog: degoog, degoogErr: degoogErr}, nil
+		env: env, loadErr: loadErr, search: env, searchErr: loadErr, degoog: degoog, degoogErr: degoogErr}, nil
 }
 
 // pickAndSave runs the picker and saves what it returns.

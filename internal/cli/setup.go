@@ -121,18 +121,40 @@ type setupDraft struct {
 	asked    sections
 }
 
+// loadSetupState is loadLoginState with the settings that load without the
+// stored keys when the configuration does not: a vault locked on the model's
+// key had setup check public SearXNG instead of the engine configured. They
+// are read once, here, since each load repeats its warnings.
+func loadSetupState(ctx context.Context) (loginState, error) {
+	st, err := loadLoginState(ctx)
+	if err == nil && st.loadErr != nil {
+		st.search, st.searchErr = config.LoadSettings()
+	}
+	return st, err
+}
+
+// loadNote says that the configuration does not load, and what setup starts
+// from instead.
+func loadNote(st loginState) string {
+	from := "the settings that do"
+	if st.searchErr != nil {
+		from = "the defaults"
+	}
+	return fmt.Sprintf("note: the current configuration does not load (%v); setup starts from %s", st.loadErr, from)
+}
+
 func runSetup(cmd *cobra.Command, sec sections) error {
 	if !isTerminal(cmd.InOrStdin()) || !isTerminal(cmd.OutOrStdout()) {
 		return errSetupTerminal
 	}
 	ctx := cmdContext(cmd)
 	out := cmd.OutOrStdout()
-	st, err := loadLoginState(ctx)
+	st, err := loadSetupState(ctx)
 	if err != nil {
 		return err
 	}
 	if st.loadErr != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "note: the current configuration does not load (%v); setup starts from the defaults\n", st.loadErr)
+		fmt.Fprintln(cmd.ErrOrStderr(), loadNote(st))
 	}
 	if sec.scraper && !sec.search && currentServices(st).Engine == "off" {
 		return errors.New("search is off: the URLs the model suggests are fetched with the scraper already set, the built-in reader by default; to choose one, turn search on first: drsh setup search")
@@ -243,16 +265,16 @@ func modelLabel(d agent.Setup) string {
 
 // currentServices is the search a run uses now, as setup's steps start from.
 func currentServices(st loginState) setup.Services {
-	if st.loadErr != nil {
+	if st.searchErr != nil {
 		return setup.Services{Engine: "searxng", SearXNGURL: "auto"}
 	}
-	s := st.env.Search()
+	s := st.search.Search()
 	_, err := os.Stat(filepath.Join(st.dir, "docker-compose.yml"))
 	// searxng_url: off is no address either. Search reads it as auto when
 	// searxng is the engine, and a fallback saved on that was refused by the
 	// next run.
-	noAddress := st.env.SearXNGUnset || st.env.SearXNGURL == ""
-	return setup.Services{Engine: s.Engine, Fallback: s.Fallback, FallbackOff: st.env.SearchFallbackOff, SearXNGUnset: noAddress, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
+	noAddress := st.search.SearXNGUnset || st.search.SearXNGURL == ""
+	return setup.Services{Engine: s.Engine, Fallback: s.Fallback, FallbackOff: st.search.SearchFallbackOff, SearXNGUnset: noAddress, SearXNGURL: s.SearXNGURL, DegoogURL: s.DegoogURL, OpenSERPURL: s.OpenSERPURL, Scraper: s.Scraper, FirecrawlURL: s.FirecrawlURL,
 		Docker: s.Engine == "searxng" && auth.SameEndpoint(s.SearXNGURL, config.LocalSearXNG) && err == nil}
 }
 
@@ -270,7 +292,7 @@ func keyMark(st loginState, service, base string) string {
 	if c, ok := st.store.Service(service); ok && auth.SameEndpoint(c.BaseURL, base) {
 		return setup.MarkStored
 	}
-	if st.env.WithDegoogKeys(st.degoog).ServiceFallbackKey(service, base) != "" {
+	if st.search.WithDegoogKeys(st.degoog).ServiceFallbackKey(service, base) != "" {
 		return setup.MarkEnv
 	}
 	return ""
@@ -565,25 +587,13 @@ func scraperLine(s setup.Services) string {
 	return serviceTitle(s.Scraper)
 }
 
-// checkedConfig is the configuration a draft is checked on top of. One that a
-// locked vault keeps from loading still has its settings: from an empty one
-// the check missed an address only config.yaml has.
-func checkedConfig(st loginState) config.Config {
-	if st.loadErr != nil {
-		if cfg, err := config.LoadSettings(); err == nil {
-			return cfg
-		}
-	}
-	return st.env
-}
-
 // checkServices runs doctor's search and scraper checks on the draft, as a
 // run would resolve it, and prints them. needsKey says the search was
 // refused for want of a degoog's key that can be entered here: not when a
 // variable sent the search to another instance than the one chosen.
 func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDraft) (ok, needsKey bool) {
 	full, _ := settings(d.services)
-	env := checkedConfig(st)
+	env := st.search
 	if d.services.SearchAsked || d.services.FallbackAsked {
 		// As it will be once saved. A scraper's setup moves no degoog.
 		env = env.WithDegoogKeys(st.degoog)
@@ -852,7 +862,7 @@ func setupDone(out io.Writer, st loginState, d setupDraft) {
 // scriptedSearch is `setup search --engine`: the same choice, checked and
 // saved without a terminal. A failed check saves nothing unless --no-check.
 func scriptedSearch(cmd *cobra.Command) error {
-	st, err := loadLoginState(cmdContext(cmd))
+	st, err := loadSetupState(cmdContext(cmd))
 	if err != nil {
 		return err
 	}
@@ -897,7 +907,7 @@ func scriptedFallback(cmd *cobra.Command) error {
 			return fmt.Errorf("--%s goes with --engine; --fallback uses the addresses and keys already saved", f)
 		}
 	}
-	st, err := loadLoginState(cmdContext(cmd))
+	st, err := loadSetupState(cmdContext(cmd))
 	if err != nil {
 		return err
 	}
@@ -966,7 +976,7 @@ func fallbackReady(st loginState, s setup.Services, name string) error {
 
 // scriptedScraper is `setup scraper --scraper`.
 func scriptedScraper(cmd *cobra.Command) error {
-	st, err := loadLoginState(cmdContext(cmd))
+	st, err := loadSetupState(cmdContext(cmd))
 	if err != nil {
 		return err
 	}

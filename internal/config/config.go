@@ -510,10 +510,6 @@ func (e ServiceKeyError) Unwrap() error { return e.Err }
 // stored key goes only to the address it was entered for, and is resolved
 // only for a service uses names.
 func applyServiceKeys(cfg *Config, store *auth.Store, uses func(name string) bool) error {
-	cfg.serviceFallback = map[string]string{
-		ServiceExa: cfg.ExaAPIKey, ServiceTavily: cfg.TavilyAPIKey, ServiceBrave: cfg.BraveAPIKey,
-		ServiceFirecrawl: cfg.FirecrawlAPIKey,
-	}
 	for _, s := range cfg.serviceSlots() {
 		*s.dst = cfg.ServiceFallbackKey(s.name, s.baseURL)
 		if !uses(s.name) {
@@ -762,6 +758,12 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 		return err
 	}
 	applyEnvDefaults(cfg, v, sel)
+	// In every kind of load: setup checks a draft on settings read without
+	// the stored keys, and reported these as missing.
+	cfg.serviceFallback = map[string]string{
+		ServiceExa: cfg.ExaAPIKey, ServiceTavily: cfg.TavilyAPIKey, ServiceBrave: cfg.BraveAPIKey,
+		ServiceFirecrawl: cfg.FirecrawlAPIKey,
+	}
 	// In every kind of load: settings read without the stored keys had
 	// degoog's other key for any address, and setup's check sent it.
 	cfg.degoog.Env.Home = store.FallbackHome(ServiceDegoog, auth.FromEnv)

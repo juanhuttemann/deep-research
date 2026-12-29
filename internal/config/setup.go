@@ -331,7 +331,11 @@ func draftKey(sv serviceSlot, typed, typedFor string, store *auth.Store) (string
 		}
 		return key, nil
 	}
-	return store.ServiceKey(sv.name, sv.baseURL)
+	key, err := store.ServiceKey(sv.name, sv.baseURL)
+	if err != nil {
+		return "", fmt.Errorf("stored %s key in %s: %w", sv.name, store.Path(), err)
+	}
+	return key, nil
 }
 
 // serviceSlot is one search service's key in a Config, and the address it
