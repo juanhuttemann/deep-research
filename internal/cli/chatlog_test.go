@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -281,7 +280,7 @@ func TestAFailedPageQuestionIsNotedOnATurnTheTabLacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if calls.Add(1) > 1 {
 			http.Error(w, `{"error":{"message":"no"}}`, http.StatusBadRequest)
 			return
@@ -617,7 +616,7 @@ func checkSentAgain(t *testing.T, first string, restart bool) {
 // modelDuring is a model that calls during before each answer.
 func modelDuring(t *testing.T, during func()) (url string) {
 	t.Helper()
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	model := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		during()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "1", "object": "chat.completion", "model": "test",

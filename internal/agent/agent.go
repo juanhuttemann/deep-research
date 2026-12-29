@@ -834,6 +834,9 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 		// The loopback bridge has no context of its own to raise.
 		impl.contextEndpoint = cfg.UpstreamEndpoint
 	}
+	if asksContext(cfg) {
+		impl.context.ask = func(ctx context.Context) (int, bool) { return runningContext(ctx, cfg) }
+	}
 	impl.params = openAIParams
 
 	// The deadline is applied per call as a context timeout (see impl.call),
@@ -850,7 +853,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 		// unreachable. Retry policy lives in impl.call, which knows the
 		// difference between a server that never answered and one that did.
 		option.WithMaxRetries(0),
-		option.WithMiddleware(impl.effortFallback, impl.contextRefusal, impl.outputLimitFallback, impl.sniffServedModel),
+		option.WithMiddleware(impl.effortFallback, impl.contextRefusal, impl.capToContext, impl.outputLimitFallback, impl.sniffServedModel),
 	)
 	// Not openai.NewClient, which adds what the process's environment holds
 	// by now. Chat completions are all the agents use.
@@ -900,6 +903,7 @@ type impl struct {
 	visionCacheDir, visionKey string
 	visionVerified            bool
 	outputLimit               outputLimit
+	context                   contextCap
 	logf                      func(string)
 	// early holds what was logged before a logger was set, as connecting
 	// does: SetProgress hands it to the first logger.

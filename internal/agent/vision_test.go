@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"image/png"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,7 +14,7 @@ import (
 
 func TestVisionProbeRequiresActualPixelsAndCachesSuccess(t *testing.T) {
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		var req struct {
 			Messages []struct{ Content json.RawMessage }
@@ -57,7 +56,7 @@ func TestVisionProbeRequiresActualPixelsAndCachesSuccess(t *testing.T) {
 }
 
 func TestVisionProbeRejectsTextOnlyResponse(t *testing.T) {
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"probe","object":"chat.completion","model":"test","choices":[{"index":0,"message":{"role":"assistant","content":"I support images."},"finish_reason":"stop"}]}`))
 	}))
@@ -122,7 +121,7 @@ func decodeChallenge(t *testing.T, raw string) string {
 
 func TestVisionRefusesClaudeSubscriptionAndOpenCode(t *testing.T) {
 	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		http.Error(w, "unexpected call", 500)
 	}))
@@ -170,9 +169,9 @@ func TestVisionCacheKeyBehindHarnessIgnoresEphemeralPortAndKey(t *testing.T) {
 			"choices": []any{map[string]any{"index": 0, "message": map[string]string{"role": "assistant", "content": probeAnswer(t, req.Messages)}, "finish_reason": "stop"}},
 		})
 	})
-	s1 := httptest.NewServer(handler)
+	s1 := newChatServer(handler)
 	defer s1.Close()
-	s2 := httptest.NewServer(handler)
+	s2 := newChatServer(handler)
 	defer s2.Close()
 
 	dir := t.TempDir()

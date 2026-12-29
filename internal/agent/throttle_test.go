@@ -134,7 +134,7 @@ func factCheckAtOnce(ctx context.Context, a Assistant, n int) int {
 func TestFactCheckPartsFinishUnderAProviderCap(t *testing.T) {
 	p := &cappedProvider{delay: 30 * time.Millisecond, retryAfter: "1", burst: 8, burstCh: make(chan struct{})}
 	p.cap.Store(2)
-	srv := httptest.NewServer(p)
+	srv := newChatServer(p)
 	defer srv.Close()
 	a, changes, mu := throttled(t, srv, 300*time.Millisecond, limit.Store{})
 	stage := NewStage("Fact-Check", time.Now())
@@ -172,7 +172,7 @@ func TestFactCheckPartsFinishUnderAProviderCap(t *testing.T) {
 func TestFactCheckPartsFailUnderAProviderCapWithoutALimit(t *testing.T) {
 	base := &cappedProvider{delay: 30 * time.Millisecond, retryAfter: "1", burst: 8, burstCh: make(chan struct{})}
 	base.cap.Store(2)
-	bsrv := httptest.NewServer(base)
+	bsrv := newChatServer(base)
 	defer bsrv.Close()
 	b, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: bsrv.URL, OpenAIModel: "m", ModelCallTimeout: 300 * time.Millisecond, ModelCallRetries: 2})
 	if err != nil {
@@ -189,7 +189,7 @@ func TestFactCheckPartsFailUnderAProviderCapWithoutALimit(t *testing.T) {
 func TestDailyCapIsFinalAndLowersNothing(t *testing.T) {
 	p := &cappedProvider{body: `{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429}}`}
 	p.cap.Store(0)
-	srv := httptest.NewServer(p)
+	srv := newChatServer(p)
 	defer srv.Close()
 	a, changes, mu := throttled(t, srv, time.Second, limit.Store{})
 	_, err := a.FactCheck(context.Background(), "claims")
@@ -247,7 +247,7 @@ func TestModelKeyBehindAHarnessIgnoresThePort(t *testing.T) {
 func TestRateLimitedRunSavesItsLimit(t *testing.T) {
 	p := &cappedProvider{delay: 10 * time.Millisecond, retryAfter: "1"}
 	p.cap.Store(1)
-	srv := httptest.NewServer(p)
+	srv := newChatServer(p)
 	defer srv.Close()
 	store := limit.Store{Path: filepath.Join(t.TempDir(), limit.StoreFile)}
 	a, _, _ := throttled(t, srv, time.Second, store)
@@ -337,7 +337,7 @@ func TestRetryAfterReadsBothForms(t *testing.T) {
 // limit, billed 100 in and 20 out.
 func cutOffProvider(t *testing.T) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"{\\\"verdicts\\\":[{\\\"claim_id\\\":\"},\"finish_reason\":\"length\"}]}\n\n")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\n")
@@ -374,7 +374,7 @@ func TestDiscardedCutOffAnswerIsWaste(t *testing.T) {
 func TestStageRangeShowsADecreaseAfterItsLastAdmission(t *testing.T) {
 	p := &cappedProvider{}
 	p.cap.Store(0) // every call gets a 429
-	srv := httptest.NewServer(p)
+	srv := newChatServer(p)
 	t.Cleanup(srv.Close)
 	a, _, _ := throttled(t, srv, 5*time.Second, limit.Store{})
 	st := NewStage("Analyze", time.Now())
@@ -391,7 +391,7 @@ func TestStageRangeShowsADecreaseAfterItsLastAdmission(t *testing.T) {
 func once429(t *testing.T) *httptest.Server {
 	t.Helper()
 	var calls atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
 			w.Header().Set("Retry-After", "1")
 			w.Header().Set("Content-Type", "application/json")
@@ -442,7 +442,7 @@ func TestModelCeilingBoundsCallsInFlight(t *testing.T) {
 	for _, ceiling := range []int{8, 2, 1} {
 		p := &cappedProvider{delay: 50 * time.Millisecond}
 		p.cap.Store(100)
-		srv := httptest.NewServer(p)
+		srv := newChatServer(p)
 		a, _, _ := throttled(t, srv, 5*time.Second, limit.Store{})
 		a.Throttle(Throttling{ModelCeiling: ceiling, ModelTop: 8})
 		if failed := factCheckAtOnce(context.Background(), a, 8); failed != 0 {
@@ -461,7 +461,7 @@ func TestModelCeilingBoundsCallsInFlight(t *testing.T) {
 func TestCancelledWaitIsQueuedTime(t *testing.T) {
 	p := &cappedProvider{}
 	p.cap.Store(100)
-	srv := httptest.NewServer(p)
+	srv := newChatServer(p)
 	t.Cleanup(srv.Close)
 	a, _, _ := throttled(t, srv, 5*time.Second, limit.Store{})
 	a.Throttle(Throttling{ModelCeiling: 1, ModelTop: 8})
@@ -508,7 +508,7 @@ func TestCancelledWaitIsQueuedTime(t *testing.T) {
 // inference) is billed all the same, and its part is lost: that was
 // recorded as useful tokens.
 func TestUnusableFactCheckIsWaste(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"I could not check these claims.\"},\"finish_reason\":\"stop\"}]}\n\n")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\n")
@@ -532,7 +532,7 @@ func TestUnusableFactCheckIsWaste(t *testing.T) {
 func TestReplayUpdatesTheModelEntryOnly(t *testing.T) {
 	p := &cappedProvider{}
 	p.cap.Store(100)
-	srv := httptest.NewServer(p)
+	srv := newChatServer(p)
 	t.Cleanup(srv.Close)
 	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallTimeout: 5 * time.Second,
 		SearXNGURL: "http://127.0.0.1:1"})
@@ -565,7 +565,7 @@ func TestReplayUpdatesTheModelEntryOnly(t *testing.T) {
 // failed attempt's tokens a second time.
 func TestFailedThenUnusableFactCheckIsWastedOnce(t *testing.T) {
 	var n atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"I could not check these claims.\"},\"finish_reason\":null}]}\n\n")
 		if n.Add(1) == 1 {
@@ -595,7 +595,7 @@ func TestFailedThenUnusableFactCheckIsWastedOnce(t *testing.T) {
 // taking back its whole bill also erased the empty stream's 100 tokens
 // thrown away before it.
 func TestKeptCutOffAtMaxCountKeepsEarlierWaste(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), `"stream":true`) {
 			// A stream that yields no text, billed 100.
@@ -623,7 +623,7 @@ func TestKeptCutOffAtMaxCountKeepsEarlierWaste(t *testing.T) {
 // Each engine of a run with fallbacks has a limit of its own, and a change of
 // one says whose it is. With one engine there is nothing to tell apart.
 func TestSearchThrottleNamesItsEngine(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"results":[{"url":"https://b.example","title":"b"}],"engineTimings":[]}`)

@@ -83,9 +83,32 @@ func asksContext(cfg Config) bool {
 // request could make it load a model. llama.cpp and LM Studio go first, since
 // they answer at once and only Ollama's answer needs a load.
 func localContext(ctx context.Context, cfg Config) (servedContext, bool) {
-	for _, ask := range []func(context.Context, Config) (servedContext, bool){llamaCppContext, lmStudioContext, ollamaContext} {
+	s, ok := askContext(ctx, cfg, ollamaContext)
+	return s, ok && s.size > 0
+}
+
+// runningContext is the context of the model as it is loaded now, for a call
+// about to be sent: 0 when it is not loaded or the server does not say. Unlike
+// localContext it never loads an Ollama model, which the call itself does.
+// answered is whether the server is of a kind that says.
+func runningContext(ctx context.Context, cfg Config) (size int, answered bool) {
+	s, ok := askContext(ctx, cfg, func(ctx context.Context, cfg Config) (servedContext, bool) {
+		show, ok := showLocalOllama(ctx, cfg)
+		if !ok {
+			return servedContext{}, false
+		}
+		size, _ := ollamaRunning(ctx, cfg, ollamaName(cfg.OpenAIModel), show)
+		return servedContext{size: size}, true
+	})
+	return s.size, ok
+}
+
+type contextAsker func(context.Context, Config) (servedContext, bool)
+
+func askContext(ctx context.Context, cfg Config, ollama contextAsker) (servedContext, bool) {
+	for _, ask := range []contextAsker{llamaCppContext, lmStudioContext, ollama} {
 		if s, ok := ask(ctx, cfg); ok {
-			return s, s.size > 0
+			return s, true
 		}
 	}
 	return servedContext{}, false
@@ -240,17 +263,8 @@ func loadedInstance(models []lmStudioModel, name string) (model lmStudioModel, i
 func ollamaContext(ctx context.Context, cfg Config) (servedContext, bool) {
 	model := cfg.OpenAIModel
 	name := ollamaName(model)
-	// A cloud model runs on ollama.com: nothing to load, no context to raise.
-	// Ollama can pass even /api/show on to it, so it is not asked.
-	if ollamaCloud(model) {
-		return servedContext{}, false
-	}
-	show, ok := showOllama(ctx, cfg, model)
+	show, ok := showLocalOllama(ctx, cfg)
 	if !ok {
-		return servedContext{}, false
-	}
-	// A local name can stand for a cloud model too.
-	if show.RemoteModel != "" || show.RemoteHost != "" {
 		return servedContext{}, false
 	}
 	s := servedContext{server: "Ollama", max: ollamaMaximum(show.Info),
@@ -362,6 +376,18 @@ type ollamaShow struct {
 func showOllama(ctx context.Context, cfg Config, model string) (show ollamaShow, ok bool) {
 	ok = askServer(ctx, cfg, diagnoseTimeout, "/api/show", map[string]string{"model": model}, &show)
 	return show, ok && show.Info != nil
+}
+
+// showLocalOllama is showOllama for the configured model, not ok for a cloud
+// one. That runs on ollama.com: nothing to load, no context to raise. Ollama
+// can pass even /api/show on to it, so it is not asked.
+func showLocalOllama(ctx context.Context, cfg Config) (ollamaShow, bool) {
+	if ollamaCloud(cfg.OpenAIModel) {
+		return ollamaShow{}, false
+	}
+	show, ok := showOllama(ctx, cfg, cfg.OpenAIModel)
+	// A local name can stand for a cloud model too.
+	return show, ok && show.RemoteModel == "" && show.RemoteHost == ""
 }
 
 // digests is the manifest in use of a tag that holds several, empty for one

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -362,7 +361,7 @@ func domainProbePeak(t *testing.T, extra ...string) (peak, probes int) {
 	t.Helper()
 	var mu sync.Mutex
 	inFlight := 0
-	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sx := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		inFlight++
 		probes++
@@ -378,7 +377,7 @@ func domainProbePeak(t *testing.T, extra ...string) (peak, probes int) {
 			`{"title":"c","url":"https://c.example/p","content":"x"},{"title":"d","url":"https://d.example/p","content":"x"}]}`)
 	}))
 	t.Cleanup(sx.Close)
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	down := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "down", http.StatusInternalServerError)
 	}))
 	t.Cleanup(down.Close)
@@ -479,7 +478,7 @@ func billedRun(t *testing.T, answer string) (asked int64, run, trace []agent.Sta
 		b, _ := json.Marshal(content)
 		return `data: {"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":` + string(b) + `},"finish_reason":null}]}` + "\n\n"
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		if n.Add(1) == 1 {
 			fmt.Fprint(w, chunk("I could not"))
@@ -605,7 +604,7 @@ func planInSteps(t *testing.T, step func(args ...string) string) string {
 func planningAssistant(t *testing.T) (planningStub, *atomic.Int64) {
 	t.Helper()
 	var requests atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		body, _ := io.ReadAll(r.Body)
 		// The clarifier's call is not streamed, the planner's is.
@@ -882,7 +881,7 @@ func TestHugeCarriedCostRoundTrips(t *testing.T) {
 // waste. Its cost holds at agent.MaxCount, the optional cached count too,
 // and a plan carrying it runs.
 func TestAbsurdProviderUsageStaysReadable(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		usage := `"usage":{"prompt_tokens":9223372036854775807,"completion_tokens":2,"total_tokens":9223372036854775807,"prompt_tokens_details":{"cached_tokens":9223372036854775807}}`
 		body, _ := io.ReadAll(r.Body)
 		if !strings.Contains(string(body), `"stream":true`) {
@@ -1105,7 +1104,7 @@ func providerRun(t *testing.T, answer func(body string) (content string, in, out
 // call answer decides from the request body (see providerRun).
 func providerServer(t *testing.T, answer func(body string) (content string, in, out, status int)) agent.Assistant {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		content, in, out, status := answer(string(body))
 		if status != http.StatusOK {
@@ -1403,7 +1402,7 @@ func TestEmptyStreamIsWaste(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var streamed atomic.Int64
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				raw, _ := io.ReadAll(r.Body)
 				body := string(raw)
 				content, in, out, ok := checkAnswer(body)

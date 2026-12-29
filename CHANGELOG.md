@@ -14,6 +14,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The built-in PDF reader now reads PDFs it used to give up on with `def of non-name` or a similar error, such as RFC 9110's.
 - When the image check cannot reach the endpoint, or is stopped by a rejected key, spent credits or a rate limit, the error and `drsh doctor` now say what to fix instead of suggesting another model.
 - `drsh login --base-url` with a provider other than `custom` or `ollama` is now an error that names `--provider custom`. It was ignored, and the key went to the provider's own endpoint.
+- With a local Ollama, LM Studio or llama.cpp, each call now asks for no more output tokens than the loaded model's context has left after the prompt, instead of always 64,000. A prompt that leaves almost no room for an answer stops with "the server's context is too small for this call" before it is sent.
 
 ## [0.92.0] - 2026-12-29
 

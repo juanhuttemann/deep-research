@@ -242,7 +242,7 @@ func TestNewRejectsMissingAPIKey(t *testing.T) {
 // carry the run's actual cost basis rather than a synthetic number.
 func TestTokensUsedReportsModelUsage(t *testing.T) {
 	var calls int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
@@ -280,7 +280,7 @@ func TestTokensUsedReportsModelUsage(t *testing.T) {
 // findings come from the model, not from a fetch. Marking them "ok" made the
 // UI print "✓ domain 200 OK" for a page nobody ever requested.
 func TestLLMSearchSignalsAreUnverified(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"id": "1", "object": "chat.completion", "model": "test",
@@ -431,7 +431,7 @@ func TestSlowCallIsRetriedWithALongerDeadline(t *testing.T) {
 	// The handler runs on the server's goroutine while the test reads the
 	// count, and an abandoned attempt is still in flight when it does.
 	var calls atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
 			// Slower than the first attempt's budget, faster than the second's.
 			time.Sleep(150 * time.Millisecond)
@@ -468,7 +468,7 @@ func TestSlowCallIsRetriedWithALongerDeadline(t *testing.T) {
 // names the agent that failed.
 func TestCallGivesUpAfterItsRetries(t *testing.T) {
 	var calls atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		time.Sleep(80 * time.Millisecond)
 	}))
@@ -526,7 +526,7 @@ func TestParseConclusionsAndInferences(t *testing.T) {
 // text, so a second question can lean on the first ("and the second one?").
 func TestChatRunsToolsAndKeepsTurns(t *testing.T) {
 	var bodies []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		bodies = append(bodies, string(body))
 		msg := map[string]any{"role": "assistant", "content": "It costs 5 dollars (https://a.example)."}
@@ -603,7 +603,7 @@ func TestChatOnAModelWithoutToolsSaysWhatToChange(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var calls atomic.Int32
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				calls.Add(1)
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tc.status)
@@ -751,7 +751,7 @@ func TestThoughtsFreshSendsEachPieceOnce(t *testing.T) {
 // The thinking channel carries the reasoning whole, its line breaks kept,
 // where a status carries only the last words of it run together.
 func TestStreamedReasoningReachesTheThinkingChannel(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Weigh c3\\n\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\",\"reasoning\":\"against c5\"}}]}\n\n")
@@ -795,7 +795,7 @@ func TestStreamedReasoningReachesTheThinkingChannel(t *testing.T) {
 // and status interleave, and only the part each carries keeps one call's
 // reasoning apart from another's.
 func TestPartLabelsEachParallelCall(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Weigh c3\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"verdicts\\\":[]}\"},\"finish_reason\":\"stop\"}]}\n\n")
@@ -850,7 +850,7 @@ type effortServer struct {
 func newEffortServer(t *testing.T, refuse string) *effortServer {
 	t.Helper()
 	s := &effortServer{}
-	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s.Server = newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		s.mu.Lock()
@@ -982,7 +982,7 @@ func TestRefusedEffortIsDroppedAndRemembered(t *testing.T) {
 // asked again without it, and the effort stays on later requests.
 func TestOtherRefusalsKeepTheEffort(t *testing.T) {
 	var calls atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)

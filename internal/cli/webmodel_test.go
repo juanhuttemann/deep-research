@@ -296,7 +296,7 @@ func TestModelSwitchRefusesAnotherSite(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = closeRoot() }()
-	srv := httptest.NewServer(s.Handler())
+	srv := newChatServer(s.Handler())
 	defer srv.Close()
 	post := func(site string) int {
 		req, _ := http.NewRequest("POST", srv.URL+"/api/model", strings.NewReader(`{"id":"`+modelID(a)+`"}`))
@@ -331,7 +331,7 @@ func TestModelSwitchRefusesAnotherSite(t *testing.T) {
 func TestWebModelsRefuseALoggedOutOllamaProxy(t *testing.T) {
 	dir, _, b := savedModelsEnv(t)
 	server := func(key string) *httptest.Server {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !strings.HasSuffix(r.URL.Path, "/models") && r.Header.Get("Authorization") != "Bearer "+key {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
@@ -407,7 +407,7 @@ func TestWebModelsOllamaAfterALogout(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, _, b := savedModelsEnv(t)
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"data":[{"id":"model-o"}]}`))
 			}))
 			t.Cleanup(srv.Close)
@@ -645,7 +645,7 @@ func TestAPickAfterTheStartIsForTheNextRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = closeRoot() }()
-	srv := httptest.NewServer(s.Handler())
+	srv := newChatServer(s.Handler())
 	defer srv.Close()
 	for _, want := range []string{"a", "b"} {
 		code := make(chan int, 1)

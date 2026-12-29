@@ -102,8 +102,8 @@ func (a *impl) CapEffort(level string) {
 // Every call states its output limit, as a Claude call does. Sent nothing, a
 // server picks its own, and some pick 4096 (a vLLM behind a gateway did): a
 // reasoning model spent that thinking, and the analysis came back cut off at
-// the limit on every run. outputLimitFallback drops the limit for a server
-// whose context window cannot take it.
+// the limit on every run. capToContext lowers it to what a local server's
+// context has left, and outputLimitFallback for a server that refuses it.
 func openAIParams(effort string, streamed bool) []agent.Option {
 	p := openai.ChatCompletionNewParams{
 		ReasoningEffort:     shared.ReasoningEffort(effort),

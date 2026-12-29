@@ -37,7 +37,7 @@ type scriptedServer struct {
 func newScriptedServer(t *testing.T, reply func(n int) string) *scriptedServer {
 	t.Helper()
 	s := &scriptedServer{reply: reply}
-	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
+	s.Server = newChatServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	return s
 }

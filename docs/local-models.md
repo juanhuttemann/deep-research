@@ -157,7 +157,15 @@ Raise the server's context size: `OLLAMA_CONTEXT_LENGTH` or `num_ctx` for Ollama
 ([how, on each system](ollama.md#2-raise-the-context-window)),
 `lms load --context-length` for LM Studio, `-c` for llama.cpp
 ([Start a server](#start-a-server)). `drsh doctor` shows the size in use for
-all three. When the server refuses a prompt as too
+all three.
+
+With these three, drsh reads the loaded model's context before each call and
+asks for no more output than fits after the prompt, whose size it estimates
+with a margin. If the prompt leaves almost no room for an answer, the call is not sent and the run
+stops with "the server's context is too small for this call". With Ollama this
+starts once the model is loaded, so the first call may go without it.
+
+When the server refuses a prompt as too
 long, drsh asks once more with a smaller output limit or none, and stops if
 that is refused too. A refusal sent inside a stream stops at once. The error
 gives the context size if the server names it. After raising it, continue with

@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,7 +32,7 @@ const startQuestion = "How do suspension bridges carry load?"
 func servedStartScreen(t *testing.T, load func() (Deps, error)) startScreen {
 	s := web.New(t.Context(), fstest.MapFS{}, func(context.Context, web.Request, io.Writer) {})
 	s.Vision = func(ctx context.Context) error { return verifyWebVision(ctx, load) }
-	srv := httptest.NewServer(s.Handler())
+	srv := newChatServer(s.Handler())
 	t.Cleanup(srv.Close)
 	return startScreen{
 		turnOn: func() string {

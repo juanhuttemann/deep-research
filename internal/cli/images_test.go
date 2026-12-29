@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -111,7 +110,7 @@ func TestVisionDoctorPointsASpentCapAtTheCap(t *testing.T) {
 // where the failure may be the model's.
 func TestVisionCheckBlamesTheModelOnlyWhenItMayBeAtFault(t *testing.T) {
 	const another = "choose a vision-capable API model"
-	down := httptest.NewServer(http.NotFoundHandler())
+	down := newChatServer(http.NotFoundHandler())
 	down.Close()
 	for _, tc := range []struct {
 		name   string
@@ -141,7 +140,7 @@ func TestVisionCheckBlamesTheModelOnlyWhenItMayBeAtFault(t *testing.T) {
 			t.Parallel()
 			url := tc.url
 			if url == "" {
-				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					_, _ = io.Copy(io.Discard, r.Body) // or a hang-up goes unseen
 					if tc.status == 0 {
 						<-r.Context().Done()
@@ -217,7 +216,7 @@ func visionDoctorRun(t *testing.T, p *visionProvider, rest string, model agent.C
 // healthyServices answers doctor's model list and search checks.
 func healthyServices(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"data":[{"id":"test"}],"results":[{"title":"a","url":"https://a.example","content":"x"}]}`)
 	}))
@@ -229,7 +228,7 @@ func healthyServices(t *testing.T) string {
 // the model sees them. --images and --only vision ask, and each failure keeps
 // its own advice, without telling the user to turn off what is off already.
 func TestDoctorChecksVisionOnRequest(t *testing.T) {
-	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	other := newChatServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		t.Errorf("doctor --only vision called %s", r.URL)
 	}))
 	defer other.Close()

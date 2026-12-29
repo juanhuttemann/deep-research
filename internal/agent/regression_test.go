@@ -109,13 +109,13 @@ func TestSummarizePreservesCodeExamplesInsideReport(t *testing.T) {
 // reports what it ignored; dropping the record makes a filtered search
 // indistinguishable from a search that found little.
 func TestResearchDetailReportsSkippedSources(t *testing.T) {
-	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	sx := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"results":[
 		 {"title":"Wholesale nursery price list","url":"https://viveros.example/1","content":"average wholesale prices for cut stems"},
 		 {"title":"The sync package, end to end","url":"https://gosnippets.example/2","content":"sync.Mutex and sync.RWMutex"}]}`)
 	}))
 	defer sx.Close()
-	fc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	fc := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"success":true,"data":{"markdown":"page text","metadata":{"title":"The sync package, end to end","statusCode":200}}}`)
 	}))
 	defer fc.Close()
@@ -184,7 +184,7 @@ func TestUnreachableProviderErrorNamesTheEndpoint(t *testing.T) {
 // End to end through the real client: a dead endpoint must fail on the first
 // attempt, with no retry logged, and report the endpoint.
 func TestPlanAgainstDeadEndpointFailsFast(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	srv := newChatServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	dead := srv.URL
 	srv.Close() // nothing is listening now: connection refused
 
@@ -253,7 +253,7 @@ func TestProviderClientCapsDialWithoutCappingTheResponse(t *testing.T) {
 // times even once this layer stopped retrying it.
 func TestRetriesAreNotMultipliedBySDK(t *testing.T) {
 	var attempts atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		attempts.Add(1)
 		http.Error(w, "upstream boom", http.StatusInternalServerError)
 	}))
@@ -284,7 +284,7 @@ func TestRetriesAreNotMultipliedBySDK(t *testing.T) {
 // Client.Timeout exists to prevent, exercised through the real client.
 func TestSlowResponseSurvivesTheDialCap(t *testing.T) {
 	const want = "an answer that took its time"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(dialTimeout + time.Second)
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintf(w, `{"id":"1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":%q},"finish_reason":"stop"}]}`, want)
@@ -312,7 +312,7 @@ func TestSlowResponseSurvivesTheDialCap(t *testing.T) {
 // losing them would silently zero the run's token count.
 func TestStreamedPlanReportsProgressAndKeepsUsage(t *testing.T) {
 	var streamed, askedForUsage atomic.Bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		streamed.Store(strings.Contains(string(body), `"stream":true`))
 		askedForUsage.Store(strings.Contains(string(body), `"include_usage":true`))
@@ -381,7 +381,7 @@ func TestPostResearchPhasesStreamProgress(t *testing.T) {
 	for _, phase := range []string{"analyze", "fact-check", "summarize"} {
 		t.Run(phase, func(t *testing.T) {
 			var streamed, askedForUsage, jsonMode atomic.Bool
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, _ := io.ReadAll(r.Body)
 				streamed.Store(strings.Contains(string(body), `"stream":true`))
 				askedForUsage.Store(strings.Contains(string(body), `"include_usage":true`))
@@ -457,7 +457,7 @@ func runPhase(a Assistant, phase string) error {
 // without streaming.
 func TestStreamedCallFallsBackWhenServerDoesNotStream(t *testing.T) {
 	var streamedAttempts, plainAttempts atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), `"stream":true`) {
 			streamedAttempts.Add(1)
@@ -577,7 +577,7 @@ func TestStreamProgressShowsThinking(t *testing.T) {
 // longer carries a copy of the reasoning, which every view dropped and the
 // timeline kept once per status.
 func TestStreamedReasoningReachesTheThinkingEvents(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Weigh c3 against c5\"}}]}\n\n")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"The report.\"},\"finish_reason\":\"stop\"}]}\n\n")
@@ -641,7 +641,7 @@ func TestBrokenAnalysisJSONIsRepaired(t *testing.T) {
 // trace. The limit fails the JSON phases instead; the report keeps its text.
 func TestCutOffAnswerFailsTheJSONPhases(t *testing.T) {
 	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"{\\\"answer\\\":\\\"x\\\",\\\"claims\\\":[{\\\"id\\\":\\\"c1\\\"}\"},\"finish_reason\":\"length\"}]}\n\n")
@@ -764,9 +764,9 @@ func TestFindingsWithoutContentAreDropped(t *testing.T) {
 // silently used the model as its search engine. Snippets are real results.
 func TestSearXNGAloneEnablesWebSearch(t *testing.T) {
 	var modelCalls atomic.Int32
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { modelCalls.Add(1) }))
+	model := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { modelCalls.Add(1) }))
 	defer model.Close()
-	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sx := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"results":[{"title":"Go","url":"https://go.dev/","content":"The Go programming language"}]}`)
 	}))
@@ -794,14 +794,14 @@ func TestSearXNGAloneEnablesWebSearch(t *testing.T) {
 // none can be read, the refusal is the run's error, as before.
 func TestFailedSearchIsNotReplacedByTheModel(t *testing.T) {
 	var modelCalls atomic.Int32
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	model := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		modelCalls.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"{\\\"findings\\\":[{\\\"title\\\":\\\"T\\\",\\\"content\\\":\\\"invented\\\",\\\"url\\\":\\\"https://127.0.0.1/\\\"}]}\"},\"finish_reason\":\"stop\"}]}\n\n")
 		fmt.Fprint(w, "data: [DONE]\n\n")
 	}))
 	defer model.Close()
-	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sx := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer sx.Close()
@@ -840,7 +840,7 @@ func TestDailyFreeModelLimitFailsFast(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var calls atomic.Int32
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				handler(w, r)
 			}))
@@ -865,7 +865,7 @@ func TestDailyFreeModelLimitFailsFast(t *testing.T) {
 // deadlines before reporting a 401 that no retry could fix.
 func TestRejectedKeyFailsFast(t *testing.T) {
 	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnauthorized)
@@ -897,7 +897,7 @@ func TestRateLimitRetryWaitsForRetryAfter(t *testing.T) {
 	var calls atomic.Int32
 	var first time.Time
 	var waited time.Duration
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
 			first = time.Now()
 			w.Header().Set("Retry-After", "1")
@@ -999,7 +999,7 @@ func TestModelLine(t *testing.T) {
 // framework drops. It is read off the wire so the run can record it.
 func TestModelInfoRecordsTheServedModel(t *testing.T) {
 	var clarified atomic.Bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// The clarify call is answered without streaming, so it is asked
 		// again: one model served both. The report streams from another.
 		body, _ := io.ReadAll(r.Body)
@@ -1053,7 +1053,7 @@ func TestProviderFailuresDoNotExposeURLCredentials(t *testing.T) {
 
 func TestDoctorFailuresDoNotExposeURLCredentials(t *testing.T) {
 	for _, code := range []int{http.StatusUnauthorized, http.StatusOK} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(code)
 			fmt.Fprint(w, "invalid JSON")
 		}))
@@ -1109,7 +1109,7 @@ func TestAnalysisWithoutAnswerKeyHasNoAnswer(t *testing.T) {
 func planMessages(t *testing.T, instructions, question string, b Breadth) map[string]string {
 	t.Helper()
 	got := map[string]string{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Messages []struct {
 				Role    string          `json:"role"`
@@ -1175,7 +1175,7 @@ func TestPlannerFallbackInstructionsAreComplete(t *testing.T) {
 func slowStream(t *testing.T, kind string, n int, gap time.Duration) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var requests atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher, _ := w.(http.Flusher)
@@ -1231,7 +1231,7 @@ func TestStreamedCallIsNotCutOffWhileItStreams(t *testing.T) {
 func TestStreamedThinkingKeepsAnAnthropicCallAlive(t *testing.T) {
 	noClaudeCode(t)
 	var requests atomic.Int64
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	api := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher, _ := w.(http.Flusher)
@@ -1306,7 +1306,7 @@ func TestStreamedCallStopsAtTheCeiling(t *testing.T) {
 // the reader pressing Esc, a stop rather than a failure.
 func TestSilentStreamIsADeadlineNotACancel(t *testing.T) {
 	var requests atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.(http.Flusher).Flush()
@@ -1542,7 +1542,7 @@ func TestEndpointKeysAreRedactedOutsideTheUserinfo(t *testing.T) {
 func TestChatSendsOnlyTheLatestTurns(t *testing.T) {
 	var mu sync.Mutex
 	var last string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		last = string(raw)
@@ -1580,7 +1580,7 @@ func TestChatSendsOnlyTheLatestTurns(t *testing.T) {
 // get it.
 func TestEveryCallCarriesTodaysDate(t *testing.T) {
 	var bodies []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		bodies = append(bodies, string(b))
 		w.Header().Set("Content-Type", "application/json")
@@ -1649,7 +1649,7 @@ func (d *searchDoubles) userMessages() []string {
 func newSearchDoubles(t *testing.T, results, status string, repos map[string]string) *searchDoubles {
 	t.Helper()
 	d := &searchDoubles{}
-	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	model := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Stream   bool `json:"stream"`
 			Messages []struct {
@@ -1681,7 +1681,7 @@ func newSearchDoubles(t *testing.T, results, status string, repos map[string]str
 		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"subtopics\\\":[{\\\"name\\\":\\\"A\\\"}]}\"}}]}\n\ndata: [DONE]\n\n")
 	}))
 	t.Cleanup(model.Close)
-	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sx := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d.searches.Add(1)
 		body := results
 		if strings.Contains(r.URL.Query().Get("q"), "archived deprecated") {
@@ -1695,7 +1695,7 @@ func newSearchDoubles(t *testing.T, results, status string, repos map[string]str
 		fmt.Fprint(w, body)
 	}))
 	t.Cleanup(sx.Close)
-	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gh := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d.ghLookup.Add(1)
 		body, ok := repos[strings.TrimPrefix(r.URL.Path, "/repos/")]
 		if !ok {
@@ -1954,7 +1954,7 @@ func contextServer(t *testing.T, status int, contentType, body string, cfg Confi
 	t.Helper()
 	var mu sync.Mutex
 	var got []map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		mu.Lock()
@@ -2212,7 +2212,7 @@ func TestOutOfCreditsIsNotAnOutputLimitRefusal(t *testing.T) {
 // added nothing until the run was over. The total now goes out after each
 // call that reports usage.
 func TestEachCallSendsTheTokenTotal(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"id": "1", "object": "chat.completion", "model": "test",
@@ -2246,7 +2246,7 @@ func TestEachCallSendsTheTokenTotal(t *testing.T) {
 func retryServer(t *testing.T, first, second []string, pause time.Duration) *httptest.Server {
 	t.Helper()
 	var requests atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		send := func(deltas []string) {
 			for _, d := range deltas {
@@ -2542,7 +2542,7 @@ func searchSSEServer(t *testing.T, reasoning, content string) (*httptest.Server,
 	t.Helper()
 	var mu sync.Mutex
 	var bodies []map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Lock()
@@ -2683,7 +2683,7 @@ func assertSearchStreamCallbacks(t *testing.T, topic, reasoning string, thoughtT
 // callback too.
 func TestSearchStatusFallbackAndRetryWait(t *testing.T) {
 	var attempts atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if attempts.Add(1) == 1 {
 			w.Header().Set("Retry-After", "1")
 			w.Header().Set("Content-Type", "application/json")
@@ -2851,7 +2851,7 @@ func TestClarifyAndPlanTickAndEndOnTheirCount(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			moved := make(chan struct{})
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "text/event-stream")
 				send := func(field, text string) {
 					fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{%q:%q}}]}\n\n", field, text)
@@ -3023,7 +3023,7 @@ func TestSearchUnstreamedFallbackKeepsTicking(t *testing.T) {
 	ticked := make(chan struct{})
 	var tickOnce sync.Once
 	var attempts atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := attempts.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		if n == 1 {
@@ -3114,7 +3114,7 @@ func TestRequestsGoByTheEnvironmentOfTheirLoad(t *testing.T) {
 	proxy := func() (env string, last func() http.Header) {
 		var mu sync.Mutex
 		var got http.Header
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			got = r.Header.Clone()
 			mu.Unlock()
@@ -3197,7 +3197,7 @@ func newProbeServer(t *testing.T, reply func(call int, want string) string) (url
 	t.Helper()
 	var mu sync.Mutex
 	var sent []any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		var req struct {
 			Messages []struct{ Content json.RawMessage }
@@ -3338,7 +3338,7 @@ func TestVisionRetryStopsAtTheSpendingCap(t *testing.T) {
 // A run's image check that ran out of time waiting for a rate limit to clear
 // was reported as a timeout, and so as a model that may not see.
 func TestVisionProbeHeldByARateLimitSaysSo(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
@@ -3360,7 +3360,7 @@ func TestVisionProbeHeldByARateLimitSaysSo(t *testing.T) {
 // alone, whose status is "unavailable", is the same case.
 func TestDoctorSaysWhatToDoWhenTheEnginesRefuse(t *testing.T) {
 	for _, why := range []string{"CAPTCHA", "Suspended: too many requests"} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"results":[],"unresponsive_engines":[["engine a","` + why + `"]]}`))
 		}))
@@ -3397,11 +3397,11 @@ func TestDoctorPrintsNoCredentialsOfSearchOrScraper(t *testing.T) {
 			}
 		},
 	} {
-		srv := httptest.NewServer(h)
+		srv := newChatServer(h)
 		t.Cleanup(srv.Close)
 		checkNoCredentials(t, name, srv.Listener.Addr().String(), name == "answers")
 	}
-	gone := httptest.NewServer(http.NotFoundHandler())
+	gone := newChatServer(http.NotFoundHandler())
 	addr := gone.Listener.Addr().String()
 	gone.Close()
 	checkNoCredentials(t, "refuses", addr, false)

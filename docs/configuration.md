@@ -369,7 +369,9 @@ that can see misread the image check and the run stops. A level an
 endpoint refuses (as Gemini refuses `none`) is dropped for the run. Calls
 also send `max_completion_tokens` (64000 streamed, 16000 not); if refused (a
 context window too small, or OpenRouter's 402 `weight_exceeds_budget`),
-drsh retries with what fits or with no limit, and says so.
+drsh retries with what fits or with no limit, and says so. On a local Ollama,
+LM Studio or llama.cpp the limit is at most what the loaded model's context has
+left after the prompt, see [local models](local-models.md#common-problems).
 
 ## Rate limits
 

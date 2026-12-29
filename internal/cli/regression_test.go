@@ -17,7 +17,6 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1447,11 +1446,11 @@ func TestWebSaveItSavesOnlyThisTabsEdit(t *testing.T) {
 // and scraper checks ran before and after search and added up to 20s each.
 // --only search makes the search request alone.
 func TestDoctorOnlySearchChecksSearchAlone(t *testing.T) {
-	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	other := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("doctor --only search called %s", r.URL)
 	}))
 	defer other.Close()
-	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sx := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"results":[{"title":"a","url":"https://a.example","content":"x"}]}`)
 	}))
@@ -1469,7 +1468,7 @@ func TestDoctorOnlySearchChecksSearchAlone(t *testing.T) {
 	if got := out.String(); !strings.HasPrefix(got, "✓ search") || strings.Count(got, "\n") != 1 {
 		t.Errorf("doctor --only search printed:\n%s", got)
 	}
-	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	down := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer down.Close()
@@ -1864,11 +1863,11 @@ func TestResumeLegacyInstantCheckpointReusesSavedSearchAndFiltersOverlap(t *test
 // (pipes, buffers, scripts) for both full doctor and --only search.
 func TestDoctorSpinnerSilentWhenPiped(t *testing.T) {
 	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", t.TempDir())
-	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	provider := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, `{"data":[]}`)
 	}))
 	defer provider.Close()
-	sx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sx := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprint(w, `{"results":[{"title":"a","url":"https://a.example","content":"x"}]}`)
 	}))
@@ -2222,7 +2221,7 @@ func checkRevisionIn(t *testing.T, dir, path string, stack []int) {
 func proxyDuring(t *testing.T, url string, nth int32, during func()) string {
 	t.Helper()
 	var n atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if n.Add(1) == nth {
 			during()
 		}
@@ -2809,7 +2808,7 @@ var pngDataURL = regexp.MustCompile(`data:image/png;base64,([A-Za-z0-9+/=]+)`)
 func newVisionProvider(t *testing.T) *visionProvider {
 	t.Helper()
 	p := &visionProvider{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.requests.Add(1)
 		body, _ := io.ReadAll(r.Body)
 		var request struct {
@@ -3249,7 +3248,7 @@ func serveReview(t *testing.T, plan web.PlanFunc, dir string) (post func(path, b
 		ended <- struct{}{}
 	})
 	s.Plan = plan
-	srv := httptest.NewServer(s.Handler())
+	srv := newChatServer(s.Handler())
 	t.Cleanup(srv.Close)
 	post = func(path, body string) <-chan answered {
 		out := make(chan answered, 1)

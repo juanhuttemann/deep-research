@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -768,7 +767,7 @@ func startServeWithDone(t *testing.T, reports string, load func() (Deps, error),
 		cancel()
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(s.Handler())
+	srv := newChatServer(s.Handler())
 	t.Cleanup(func() {
 		cancel()
 		srv.Close()
@@ -1280,7 +1279,7 @@ func fakeProvider(t *testing.T, answer func(n int) string) (url string, bodies *
 	t.Helper()
 	var mu sync.Mutex
 	bodies = &[]string{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		*bodies = append(*bodies, string(b))
@@ -1764,7 +1763,7 @@ func toolProvider(t *testing.T, steps ...[2]string) (url string, bodies *[]strin
 	t.Helper()
 	var mu sync.Mutex
 	bodies = &[]string{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		*bodies = append(*bodies, string(b))
