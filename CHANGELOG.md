@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- In `drsh serve`, picking a model that reads images while reviewing a plan now leaves the plan's images on when the plan has more than eight sub-topics or none with a name.
 - In `drsh serve` with images on, "make the plan" on the first clarifying questions now checks that the model reads images before planning. If it does not, your answers stay on screen with the reason and images off, ready to be sent again, instead of being lost to a failed run.
 - A search in bare `/kb` that finds nothing or cannot run now says so in the picker and keeps the query to correct it, instead of clearing the box and reporting only after you leave `/kb`.
 - The Knowledge Base drawer in `drsh serve` has a **latest run** button that lists the newest finished run's sources without a search, or searches only them; `GET /api/kb/search` takes `latest=true` for the same.

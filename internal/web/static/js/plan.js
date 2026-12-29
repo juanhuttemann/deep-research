@@ -162,10 +162,8 @@ function recheckBriefImages() {
     const was = brief;
     if (!uncheckedPick || !was || was.instant || !was.report?.images) return;
     uncheckedPick = false;
-    const ok = await applyPlanEdit("images", "on");
-    if (ok || brief !== was) return;
-    const msg = ok === null ? "The server did not answer." : $("brief-msg").textContent;
-    await refuseImages(was, msg, ok === null || msg === imageErrors["brief-msg"]);
+    const got = await askReviewImages(was);
+    if (got?.refused) await refuseImages(was, got.refused, got.image);
   });
   return planEdits;
 }
@@ -200,6 +198,20 @@ async function askImages(plan, caps = reviewCaps) {
   }
   return { refused: "", cost: (await r.json()).cost || null };
 }
+// askReviewImages is askImages for was, the plan under review: its cost takes
+// the check's, and a pass clears an earlier check's error. null is that the
+// review ended meanwhile. The check goes without the plan's sub-topics: a list
+// the server refuses (all blank, or too many) read as a model that cannot see.
+// It reads no plan without one, so the question stands in.
+async function askReviewImages(was) {
+  const plan = { ...editedPlan(), sub_topics: [{ name: was.question }] };
+  let got;
+  try { got = await askImages(plan); } catch { got = { refused: "The server did not answer.", image: true, cost: null }; }
+  if (brief !== was) return null;
+  if (got.cost) setReviewCost(got.cost);
+  if (!got.refused) clearImageError("brief-msg");
+  return got;
+}
 // checkAnswersImages makes the review's image check for a new plan of
 // changed answers c: that plan's own check failed the run, and the plan
 // under review and the answers were lost with it. Why the model was refused,
@@ -213,15 +225,10 @@ function checkAnswersImages(c) {
     const was = brief;
     if (!was || !was.report?.images) return wanted && c.refused || "";
     uncheckedPick = false;
-    // The new plan replaces the sub-topics, so the check goes without them: a
-    // list the server refuses (all blank, or too many) read as a model that
-    // cannot see. It reads no plan without one, so the question stands in.
-    const plan = { ...editedPlan(), sub_topics: [{ name: was.question }] };
-    let got;
-    try { got = await askImages(plan); } catch { got = { refused: "The server did not answer.", image: true, cost: null }; }
-    if (brief !== was) return "";
-    if (got.cost) { setReviewCost(got.cost); c.cost = laterCost(c.cost, got.cost); }
-    if (!got.refused) { clearImageError("brief-msg"); return ""; }
+    const got = await askReviewImages(was);
+    if (!got) return "";
+    c.cost = laterCost(c.cost, got.cost);
+    if (!got.refused) return "";
     refuseAnswersImages(c, got.refused);
     await refuseImages(was, got.refused, got.image);
     return c.refused;

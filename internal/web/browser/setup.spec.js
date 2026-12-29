@@ -793,26 +793,75 @@ test("the check for new answers clears an earlier image error when it passes", a
 });
 
 // drsh refuses any edit of a plan with no named sub-topic before it checks
-// the model: images asked for then, or checked again for a picked model, did
-// not fail the check.
-for (const [how, on] of [["turning images on", false], ["a model pick", true]]) {
-  test("a plan without a named sub-topic refuses " + how + " with a message the image check leaves", async ({ page }) => {
-    await serveChecks(page, "off");
-    await page.route("**/api/plan", route => route.request().postDataJSON().plan.sub_topics.length
-      ? route.fallback() : route.fulfill({ status: 400, body: "no sub-topics\n" }));
-    await review(page, on);
-    await expect(page.locator(on ? "#b-images-on" : "#b-images-off")).toBeChecked();
-    await page.locator(".topic-name").fill("");
-    if (on) await pickOther(page);
-    else await page.locator('label[for="b-images-on"]').click();
-    await expect(page.locator("#brief-msg")).toHaveText("no sub-topics");
-    await expect(page.locator("#b-images-off")).toBeChecked();
-    await page.locator(".topic-name").fill("Basins");
-    await page.locator('label[for="b-images-on"]').click();
-    await page.evaluate(() => planEdits);
-    expect(await page.evaluate(() => brief.report.images)).toBe(true);
-    await expect(page.locator("#brief-msg")).toHaveText("no sub-topics");
+// the model: images asked for then did not fail the check.
+test("a plan without a named sub-topic refuses turning images on with a message the image check leaves", async ({ page }) => {
+  await serveChecks(page, "off");
+  await refuseTopics(page);
+  await review(page, false);
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  await page.locator(".topic-name").fill("");
+  await page.locator('label[for="b-images-on"]').click();
+  await expect(page.locator("#brief-msg")).toHaveText("no sub-topics");
+  await expect(page.locator("#b-images-off")).toBeChecked();
+  await page.locator(".topic-name").fill("Basins");
+  await page.locator('label[for="b-images-on"]').click();
+  await page.evaluate(() => planEdits);
+  expect(await page.evaluate(() => brief.report.images)).toBe(true);
+  await expect(page.locator("#brief-msg")).toHaveText("no sub-topics");
+});
+
+// refuseTopics refuses a plan's list of sub-topics as drsh does, before
+// anything else is done with the plan.
+async function refuseTopics(page) {
+  await page.route("**/api/plan", route => {
+    const n = route.request().postDataJSON().plan.sub_topics.filter(t => t.name.trim()).length;
+    if (!n) return route.fulfill({ status: 400, body: "no sub-topics\n" });
+    return n > 8 ? route.fulfill({ status: 400, body: n + " sub-topics: at most 8\n" }) : route.fallback();
   });
+}
+// A picked model's check was refused for the plan's sub-topics, and images
+// went off for a model that was never asked. said is what the review says of
+// the list itself before any pick: adding a ninth is refused as it is made.
+const refusedLists = [
+  ["nine sub-topics", 9, "9 sub-topics: at most 8", async page => {
+    for (let i = 2; i <= 9; i++) {
+      await page.locator("#new-topic").fill("Basin " + i);
+      await page.locator("#new-topic").press("Enter");
+    }
+  }],
+  ["only a blank sub-topic", 1, "", page => page.locator(".topic-name").fill("")],
+];
+for (const [list, count, said, edit] of refusedLists) {
+  for (const [where, pick] of [
+    ["in the review", async page => { await review(page, true); await edit(page); await pickOther(page); }],
+    ["in the answers", async page => { await pickInAnswers(page, true, edit); await page.locator("#clarify-back").click(); }],
+  ]) {
+    test(`a capable model picked ${where} with ${list} leaves images on`, async ({ page }) => {
+      const checks = await serveChecks(page, "on");
+      await refuseTopics(page);
+      await pick(page);
+      await expect.poll(() => page.evaluate(() => brief.cost.model_calls)).toBe(3);
+      await page.evaluate(() => planEdits);
+      expect(checks).toEqual(["review model-b"]);
+      expect(await page.evaluate(() => [brief.report.images, brief.cost.model_calls])).toEqual([true, 3]);
+      await expect(page.locator("#b-images-on")).toBeChecked();
+      await expect(page.locator("#brief-msg")).toHaveText(said);
+      await expect(page.locator(".topic-name")).toHaveCount(count);
+    });
+
+    test(`a model picked ${where} with ${list} that fails the check turns images off`, async ({ page }) => {
+      const checks = await serveChecks(page, "on", ["model-b"]);
+      await refuseTopics(page);
+      await pick(page);
+      await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+      await page.evaluate(() => planEdits);
+      await expect(page.locator("#brief-msg")).toHaveText(BLIND);
+      await expect(page.locator("#b-images-off")).toBeChecked();
+      expect(checks).toEqual(["review model-b"]);
+      expect(await page.evaluate(() => [brief.report.images, brief.cost.model_calls])).toEqual([false, 3]);
+      await expect(page.locator(".topic-name")).toHaveCount(count);
+    });
+  }
 }
 
 // The message lines are shared: an image check clears only its own error.
@@ -1291,23 +1340,12 @@ for (const leave of ["back", "cancel"]) {
 
 // The server refuses a plan with no named sub-topic, or more than eight,
 // before it checks the model: that read as a model that cannot see.
-for (const [topics, edit] of [
-  ["whose only sub-topic is blank", page => page.locator(".topic-name").fill("")],
-  ["with nine sub-topics", async page => {
-    for (let i = 2; i <= 9; i++) {
-      await page.locator("#new-topic").fill("Topic " + i);
-      await page.locator("#new-topic").press("Enter");
-    }
-  }],
-]) {
+for (const [list, , , edit] of refusedLists) {
   for (const blind of [false, true]) {
-    test("new answers for a plan " + topics + " are checked for a model that " + (blind ? "fails" : "passes") + ", its topics kept", async ({ page }) => {
+    test("new answers for a plan with " + list + " are checked for a model that " + (blind ? "fails" : "passes") + ", its topics kept", async ({ page }) => {
       const checks = await serveChecks(page, "on", blind ? ["model-b"] : []);
       const runs = await launches(page);
-      await page.route("**/api/plan", route => {
-        const n = route.request().postDataJSON().plan.sub_topics.length;
-        return n >= 1 && n <= 8 ? route.fallback() : route.fulfill({ status: 400, body: "read plan: " + n + " sub-topics\n" });
-      });
+      await refuseTopics(page);
       await pickInAnswers(page, true, edit);
       const before = await page.evaluate(() => brief.sub_topics.map(t => t.name));
       await page.locator("#clarify-go").click();
