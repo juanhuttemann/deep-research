@@ -278,6 +278,7 @@ async function askSetup(ask, stopped) {
     markVendor($("setup-model").querySelector(".v"), s.model);
     setup = s;
     fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
+    $("setup-search").classList.toggle("chain", s.search.includes(thenEngine));
     $("setup").hidden = !!watching;
     return true;
   } catch { return ask !== setupAsked ? setupLatest : false; }
@@ -425,12 +426,15 @@ function showMore(open) {
   $("more").textContent = open ? "settings ▴" : "settings ▾";
 }
 $("more").onclick = () => showMore($("more-panel").hidden);
-// searchChip names the engine and what reads the pages, without their hosts:
+// thenEngine is what /api/info's search puts before each fallback engine.
+const thenEngine = ", then ";
+// searchChip names every engine a run may ask and what reads the pages,
+// without their hosts, dropped from each engine of a chain on its own:
 // "searxng (localhost:8888)" alone left out Firecrawl, which reads every
 // page a claim is checked against. The hosts are in the tooltip. The
 // terminal's start screen names it the same way (ui.searchChip).
 function searchChip(s) {
-  const bare = v => v.replace(/ \(.*\)$/, ""), search = bare(s.search);
+  const bare = v => v.split(thenEngine).map(e => e.replace(/ \(.*\)$/, "")).join(thenEngine), search = bare(s.search);
   if (!s.pages || s.pages === "none" || s.pages === "page text included") return search;
   if (s.pages === "snippets only") return search + " · snippets only";
   if (s.pages.startsWith("not usable")) return search + " · pages not usable";

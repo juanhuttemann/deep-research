@@ -9737,3 +9737,54 @@ func TestInferenceCheckGetsThePassageOfAnUnmatchedPage(t *testing.T) {
 		t.Errorf("ref %s: the packet lacks the claim's passage:\n%s", ref, p)
 	}
 }
+
+// The search chip was cut at the first engine's host, so the fallbacks after
+// it, a hosted one that spends credit included, were on neither start screen.
+// The page's chip is held to the same words by [search-chip] in
+// internal/web/browser/parity.spec.js.
+func TestSearchChipNamesEveryEngine(t *testing.T) {
+	for _, c := range []struct{ search, pages, want string }{
+		{"searxng (127.0.0.1:7995), then openserp (127.0.0.1:7000)", "direct", "searxng, then openserp + direct"},
+		{"searxng (127.0.0.1:7995), then exa", "direct", "searxng, then exa + direct"},
+		{"searxng (127.0.0.1:7995), then exa, then openserp (127.0.0.1:7000)", "direct", "searxng, then exa, then openserp + direct"},
+		{"searxng (a.example, b.example), then exa", "firecrawl (localhost:3002)", "searxng, then exa + firecrawl"},
+		{"searxng (a.example, b.example)", "snippets only", "searxng · snippets only"},
+		{"exa", "page text included", "exa"},
+		{"off (model suggests URLs)", "direct", "off + direct"},
+	} {
+		if got := searchChip(agent.Setup{Search: c.search, Pages: c.pages}); got != c.want {
+			t.Errorf("searchChip(%q, %q) = %q, want %q", c.search, c.pages, got, c.want)
+		}
+	}
+}
+
+// A header wider than the screen is clipped at its end, where the chain's
+// last engines are: it is given rows of its own instead. A setup with no
+// fallback keeps its one row.
+func TestStartHeadingNeverCutsTheEngines(t *testing.T) {
+	chain := agent.Setup{Model: "vendor/a-model-with-a-long-name", Pages: "direct",
+		Search: "searxng (127.0.0.1:7995), then exa, then openserp (127.0.0.1:7000)"}
+	single := chain
+	single.Search = "searxng (127.0.0.1:7995)"
+	for _, c := range []struct {
+		name        string
+		setup       agent.Setup
+		width, rows int
+	}{
+		{"chain that fits", chain, 120, 1},
+		{"chain on its own row", chain, 80, 2},
+		{"chain wrapped", chain, 40, 3},
+		{"no fallback, too narrow", single, 40, 1},
+	} {
+		r := NewRenderer(io.Discard, Theme{})
+		r.width, r.rows, r.plain = c.width, 30, false
+		r.RenderStart(c.setup, nil, "an example?", "")
+		if got := r.startHeading(); len(got) != c.rows {
+			t.Errorf("%s: %d rows, want %d:\n%s", c.name, len(got), c.rows, strings.Join(got, "\n"))
+		}
+		frame := strings.Join(strings.Fields(strings.Join(r.frameLines(), " ")), " ")
+		if want := "search searxng, then exa, then openserp + direct"; c.setup.Search == chain.Search && !strings.Contains(frame, want) {
+			t.Errorf("%s: the frame lacks %q:\n%s", c.name, want, frame)
+		}
+	}
+}

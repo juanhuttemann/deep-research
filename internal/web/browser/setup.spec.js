@@ -1,6 +1,6 @@
 // The serve page's setup line: what a run will use, as /api/info describes
 // it. Not a run feature shared with the terminal (docs/surfaces.md), so it
-// lives outside parity.spec.js. Hermetic like it: every request is answered
+// lives outside parity.spec.js, but for the search chip, which is one. Hermetic like it: every request is answered
 // here.
 import { test, expect } from "@playwright/test";
 import { pageHTML, staticFile } from "./page.js";

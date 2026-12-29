@@ -22,7 +22,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <button id="setup-model" class="setup-chip" type="button" aria-expanded="false" aria-controls="model-panel"><span class="k">model</span><span class="v"></span></button>
         <div id="model-panel" class="model-panel" hidden></div>
       </div>
-      <span id="setup-search" class="setup-chip"><span class="k">search</span><span class="v"></span></span>
+      <span id="setup-search" class="setup-chip" data-feature="search-chip"><span class="k">search</span><span class="v"></span></span>
     </div>
     <!-- In the setup's place while a run started elsewhere is watched: the
          setup is serve's, not that run's, which a harness configured. -->

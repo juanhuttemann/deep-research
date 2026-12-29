@@ -31,6 +31,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - On a phone, the header of `drsh serve` now shows enough of the model's name to recognise it: up to 480px wide the brand shortens to "DR" and the name leaves out its vendor. The model menu still has the full name.
 - `/resume` now warns when a run's saved edits can't be read and the report shown is the original, also on the start screen. `drsh audit` and `/audit` warn that they cover the original report.
 - The deep-research skill's reference for a run's `.json` now covers `search_engine`, the search engine that found each source, and when it is absent.
+- When searches can fall back to another engine, the start screens of the terminal and `drsh serve` now name every search engine a run may ask, hosted ones included, as in `searxng, then exa, then openserp + direct`. A list too long for the header wraps instead of being cut.
 
 ## [0.92.0] - 2026-12-29
 

@@ -2330,3 +2330,35 @@ test("[report-images] only approved local image markup remains, with the image o
   await expect(page.locator("#image-status")).toHaveText("Images: 0 approved; some captured image anchors changed");
   await expect(page.locator("#report img")).toHaveCount(0);
 });
+
+// The words are ui.searchChip's, tested on the same setups in
+// TestSearchChipNamesEveryEngine (internal/ui).
+test("[search-chip] the search chip names every engine without its host, and is never cut", async ({ page }) => {
+  let info;
+  await serve(page);
+  await page.route("**/api/info", route => route.fulfill({ json: { model: "vendor/a-model-with-a-long-name", line: "m", settings: [], ...info } }));
+  const chip = page.locator("#setup-search"), text = chip.locator(".v");
+  const show = async (search, pages) => { info = { search, pages }; await page.evaluate(() => loadSetup()); };
+  await page.setViewportSize({ width: 901, height: 800 });
+  for (const [search, pages, want] of [
+    ["searxng (127.0.0.1:7995), then openserp (127.0.0.1:7000)", "direct", "searxng, then openserp + direct"],
+    ["searxng (127.0.0.1:7995), then exa", "direct", "searxng, then exa + direct"],
+    ["searxng (127.0.0.1:7995), then exa, then openserp (127.0.0.1:7000)", "direct", "searxng, then exa, then openserp + direct"],
+    ["searxng (a.example, b.example), then exa", "firecrawl (localhost:3002)", "searxng, then exa + firecrawl"],
+  ]) {
+    await show(search, pages);
+    await expect(text).toHaveText(want);
+    await expect(chip).toHaveAttribute("title", "Search: " + search + "\nPage text: " + pages);
+    expect(await text.evaluate(v => v.scrollWidth <= v.clientWidth && v.scrollHeight <= v.clientHeight)).toBe(true);
+  }
+  // With no fallback the chip reads as it did, on one line.
+  for (const [search, pages, want] of [
+    ["searxng (a.example, b.example)", "snippets only", "searxng · snippets only"],
+    ["exa", "page text included", "exa"],
+    ["off (model suggests URLs)", "direct", "off + direct"],
+  ]) {
+    await show(search, pages);
+    await expect(text).toHaveText(want);
+    await expect(text).toHaveCSS("white-space", "nowrap");
+  }
+});

@@ -60,9 +60,11 @@ h1, h2, h3 { font-size: inherit; margin: 0; }
 /* What the next run uses: model and search, read from the config. */
 /* The bar names the model and the search only; the start screen spells out
    the whole setup. Both details inline crowded the bar and cut every value. */
-.setup { display: flex; gap: 3ch; min-width: 0; }
+.setup { display: flex; align-items: center; gap: 3ch; min-width: 0; }
 .setup-chip { display: inline-flex; gap: 1ch; min-width: 0; white-space: nowrap; }
 .setup-chip .v { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* A chain of engines wraps: cut, it could hide a hosted one at its end. */
+.setup-chip.chain .v { white-space: normal; }
 /* The model's chip is a button: it opens the saved models under it. */
 .model-menu { position: relative; display: flex; min-width: 0; }
 button.setup-chip { padding: 0; border: 0; background: none; cursor: pointer; }

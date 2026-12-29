@@ -77,8 +77,7 @@ func (r *Renderer) RenderStart(s agent.Setup, settings []Setting, example, note 
 // startLines is the start screen, headed as the live frame and the page's
 // top bar are: the title, and the page's model and search chips.
 func (r *Renderer) startLines() []string {
-	chips := "model " + r.setup.Model + " · search " + searchChip(r.setup)
-	out := []string{r.heading("DEEP RESEARCH", chips), r.rule()}
+	out := append(r.startHeading(), r.rule())
 	out = append(out, r.costNoteRows()...)
 	out = append(out, r.questionRows()...)
 	out = append(out, r.rule())
@@ -96,6 +95,24 @@ func (r *Renderer) startLines() []string {
 			}
 		}
 		out = append(out, "")
+	}
+	return out
+}
+
+// startHeading is the title with the model and search chips. A row wider than
+// the screen is clipped at its end, where a chain's last engines are named,
+// and one of them may be hosted, which gets the queries and spends credit: a
+// chain that does not fit goes under the title, in as many rows as it takes.
+func (r *Renderer) startHeading() []string {
+	model, search := "model "+r.setup.Model, "search "+searchChip(r.setup)
+	row := r.heading("DEEP RESEARCH", model+" · "+search)
+	// A frame paints all but the screen's last column.
+	if !strings.Contains(r.setup.Search, thenEngine) || dispWidth(row) <= r.width-1 {
+		return []string{row}
+	}
+	out := []string{r.heading("DEEP RESEARCH", model)}
+	for _, l := range wrapWords(search, r.width-4) {
+		out = append(out, "  "+r.T.dim(l))
 	}
 	return out
 }
@@ -236,10 +253,21 @@ func ClearScreen(w io.Writer) {
 // EndAsk erases the box's lower rule and keys, under the line just read.
 func EndAsk(w io.Writer) { _, _ = io.WriteString(w, eraseToEnd) }
 
-// searchChip names the engine and what reads the pages, without their hosts,
-// as the page's chip of that name does (web/static/js/setup.js).
+// thenEngine is what agent.Setup.Search puts before each fallback engine.
+const thenEngine = ", then "
+
+// searchChip names every engine a run may ask and what reads the pages,
+// without their hosts, as the page's chip of that name does
+// (web/static/js/setup.js). Each engine of a chain has its own host to drop:
+// cut at the first one, the chip hid the engines after it.
 func searchChip(s agent.Setup) string {
-	bare := func(v string) string { return strings.TrimSpace(strings.Split(v, " (")[0]) }
+	bare := func(v string) string {
+		engines := strings.Split(v, thenEngine)
+		for i, e := range engines {
+			engines[i] = strings.TrimSpace(strings.Split(e, " (")[0])
+		}
+		return strings.Join(engines, thenEngine)
+	}
 	switch {
 	case s.Pages == "" || s.Pages == "none" || s.Pages == "page text included":
 		return bare(s.Search)
