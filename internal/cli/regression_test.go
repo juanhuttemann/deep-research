@@ -3066,6 +3066,35 @@ func TestServedReviewKeepsAFailedImageChecksCost(t *testing.T) {
 	}
 }
 
+// The first questions are answered before there is a plan, so the page checks
+// the model with one of the question alone (checkFirstImages in plan.js).
+// Refused as a plan, it read as a model that cannot see.
+func TestServedFirstQuestionsCheckImagesWithNoPlan(t *testing.T) {
+	const body = `{"question":"Why do tides differ?","depth":{"key":"deep"},"effort":"low","sub_topics":[{"name":"Why do tides differ?"}],"cost":%s}`
+	for _, tc := range []struct {
+		name, cost string
+		wrong      bool
+		calls      int64
+	}{
+		{"passes", `{"name":"Plan","model_calls":1,"attempts":1}`, false, 2},
+		{"fails", `{"name":"Plan","model_calls":1,"attempts":1}`, true, 2},
+		{"questions with no cost", `null`, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newVisionProvider(t)
+			p.wrong.Store(tc.wrong)
+			load := reviewLoad(t, p, t.TempDir(), agent.Budget{MaxTokens: 10_000})
+			got, err := webPlan(context.Background(), load, json.RawMessage(fmt.Sprintf(body, tc.cost)), ui.SettingImages, "on")
+			if (err != nil) != tc.wrong {
+				t.Fatalf("the check answered %v; want an error: %t", err, tc.wrong)
+			}
+			if _, cost := reviewedCost(t, got); p.requests.Load() != 1 || cost == nil || cost.ModelCalls != tc.calls {
+				t.Errorf("after %d requests the cost is %+v; want one request and %d calls", p.requests.Load(), cost, tc.calls)
+			}
+		})
+	}
+}
+
 // The probe runs under the run's caps from what the plan already spent:
 // past either cap, none starts, and the review is refused as any edit is,
 // with nothing spent to hand back.

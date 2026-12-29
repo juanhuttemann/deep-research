@@ -226,7 +226,11 @@ screen with images off and the reason. "make
 the plan" from "change answers" makes the review's check first when the
 plan's images are on. If it fails, no plan is made: the answers stay on
 screen with the reason and images off, ready to be sent again, and "back to
-the plan" still has the reviewed plan.
+the plan" still has the reviewed plan. "make the plan" from the first
+questions, before there is a plan, makes the same check when images are on:
+it runs under the launch's caps, and its cost, passed or failed, goes with
+the questions' into the plan's. If it fails, the answers stay on screen in
+the same way.
 
 On the start screens, a bare `drsh` sets the caps with `/max-tokens` and
 `/max-cost-usd`, and the serve page with the "max tokens" and "max cost"

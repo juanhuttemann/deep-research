@@ -63,8 +63,9 @@ type Request struct {
 	// PlanOnly: the run ends with the changed plan.
 	Refine string `json:"refine,omitempty"`
 	// Reviewed is the start time of the run whose plan was under review when
-	// this was launched from it (the plan, a change to it, new answers): the
-	// launch takes what that review has spent from the server.
+	// this was launched from it (the plan, a change to it, new answers), or
+	// of the clarify step whose questions had the model checked for images:
+	// the launch takes what that review or check has spent from the server.
 	Reviewed string `json:"reviewed,omitempty"`
 	// Resume names an interrupted run's checkpoint in the reports
 	// directory (--resume).

@@ -189,11 +189,11 @@ async function refuseImages(was, msg, image) {
 }
 // askImages has the server check that the model now reads images, for a
 // launch made from plan: why it does not, or "", whether the check itself
-// said so (image), and what plan has cost with the check. A pass it has
-// cached costs nothing.
-async function askImages(plan) {
+// said so (image), and what plan has cost with the check, made under caps. A
+// pass it has cached costs nothing.
+async function askImages(plan, caps = reviewCaps) {
   const r = await fetch("/api/plan", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan, key: "images", value: "on", run: planStamp, ...reviewCaps }) });
+    body: JSON.stringify({ plan, key: "images", value: "on", run: planStamp, ...caps }) });
   if (!r.ok) {
     const failed = await planFailure(r);
     return { refused: failed.message || "The image check failed.", image: failed.image, cost: failed.cost };
@@ -222,14 +222,45 @@ function checkAnswersImages(c) {
     if (brief !== was) return "";
     if (got.cost) { setReviewCost(got.cost); c.cost = laterCost(c.cost, got.cost); }
     if (!got.refused) { clearImageError("brief-msg"); return ""; }
-    c.req.settings.images = "off";
-    c.refused = got.refused.replace(/\.$/, "") + ". Images are now off for this plan: make it without them, or turn them on again in its review.";
-    if (clarifyFor === c) $("clarify-msg").textContent = c.refused;
+    refuseAnswersImages(c, got.refused);
     await refuseImages(was, got.refused, got.image);
     return c.refused;
   });
   planEdits = checked;
   return checked;
+}
+// checkFirstImages is checkAnswersImages for the first questions, which no
+// plan is under review for: the check's cost goes with theirs. It is made
+// whether or not a model was picked here: one picked in another tab or a
+// terminal, or before a reload, failed the plan's own check and lost the
+// answers.
+function checkFirstImages(c) {
+  const on = () => c.req.settings?.images === "on", wanted = on();
+  if (!wanted && !c.checked) return "";
+  return c.checked = Promise.resolve(c.checked).then(async () => {
+    if (!on()) return wanted && c.refused || "";
+    uncheckedPick = false;
+    const { mode, effort } = c.req.settings;
+    // The server reads no plan without a sub-topic: the question stands in.
+    const plan = { question: c.req.question, depth: { key: mode || "" }, effort: effort || "",
+      sub_topics: [{ name: c.req.question }], cost: c.cost };
+    let got;
+    try { got = await askImages(plan, capsOf(c.req)); } catch { got = { refused: "The server did not answer.", cost: null }; }
+    c.cost = laterCost(c.cost, got.cost);
+    if (!got.refused) return "";
+    // These questions go on without images, but the start screen's may be
+    // on: discarded to, it makes its own check of the model.
+    uncheckedPick = true;
+    return refuseAnswersImages(c, got.refused);
+  });
+}
+// refuseAnswersImages turns images off for the plan the questions c will
+// make, and says there why: msg is the check's reason.
+function refuseAnswersImages(c, msg) {
+  c.req = { ...c.req, settings: { ...c.req.settings, images: "off" } };
+  c.refused = msg.replace(/\.$/, "") + ". Images are now off for this plan: make it without them, or turn them on again in its review.";
+  if (clarifyFor === c) $("clarify-msg").textContent = c.refused;
+  return c.refused;
 }
 // editsApplied waits, for a launch from the review, until the edits made
 // before it are in the plan. A picked model that fails the check meanwhile
@@ -609,12 +640,15 @@ $("clarify-back").onclick = () => {
 // answers gives. handoff is the launch made the moment the clarify step
 // ends, which may find its slot still held (launchAfter).
 async function launchPlan(req, answers, msg, handoff) {
-  const from = clarifyFor, again = !handoff && from && from.review;
+  const from = clarifyFor;
+  const imagesOn = () => from.review ? brief?.report?.images : req.settings?.images === "on";
   let text = "", settings;
   try {
     do {
-      if (again) {
-        const refused = await unlessCancelled(checkAnswersImages(from));
+      if (!handoff) {
+        // A pick still being saved is the model the plan would run on.
+        if (modelPick) await unlessCancelled(modelPick);
+        const refused = await unlessCancelled(from.review ? checkAnswersImages(from) : checkFirstImages(from));
         if (clarifyFor !== from) return;
         if (refused) throw new Error(refused);
         answers.cost = from.cost;
@@ -623,11 +657,12 @@ async function launchPlan(req, answers, msg, handoff) {
       // Left for the review or the start screen while it waited.
       if (!handoff && clarifyFor !== from) return;
       // A model picked during either wait is checked before the plan goes out.
-    } while (again && uncheckedPick && brief?.report?.images);
+    } while (!handoff && uncheckedPick && imagesOn());
     const body = { question: req.question, settings, domains: req.domains || [], plan_only: true, answers, ...capsOf(req) };
     if (req.revisit && req.revisit.length) body.revisit = req.revisit;
-    // Answered again from the review: what it spent goes with the answers.
-    if (from && from.review) body.reviewed = planStamp;
+    // What a review or an image check of the questions spent goes with the
+    // answers.
+    if (!handoff && (from.review || from.checked)) body.reviewed = planStamp;
     const r = handoff ? await launchAfter(body) : await postRun(body);
     if (r.ok) return;
     text = (await r.text()).trim();
