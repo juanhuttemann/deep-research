@@ -222,7 +222,7 @@ func TestDoctorShowsModelFallbacks(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	for _, want := range []string{"\n✓ fallback backup-a: b via 127.0.0.1 answers", "\n! fallback backup-b: b via 127.0.0.1: ",
-		`→ replace it with: echo "$KEY" | drsh login --provider backup-b --model b --key-stdin (`} {
+		`→ replace it with: echo "$KEY" | drsh login --provider backup-b --model b --key-stdin --keep-model`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)
 		}
@@ -252,8 +252,7 @@ func TestDoctorFixReplacesARejectedBackupKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, command, ok := strings.Cut(checkNamed(t, r, "fallback").Fix, `echo "$KEY" | drsh `)
-	command, _, end := strings.Cut(command, " (")
-	if !ok || !end {
+	if !ok {
 		t.Fatalf("no command in the fix: %+v", r.Checks)
 	}
 	if out, err := runLoginCLI(t, "good\n", strings.Fields(command)...); err != nil {

@@ -116,7 +116,7 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # OPENAI_MODEL=openrouter/free
 # Optional backup OpenAI-compatible providers tried in order when the primary
 # provider fails or hits a daily cap (store each provider's key with
-# "drsh login", then switch back to your primary with "drsh model"). Unset,
+# "drsh login --keep-model", which leaves your model as it is). Unset,
 # no backup provider is called:
 # DEEP_RESEARCH_MODEL_FALLBACK=nvidia,google-ai-studio
 # Or Claude: your subscription via Claude Code (claude auth login), with this

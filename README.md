@@ -231,9 +231,9 @@ your Claude subscription through Claude Code,
   requests). `drsh doctor` shows how many free requests your key has left
   today.
 - **Backup providers (`model_fallback`):** to keep running past a daily cap,
-  rate limit or outage, store keys for backup providers with `drsh login`
-  (for example free keys for `nvidia` or `google-ai-studio`, then switch back
-  to your primary with `drsh model`) and set
+  rate limit or outage, store keys for backup providers with
+  `drsh login --keep-model` (for example free keys for `nvidia` or
+  `google-ai-studio`), which leaves your primary model as it is, and set
   [`model_fallback`](docs/configuration.md#falling-back-to-another-model-provider)
   (e.g. `DEEP_RESEARCH_MODEL_FALLBACK=nvidia,google-ai-studio`). Each key
   stays bound to its own endpoint.

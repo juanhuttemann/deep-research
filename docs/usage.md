@@ -1258,6 +1258,7 @@ The model step of [`setup`](#setup) alone.
 ```bash
 drsh login              # pick a model, paste its provider's key if it needs one
 drsh login --new-key    # the same, replacing the stored key
+drsh login --keep-model # store a provider's key and keep the model runs use now
 drsh model              # the same picker; for switching models
 drsh logout openrouter  # remove a stored key
 drsh logout exa         # or a search service's
@@ -1275,15 +1276,17 @@ that address is used. "Custom endpoint" takes a base URL and lists its
 echo "$KEY" | drsh login --provider openrouter --model openrouter/free --key-stdin
 drsh login --provider ollama --model qwen3.5:4b
 echo "" | drsh login --provider custom --base-url http://localhost:8000/v1 --model qwen --key-stdin
+echo "$KEY" | drsh login --provider nvidia --key-stdin --keep-model   # a model_fallback backup's key
 ```
 
 | Flag | Meaning |
 | ---- | ------- |
 | `--new-key` | ask for the key even when one is stored |
 | `--provider` | provider ID (`ollama` for a local Ollama, `custom` for your own endpoint) |
-| `--model` | model ID |
+| `--model` | model ID; with `--keep-model` it is only used to check the key, and may be left out for a provider that has a default model |
 | `--base-url` | endpoint for `--provider custom`, or for `ollama` when it is not at `http://localhost:11434/v1`; refused for any other provider, whose endpoint is fixed |
 | `--key-stdin` | read the key from stdin; without it the stored or environment key is used, and `ollama` needs none |
+| `--keep-model` | check and store the key without changing the selected model, for a [`model_fallback`](configuration.md#falling-back-to-another-model-provider) backup. Each provider keeps one key, so one for another `custom` or `ollama` address is refused when it would replace the key the selected model uses |
 
 Where the files go: [configuration.md](configuration.md#stored-keys-drsh-login).
 

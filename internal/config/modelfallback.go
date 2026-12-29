@@ -131,7 +131,7 @@ func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model st
 		key = auth.NoKey
 	}
 	if key == "" {
-		return "", fmt.Errorf("config: model_fallback: %s has no stored API key — store one with \"drsh login --provider %s --model %s\" (then switch back with \"drsh model\"), or remove %s from model_fallback",
+		return "", fmt.Errorf("config: model_fallback: %s has no stored API key — store one with: echo \"$KEY\" | drsh login --provider %s --model %s --key-stdin --keep-model — or remove %s from model_fallback",
 			p.ID, p.ID, model, p.ID)
 	}
 	return key, nil

@@ -32,15 +32,18 @@ func loginCmd() *cobra.Command {
 			"auth.json, readable only by you. The stored key wins over OPENAI_API_KEY and\n" +
 			"ANTHROPIC_API_KEY, which remain the fallback.\n\n" +
 			"Without a terminal: echo \"$KEY\" | drsh login --provider openrouter --model openrouter/free --key-stdin\n" +
-			"Ollama needs no key: drsh login --provider ollama --model <id>",
+			"Ollama needs no key: drsh login --provider ollama --model <id>\n\n" +
+			"A key for a model_fallback backup, leaving the model runs use as it is:\n" +
+			"echo \"$KEY\" | drsh login --provider nvidia --key-stdin --keep-model",
 		Args: cobra.NoArgs,
 		RunE: runLogin,
 	}
 	cmd.Flags().Bool("new-key", false, "ask for the key even when one is stored for the provider")
 	cmd.Flags().String("provider", "", "provider ID, for a scripted login (with --model, and --key-stdin to give a key)")
-	cmd.Flags().String("model", "", "model ID, for a scripted login")
+	cmd.Flags().String("model", "", "model ID, for a scripted login; with --keep-model, the provider's default when left out")
 	cmd.Flags().String("base-url", "", "endpoint of the custom provider, or of ollama when not on localhost:11434, for a scripted login; refused for any other")
 	cmd.Flags().Bool("key-stdin", false, "read the key from stdin instead of asking for it")
+	cmd.Flags().Bool("keep-model", false, "store the key only, and keep the model runs use now (for a model_fallback backup)")
 	return cmd
 }
 
@@ -50,7 +53,7 @@ func modelCmd() *cobra.Command {
 		Short: "switch to another model, of any provider",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return pickAndSave(cmd, setup.Options{})
+			return pickAndSave(cmd, setup.Options{}, save)
 		},
 	}
 }
@@ -69,7 +72,23 @@ func runLogin(cmd *cobra.Command, _ []string) error {
 		return scriptedLogin(cmd, p)
 	}
 	newKey, _ := cmd.Flags().GetBool("new-key")
-	return pickAndSave(cmd, setup.Options{NewKey: newKey})
+	return pickAndSave(cmd, setup.Options{NewKey: newKey}, loginSaver(cmd))
+}
+
+// saver stores what a login chose and says so on out and errOut.
+type saver func(out, errOut io.Writer, st loginState, res setup.Result) error
+
+// loginSaver is what login saves with: the key alone under --keep-model.
+func loginSaver(cmd *cobra.Command) saver {
+	if keepsModel(cmd) {
+		return saveKeyOnly
+	}
+	return save
+}
+
+func keepsModel(cmd *cobra.Command) bool {
+	keep, _ := cmd.Flags().GetBool("keep-model")
+	return keep
 }
 
 // loadCatalog is swapped out by tests, which must not reach Catwalk.
@@ -129,16 +148,23 @@ func loadLoginState(ctx context.Context) (loginState, error) {
 		env: env, loadErr: loadErr, search: env, searchErr: loadErr, degoog: degoog, degoogErr: degoogErr}, nil
 }
 
-// pickAndSave runs the picker and saves what it returns.
-func pickAndSave(cmd *cobra.Command, opts setup.Options) error {
-	return pickAndSaveTo(cmd, cmd.OutOrStdout(), cmd.ErrOrStderr(), opts)
+// runPicker is swapped out by tests: the picker reads the process's own
+// terminal, not the command's streams.
+var runPicker = setup.Run
+
+// pickAndSave runs the picker and saves what it returns with store.
+func pickAndSave(cmd *cobra.Command, opts setup.Options, store saver) error {
+	return pickAndSaveTo(cmd, cmd.OutOrStdout(), cmd.ErrOrStderr(), opts, store)
 }
 
 // pickAndSaveTo is pickAndSave saying what was saved to out and errOut.
-func pickAndSaveTo(cmd *cobra.Command, out, errOut io.Writer, opts setup.Options) error {
+func pickAndSaveTo(cmd *cobra.Command, out, errOut io.Writer, opts setup.Options, store saver) error {
 	if !isTerminal(cmd.InOrStdin()) || !isTerminal(cmd.OutOrStdout()) {
-		return errors.New("the picker needs a terminal; script it with:" +
-			" echo \"$KEY\" | drsh login --provider <id> --model <id> --key-stdin")
+		script := " echo \"$KEY\" | drsh login --provider <id> --model <id> --key-stdin"
+		if keepsModel(cmd) {
+			script += " --keep-model"
+		}
+		return errors.New("the picker needs a terminal; script it with:" + script)
 	}
 	ctx := cmd.Context()
 	if ctx == nil {
@@ -161,11 +187,11 @@ func pickAndSaveTo(cmd *cobra.Command, out, errOut io.Writer, opts setup.Options
 		return checkSelection(ctx, st, sel, key)
 	}
 	opts.ListModels = modelLister(st)
-	res, ok, err := setup.Run(ctx, opts)
+	res, ok, err := runPicker(ctx, opts)
 	if err != nil || !ok {
 		return err
 	}
-	return save(out, errOut, st, res)
+	return store(out, errOut, st, res)
 }
 
 // isTerminal reports whether v is a terminal; a command's streams are
@@ -322,6 +348,39 @@ func save(out, errOut io.Writer, st loginState, res setup.Result) error {
 	return nil
 }
 
+// saveKeyOnly stores the key and leaves model.json as it is, or missing: a
+// model_fallback backup needs a key, not to become the model runs use.
+func saveKeyOnly(out, errOut io.Writer, st loginState, res setup.Result) error {
+	sel := res.Selection
+	if res.Key == "" {
+		fmt.Fprintf(out, "%s: no new key was given, so nothing was stored; the model selection is unchanged\n", sel.Provider)
+	} else {
+		if err := keptModelKey(st, sel); err != nil {
+			return err
+		}
+		if err := st.store.Set(sel.Provider, auth.Credential{Key: res.Key, BaseURL: sel.BaseURL}); err != nil {
+			return fmt.Errorf("store key: %w", err)
+		}
+		fmt.Fprintf(out, "%s key stored in %s (readable only by you); the model selection is unchanged\n", sel.Provider, st.store.Path())
+	}
+	if res.Note != "" {
+		fmt.Fprintln(errOut, "note: "+res.Note)
+	}
+	return nil
+}
+
+// keptModelKey refuses a key for sel that would replace the one the kept
+// model uses: auth.json holds one key per provider, so a second custom or
+// Ollama address takes the first one's place.
+func keptModelKey(st loginState, sel auth.Selection) error {
+	_, from, ok := st.store.CredentialFor(st.current.BaseURL, st.current.Provider)
+	if !ok || from != sel.Provider || auth.SameEndpoint(st.current.BaseURL, sel.BaseURL) {
+		return nil
+	}
+	return fmt.Errorf("nothing saved: %s keeps one key, and the model runs use now needs the one for %s;"+
+		" without --keep-model, login switches to %s", sel.Provider, shownURL(st.current.BaseURL), shownURL(sel.BaseURL))
+}
+
 // warnOverrides names the environment variables that will win over sel: a
 // stale OPENAI_MODEL in .env would otherwise make login look broken.
 func warnOverrides(w io.Writer, sel auth.Selection) {
@@ -354,7 +413,7 @@ func overrideNote(cfg config.Config, sel auth.Selection) string {
 func scriptedLogin(cmd *cobra.Command, providerID string) error {
 	model, _ := cmd.Flags().GetString("model")
 	fromStdin, _ := cmd.Flags().GetBool("key-stdin")
-	if model == "" {
+	if model == "" && !keepsModel(cmd) {
 		return errors.New("login --provider needs --model")
 	}
 	base, _ := cmd.Flags().GetString("base-url")
@@ -373,6 +432,12 @@ func scriptedLogin(cmd *cobra.Command, providerID string) error {
 	if !ok {
 		return fmt.Errorf("unknown provider %q; known: %s", providerID, providerIDs(st.providers))
 	}
+	if model == "" {
+		model = p.DefaultModel
+	}
+	if model == "" {
+		return fmt.Errorf("login --provider %s needs --model: it has no default one to check the key with", p.ID)
+	}
 	if base != "" {
 		p.BaseURL = base
 	}
@@ -388,7 +453,7 @@ func scriptedLogin(cmd *cobra.Command, providerID string) error {
 	if err != nil {
 		return fmt.Errorf("check failed, nothing saved: %w", err)
 	}
-	return save(cmd.OutOrStdout(), cmd.ErrOrStderr(), st, setup.Result{Selection: sel, Key: key, Note: note})
+	return loginSaver(cmd)(cmd.OutOrStdout(), cmd.ErrOrStderr(), st, setup.Result{Selection: sel, Key: key, Note: note})
 }
 
 // checkBaseURLFlag refuses --base-url for a provider whose endpoint is the

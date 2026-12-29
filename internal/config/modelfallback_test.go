@@ -115,6 +115,8 @@ func TestModelFallbackValidationAndKeyIsolation(t *testing.T) {
 	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "nvidia")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "no stored API key") {
 		t.Fatalf("missing fallback key err = %v, want missing stored API key", err)
+	} else if want := `echo "$KEY" | drsh login --provider nvidia --model z-ai/glm-5.3-flash --key-stdin --keep-model`; !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want the command %s", err, want)
 	}
 	// LoadSettings (used by drsh config) still succeeds without keys.
 	cfg, err := LoadSettings()

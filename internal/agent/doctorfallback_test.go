@@ -75,7 +75,7 @@ func TestDoctorChecksEachModelFallback(t *testing.T) {
 		t.Errorf("good = %+v, want %+v", got[0], want)
 	}
 	for i, want := range []struct{ detail, fix string }{
-		{"badkey: ", `echo "$KEY" | drsh login --provider badkey --model b --key-stdin`},
+		{"badkey: ", `echo "$KEY" | drsh login --provider badkey --model b --key-stdin --keep-model`},
 		{"gone: ", "check that 127.0.0.1 is running"},
 		{"unpulled: b is not in the model list", "pull or load the model"},
 		{"busy: ", "try again later"},

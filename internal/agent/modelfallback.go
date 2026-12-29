@@ -260,7 +260,7 @@ func rejectedFallbackKey(provider, model, apiKey, reason string) error {
 // on stdin: login --provider asks for none and ignores --new-key, so without
 // it the rejected key would be used again.
 func newFallbackKey(provider, model string) string {
-	return fmt.Sprintf(`replace it with: echo "$KEY" | drsh login --provider %s --model %s --key-stdin (then switch back with drsh model)`,
+	return fmt.Sprintf(`replace it with: echo "$KEY" | drsh login --provider %s --model %s --key-stdin --keep-model`,
 		provider, safeModelLabel(model))
 }
 

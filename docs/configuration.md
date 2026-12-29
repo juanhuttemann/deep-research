@@ -280,12 +280,12 @@ model_fallback:
   - google-ai-studio:gemini-3.5-flash
 ```
 
-Store each backup provider's key once with `drsh login` (picking `nvidia` for a
-free key from <https://build.nvidia.com> or `google-ai-studio` for a free key
-from <https://aistudio.google.com/apikey>, or scripted with
-`drsh login --provider nvidia --model z-ai/glm-5.3-flash --key-stdin`); because
-`drsh login` also sets that provider active, switch back to your primary
-afterward with `drsh model` (local `ollama:<model>` needs no key). Every key
+Store each backup provider's key once with `drsh login --keep-model` (picking
+`nvidia` for a free key from <https://build.nvidia.com> or `google-ai-studio`
+for a free key from <https://aistudio.google.com/apikey>, or scripted with
+`echo "$KEY" | drsh login --provider nvidia --key-stdin --keep-model`). With
+`--keep-model` your primary model stays selected; without it, `drsh login`
+switches to the backup. A local `ollama:<model>` needs no key. Every key
 stays bound to its own endpoint and is never sent to another provider, and
 fallback requests never forward primary custom headers or organization/project
 headers. When a provider fails, drsh rests it (2 minutes for rate limits,

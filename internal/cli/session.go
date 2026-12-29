@@ -617,7 +617,7 @@ func chooseModel(cmd *cobra.Command, noColor bool, out io.Writer) error {
 	case i < 0 || (i == 0 && ok):
 		return nil
 	case i == len(sels):
-		return pickAndSaveTo(cmd, out, out, setup.Options{})
+		return pickAndSaveTo(cmd, out, out, setup.Options{}, save)
 	}
 	if err := auth.SaveSelection(dir, sels[i]); err != nil {
 		return err

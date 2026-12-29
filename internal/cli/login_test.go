@@ -710,3 +710,133 @@ func TestSetupSaysTheKeyWasNotVerified(t *testing.T) {
 		t.Errorf("err = %v:\n%s", err, out.String())
 	}
 }
+
+// backupAt adds a catalog provider "backup" at base, whose default model is
+// model, and returns the bytes of a model.json holding another selection.
+func backupAt(t *testing.T, dir, base, model string) (before []byte) {
+	t.Helper()
+	ps := append(catalog.Embedded(), catalog.Provider{ID: "backup", Name: "Backup", Transport: catalog.TransportOpenAI,
+		BaseURL: base, DefaultModel: model, Models: []catalog.Model{{ID: model}}})
+	loadCatalog = func(context.Context) []catalog.Provider { return ps } // loginEnv restores it
+	if err := auth.SaveSelection(dir, auth.Selection{Provider: catalog.OpenRouterID, Transport: catalog.TransportOpenAI,
+		BaseURL: "https://openrouter.ai/api/v1", Model: "openrouter/free"}); err != nil {
+		t.Fatal(err)
+	}
+	return modelJSON(t, dir)
+}
+
+// modelJSON is model.json as it is on disk; nil when there is none.
+func modelJSON(t *testing.T, dir string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, auth.ModelFile))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestScriptedKeepModel: storing a backup provider's key made that provider
+// the one runs use.
+func TestScriptedKeepModel(t *testing.T) {
+	login := []string{"login", "--provider", "backup", "--key-stdin", "--keep-model"}
+	t.Run("stores the key only", func(t *testing.T) {
+		dir, base := loginEnv(t, "sk-good")
+		before := backupAt(t, dir, base, "qwen")
+		t.Setenv("OPENAI_MODEL", "from-env")
+		out, err := runLoginCLI(t, "sk-good\n", login...)
+		if err != nil {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+		if k := storedKey(t, dir, "backup"); k != "sk-good" {
+			t.Errorf("stored %q", k)
+		}
+		if after := modelJSON(t, dir); !bytes.Equal(after, before) {
+			t.Errorf("model.json = %s, want %s", after, before)
+		}
+		if !strings.Contains(out, "model selection is unchanged") || strings.Contains(out, "using ") || strings.Contains(out, "overrides") {
+			t.Errorf("out:\n%s", out)
+		}
+	})
+	t.Run("no selection before", func(t *testing.T) {
+		dir, base := loginEnv(t, "sk-good")
+		if out, err := runLoginCLI(t, "sk-good", "login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin", "--keep-model"); err != nil {
+			t.Fatalf("login: %v\n%s", err, out)
+		}
+		if b := modelJSON(t, dir); b != nil || storedKey(t, dir, "custom") != "sk-good" {
+			t.Errorf("model.json = %s, want none and the key stored", b)
+		}
+	})
+	t.Run("no new key", func(t *testing.T) {
+		dir, base := loginEnv(t, "sk-good")
+		before := backupAt(t, dir, base, "qwen")
+		if _, err := runLoginCLI(t, "sk-good", login...); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runLoginCLI(t, "", "login", "--provider", "backup", "--keep-model")
+		if err != nil || !strings.Contains(out, "nothing was stored") || !bytes.Equal(modelJSON(t, dir), before) {
+			t.Errorf("err = %v, out:\n%s", err, out)
+		}
+	})
+}
+
+// TestScriptedKeepModelRefusals: nothing is written when the key, the
+// provider or the model does not hold up.
+func TestScriptedKeepModelRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name, key, model, want string
+		args                   []string
+	}{
+		{"rejected key", "sk-bad", "qwen", "nothing saved", []string{"--provider", "backup"}},
+		{"default model not served", "sk-good", "gone", "nothing saved", []string{"--provider", "backup"}},
+		{"given model not served", "sk-good", "qwen", "nothing saved", []string{"--provider", "backup", "--model", "gone"}},
+		{"unknown provider", "sk-good", "qwen", `unknown provider "nope"`, []string{"--provider", "nope"}},
+		{"no default model", "sk-good", "qwen", "needs --model", []string{"--provider", "ollama"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, base := loginEnv(t, "sk-good")
+			before := backupAt(t, dir, base, tc.model)
+			_, err := runLoginCLI(t, tc.key, append([]string{"login", "--key-stdin", "--keep-model"}, tc.args...)...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %q", err, tc.want)
+			}
+			if _, err := os.Stat(filepath.Join(dir, auth.AuthFile)); err == nil {
+				t.Error("auth.json was written")
+			}
+			if after := modelJSON(t, dir); !bytes.Equal(after, before) {
+				t.Errorf("model.json = %s, want %s", after, before)
+			}
+		})
+	}
+	loginEnv(t, "k")
+	if _, err := runLoginCLI(t, "k", "login", "--provider", "nvidia", "--key-stdin"); err == nil || !strings.Contains(err.Error(), "needs --model") {
+		t.Errorf("without --keep-model: err = %v, want --model required", err)
+	}
+}
+
+// TestKeepModelLeavesTheKeptModelItsKey: auth.json holds one key per
+// provider, so a key for a second custom address would take the first one's
+// place and leave the kept model with none. Its own address takes a new key.
+func TestKeepModelLeavesTheKeptModelItsKey(t *testing.T) {
+	dir, base := loginEnv(t, "sk-good")
+	custom := func(base string, more ...string) error {
+		_, err := runLoginCLI(t, "sk-good", append([]string{"login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin"}, more...)...)
+		return err
+	}
+	if err := custom(base); err != nil {
+		t.Fatal(err)
+	}
+	other := strings.Replace(base, "127.0.0.1", "localhost", 1)
+	if err := custom(other, "--keep-model"); err == nil || !strings.Contains(err.Error(), "nothing saved") {
+		t.Errorf("another address: err = %v, want it refused", err)
+	}
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := store.Get("custom"); c.BaseURL != base {
+		t.Errorf("the key is now for %s, want %s", c.BaseURL, base)
+	}
+	if err := custom(base, "--keep-model"); err != nil {
+		t.Errorf("the same address: %v", err)
+	}
+}
