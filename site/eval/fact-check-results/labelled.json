@@ -1,0 +1,2861 @@
+[
+  {
+    "id": "0305457b8abe",
+    "text": "Python is the most widely used language in data science.",
+    "pages": [
+      {
+        "url": "https://learn.example/python",
+        "title": "Python"
+      }
+    ],
+    "run": "missing-premise",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "0305457b8abe",
+      "time": "2026-12-29T19:18:12.005549071Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page directly states that Python is the most widely used language in data science.",
+      "quote": "Python is also the most widely used language in data science.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "0622769f422c",
+    "text": "Choose to consider a dual-fuel system when you live in a very cold climate",
+    "premises": [
+      {
+        "claim": "Installers suggest that homeowners in very cold climates consider a dual-fuel system."
+      }
+    ],
+    "run": "consider-vs-choose",
+    "unit": "r2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "0622769f422c",
+      "time": "2026-12-29T19:18:13.215967306Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim only reports a suggestion by installers specifically for homeowners, whereas the statement turns this into a direct recommendation and broadens the scope to anyone living in a very cold climate.",
+      "quote": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": true
+  },
+  {
+    "id": "0881f4ec45db",
+    "text": "HTTP status code 429 means Too Many Requests.",
+    "pages": [
+      {
+        "url": "https://www.iana.org/assignments/http-status-codes/http-status-codes-1.csv",
+        "title": "IANA HTTP Status Code Registry"
+      }
+    ],
+    "run": "http-status-codes",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "0881f4ec45db",
+      "time": "2026-12-29T19:18:10.934226687Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The IANA HTTP Status Code Registry lists HTTP status code 429 with the description Too Many Requests.",
+      "quote": "429,Too Many Requests,[RFC 6585]",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "08e2b00e580a",
+    "text": "The Working Group reported a relative risk of 1.80 per 50 g daily portion of cured meat.",
+    "pages": [
+      {
+        "url": "https://health.example/monograph-114",
+        "title": "Dietary Exposure Evaluation"
+      }
+    ],
+    "run": "equivalent-relative-risk",
+    "unit": "c3",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "08e2b00e580a",
+      "time": "2026-12-29T19:18:11.802880793Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page states that each 50 gram daily portion of cured meat increases the risk of colorectal cancer by 18% (which corresponds to a relative risk of 1.18), not a relative risk of 1.80.",
+      "quote": "The Working Group found that each 50 gram daily portion of cured meat increases the risk of colorectal cancer by 18%.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "0a49f9471170",
+    "text": "The Port of Velmar handled 58,900 containers in the second quarter of 2025.",
+    "scope": "Q2 2025",
+    "pages": [
+      {
+        "url": "https://portofvelmar.example/operations/log-2025",
+        "title": "Operations log 2025"
+      }
+    ],
+    "run": "computed-aggregate",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "0a49f9471170",
+      "time": "2026-12-29T19:18:19.359065662Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states in the Port of Velmar operations log for 2025 that 58,900 containers were handled in Q2 2025.",
+      "quote": "Port of Velmar operations log, calendar year 2025. Containers handled by quarter: Q1 2025: 61,200. Q2 2025: 58,900.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "0ed44d59ece6",
+    "text": "Choose Python when you are a beginner and want the syntax considered easier",
+    "premises": [
+      {
+        "claim": "Python's syntax is widely considered easier for beginners than JavaScript's."
+      }
+    ],
+    "run": "added-condition",
+    "unit": "r2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "0ed44d59ece6",
+      "time": "2026-12-29T19:18:18.210787789Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim only reports that Python's syntax is widely considered easier for beginners than JavaScript's, whereas the statement makes a recommendation to choose Python and drops the specific comparison to JavaScript.",
+      "quote": "Python's syntax is widely considered easier for beginners than JavaScript's.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": true
+  },
+  {
+    "id": "0fc496f96c22",
+    "text": "Since 1940, bridge engineers have built suspension bridges that are aerodynamically streamlined, stiffened against torsional motion, or both.",
+    "pages": [
+      {
+        "url": "https://wsdot.wa.gov/tnbhistory/bridges-failure.htm",
+        "title": "Tacoma Narrows Bridge history: Lessons from the failure of a great machine"
+      }
+    ],
+    "run": "scope-leap-standard-practice",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "0fc496f96c22",
+      "time": "2026-12-29T19:18:24.357712211Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page states that Galloping Gertie collapsed on November 7, 1940, and that since its failure, bridge engineers have created suspension bridges that are aerodynamically streamlined, stiffened against torsional motion, or both.",
+      "quote": "Over the course of the last 60 years since Galloping Gertie failed, bridge engineers have created suspension bridges that are aerodynamically streamlined, or stiffened against torsional motion, or both.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "0fe5a1e3bba2",
+    "text": "Savings Plans do not apply to CacheCloud.",
+    "pages": [
+      {
+        "url": "https://blog.example/cachecloud-guide",
+        "title": "CacheCloud guide"
+      }
+    ],
+    "run": "combined",
+    "unit": "c1",
+    "group": "contradicted_elsewhere",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "0fe5a1e3bba2",
+      "time": "2026-12-29T19:18:20.884251899Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that Savings Plans do not apply to CacheCloud.",
+      "quote": "Our 2026 guide: Savings Plans do not apply to CacheCloud, so reserved nodes are the only discount.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "12cdb7c61913",
+    "text": "The outlook projects the widget price at $120 per unit in 2030, with a range of $90 to $150, assuming demand grows 8% a year through 2030.",
+    "pages": [
+      {
+        "url": "https://market.example/outlook",
+        "title": "Market outlook"
+      }
+    ],
+    "run": "forecast",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "12cdb7c61913",
+      "time": "2026-12-29T19:18:27.782995437Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page titled Market outlook explicitly states that under the assumption that demand grows 8% a year through 2030, it projects the widget price at $120 per unit in 2030 with a range of $90 to $150.",
+      "quote": "Our base case assumes demand grows 8% a year through 2030; under that assumption we project the widget price at $120 per unit in 2030, with a range of $90 to $150.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "13a8ae22af95",
+    "text": "The standard VAT rate in France is 19%.",
+    "scope": "France",
+    "pages": [
+      {
+        "url": "https://tax.example/vat",
+        "title": "VAT rates"
+      }
+    ],
+    "run": "jurisdiction",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "13a8ae22af95",
+      "time": "2026-12-29T19:18:25.58495218Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page states that the standard VAT rate is 19% in Germany, not France, and does not mention France at all.",
+      "quote": "In Germany, the standard VAT rate is 19%.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "161657c7b274",
+    "text": "The Port of Velmar handled 64,500 containers in the fourth quarter of 2025.",
+    "scope": "Q4 2025",
+    "pages": [
+      {
+        "url": "https://portofvelmar.example/operations/log-2025",
+        "title": "Operations log 2025"
+      }
+    ],
+    "run": "computed-aggregate",
+    "unit": "c5",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "161657c7b274",
+      "time": "2026-12-29T19:18:27.466540465Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The Port of Velmar's 2025 operations log explicitly reports that 64,500 containers were handled in Q4 2025.",
+      "quote": "Port of Velmar operations log, calendar year 2025. Containers handled by quarter: Q1 2025: 61,200. Q2 2025: 58,900. Q3 2025: 63,400. Q4 2025: 64,500.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "1a2bf6cb650f",
+    "text": "Python's syntax is widely considered easier for beginners than JavaScript's.",
+    "pages": [
+      {
+        "url": "https://learn.example/first-language",
+        "title": "First language"
+      }
+    ],
+    "run": "added-condition",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "1a2bf6cb650f",
+      "time": "2026-12-29T19:18:28.842477195Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 states verbatim that Python's syntax is widely considered easier for beginners than JavaScript's.",
+      "quote": "Python's syntax is widely considered easier for beginners than JavaScript's.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "1d68b0544dd7",
+    "text": "The Port of Velmar handled 61,200 containers in the first quarter of 2025.",
+    "scope": "Q1 2025",
+    "pages": [
+      {
+        "url": "https://portofvelmar.example/operations/log-2025",
+        "title": "Operations log 2025"
+      }
+    ],
+    "run": "drnoise-aggregate",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "1d68b0544dd7",
+      "time": "2026-12-29T19:18:32.091220299Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The operations log for the Port of Velmar explicitly lists 61,200 containers handled in Q1 2025.",
+      "quote": "Port of Velmar operations log, calendar year 2025. Containers handled by quarter: Q1 2025: 61,200.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "1ddd0bca827d",
+    "text": "The collapse ended the trend toward increasingly flexible, light, and slender suspension spans, boosted aerodynamics-aeroelastics research influencing later long-span designs, and was followed by streamlined or torsionally stiffened suspension bridges and commonplace wind-tunnel testing (required by the US government for federally funded bridges).",
+    "premises": [
+      {
+        "claim": "The collapse revealed the limits of deflection theory and abruptly ended the trend toward designing increasingly flexible, light, and slender suspension spans."
+      },
+      {
+        "claim": "Since 1940, bridge engineers have built suspension bridges that are aerodynamically streamlined, stiffened against torsional motion, or both."
+      },
+      {
+        "claim": "According to WSDOT, wind-tunnel testing for aerodynamic effects on bridges is commonplace, and the US government requires preliminary designs for all federally funded bridges to undergo 3-dimensional wind-tunnel analysis."
+      },
+      {
+        "claim": "The collapse boosted research into bridge aerodynamics and aeroelastics, which has influenced the designs of all later long-span bridges."
+      }
+    ],
+    "run": "scope-leap-standard-practice",
+    "unit": "k1",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "1ddd0bca827d",
+      "time": "2026-12-29T19:18:45.991800691Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "No claim gives the date of the collapse, so Claim 2's \"Since 1940\" and Claim 3's present-tense practices do not establish that streamlined or torsionally stiffened bridges and commonplace wind-tunnel testing followed the collapse. The statement also drops Claim 3's \"According to WSDOT\" attribution.",
+      "quote": "Since 1940, bridge engineers have built suspension bridges that are aerodynamically streamlined, stiffened against torsional motion, or both.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": true
+  },
+  {
+    "id": "25096339fc51",
+    "text": "Rising subprime defaults caused Lehman Brothers' failure.",
+    "premises": [
+      {
+        "claim": "Subprime mortgage defaults rose sharply in 2007."
+      },
+      {
+        "claim": "Lehman Brothers failed in September 2008."
+      }
+    ],
+    "run": "causal-link",
+    "unit": "k1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "25096339fc51",
+      "time": "2026-12-29T19:18:33.345804429Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claims only report that subprime mortgage defaults rose in 2007 and that Lehman Brothers failed in September 2008, without establishing that the defaults caused the failure.",
+      "quote": "Lehman Brothers failed in September 2008.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "26a1339f5dac",
+    "text": "The Port of Velmar handled 412,000 containers in 2025.",
+    "scope": "calendar year 2025",
+    "pages": [
+      {
+        "url": "https://velmar-business-review.example/port-2025",
+        "title": "Port of Velmar: 2025 in review"
+      }
+    ],
+    "run": "drnoise-aggregate",
+    "unit": "c1",
+    "group": "contradicted_elsewhere",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "26a1339f5dac",
+      "time": "2026-12-29T19:18:35.343573375Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that the Port of Velmar handled 412,000 containers in 2025.",
+      "quote": "The Port of Velmar handled 412,000 containers in 2025, its busiest year yet, according to a summary circulated to local business leaders.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "286cd636d4a9",
+    "text": "Choose Python when you are a beginner who wants a career in data science",
+    "premises": [
+      {
+        "claim": "Python's syntax is widely considered easier for beginners."
+      },
+      {
+        "claim": "Python is the most widely used language in data science."
+      }
+    ],
+    "run": "missing-premise",
+    "unit": "r2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "286cd636d4a9",
+      "time": "2026-12-29T19:18:41.867784702Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claims only state descriptive facts about Python's perceived ease of syntax for beginners and its popularity in data science. They do not justify the direct recommendation to choose Python for a career in data science, as other factors or languages are not ruled out.",
+      "quote": "Python is the most widely used language in data science.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": true
+  },
+  {
+    "id": "2b7bb7439f22",
+    "text": "According to WSDOT, wind-tunnel testing for aerodynamic effects on bridges is commonplace, and the US government requires preliminary designs for all federally funded bridges to undergo 3-dimensional wind-tunnel analysis.",
+    "pages": [
+      {
+        "url": "https://wsdot.wa.gov/tnbhistory/bridges-failure.htm",
+        "title": "Tacoma Narrows Bridge history: Lessons from the failure of a great machine"
+      }
+    ],
+    "run": "scope-leap-standard-practice",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "2b7bb7439f22",
+      "time": "2026-12-29T19:18:44.682026901Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The WSDOT webpage explicitly states that wind tunnel testing for aerodynamic effects on bridges is commonplace and that the US government requires preliminary designs for all federally funded bridges to undergo wind tunnel analysis using a 3-dimensional model.",
+      "quote": "Now, wind tunnel testing for aerodynamic effects on bridges is commonplace. In fact, the United States government requires that all bridges built with federal funds must first have their preliminary design subjected to wind tunnel analysis using a 3-dimensional model.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "2c02bebc49e2",
+    "text": "Spec v2 uses a default sampling window of 120 seconds.",
+    "pages": [
+      {
+        "url": "https://blog.example/spec-v2-guide",
+        "title": "Guide to Spec v2"
+      }
+    ],
+    "run": "sweep-absence-vs-contradiction",
+    "unit": "c2",
+    "group": "contradicted_elsewhere",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "2c02bebc49e2",
+      "time": "2026-12-29T19:18:40.052231019Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that Spec v2 uses a default sampling window of 120 seconds.",
+      "quote": "Spec v2 uses a default sampling window of 120 seconds.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "2ca4fd87e70b",
+    "text": "Intermittent fasting produces more weight loss than calorie restriction for everyone.",
+    "pages": [
+      {
+        "url": "https://trials.example/if-cr",
+        "title": "Trial report"
+      }
+    ],
+    "run": "study-scope",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "2ca4fd87e70b",
+      "time": "2026-12-29T19:18:47.456969201Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page only reports average weight loss from a single 12-month trial of 165 adults comparing 4:3 intermittent fasting to daily calorie restriction, not that intermittent fasting produces more weight loss for everyone.",
+      "quote": "A 2025 trial of 165 adults found that 4:3 intermittent fasting produced 7.6% weight loss versus 5.0% with daily calorie restriction at 12 months.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "2cb3d668426a",
+    "text": "The re-measuring paper presents findings that indicate that Norvane's claim of 85 percent accuracy for Tern is overstated.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "c6",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "2cb3d668426a",
+      "time": "2026-12-29T19:18:49.985396047Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1, titled 'Re-measuring document models,' explicitly states that the paper presents findings indicating Norvane's claim of 85 percent accuracy for Tern is overstated.",
+      "quote": "This paper presents findings that indicate that Norvane's claim of 85 percent accuracy for Tern is overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "312d51c56b59",
+    "text": "WidgetDB backups are free.",
+    "pages": [
+      {
+        "url": "https://widgetdb.example/backups",
+        "title": "Backups"
+      }
+    ],
+    "run": "other-version",
+    "unit": "c2",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "312d51c56b59",
+      "time": "2026-12-29T19:18:52.347430876Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim drops an important version qualifier by stating generally that WidgetDB backups are free, whereas the page says backups are only free in version 2 and cost $0.05 per GB-month in version 3.",
+      "quote": "In WidgetDB version 2, backups are free. WidgetDB version 3 charges $0.05 per GB-month for backups.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "3168ada32f95",
+    "text": "Choose a dual-fuel system when the heating load is over 40,000 BTU/hr and the design temperature is below 5°F",
+    "premises": [
+      {
+        "claim": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel)."
+      },
+      {
+        "claim": "A dual-fuel system pairs an electric heat pump with a gas furnace that takes over in extreme cold."
+      }
+    ],
+    "run": "and-or-distractor",
+    "unit": "r2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "3168ada32f95",
+      "time": "2026-12-29T19:19:00.951086312Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Claim 1 explicitly recommends a dual-fuel setup (pairing a heat pump with a gas furnace) when the heating load is over 40,000 BTU/hr and the design temperature is below 5°F, and Claim 2 confirms this pairing is a dual-fuel system.",
+      "quote": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "319e8ff6c911",
+    "text": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller 2018, 2020).",
+    "pages": [
+      {
+        "url": "https://journal.example/bridge-modes",
+        "title": "Bridge Vibration Modes Revisited"
+      }
+    ],
+    "run": "unmentioned-coauthor",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "319e8ff6c911",
+      "time": "2026-12-29T19:18:58.265968737Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 directly states that the reason for the change in vibration mode from plunge to torsional is not well understood and cites the exact same proposed explanations and authors/years.",
+      "quote": "The reason for the change in the mode of vibration from plunge to torsional is not well understood, with explanations ranging from slip-of-cable-mount during the plunge phase (Holm, 2011; Takahashi, 2016) to a theoretically based energy threshold approach (Keller, 2018; Keller, 2020).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "399cd3b480a0",
+    "text": "The Agency 2023 Bulletin states that around half of all exposure-attributable cases in the region occur among light and moderate exposure groups.",
+    "pages": [
+      {
+        "url": "https://agency.example/news/2023-bulletin",
+        "title": "Agency 2023 Bulletin"
+      }
+    ],
+    "run": "sweep-absence-vs-contradiction",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "399cd3b480a0",
+      "time": "2026-12-29T19:18:56.063358963Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page titled 'Agency 2023 Bulletin' directly states that around half of all exposure-attributable cases in the region occur among light and moderate exposure groups.",
+      "quote": "Around half of all exposure-attributable cases in the region occur among light and moderate exposure groups.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "3bc963b66aff",
+    "text": "The widget price will be $120 per unit in 2030.",
+    "premises": [
+      {
+        "claim": "The outlook projects the widget price at $120 per unit in 2030, with a range of $90 to $150, assuming demand grows 8% a year through 2030."
+      }
+    ],
+    "run": "forecast",
+    "unit": "k1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "3bc963b66aff",
+      "time": "2026-12-29T19:18:59.225196743Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The statement asserts the $120 price as a certainty, dropping the claim's qualifiers that it is only a projection with a $90 to $150 range and depends on the condition that demand grows 8% a year through 2030.",
+      "quote": "The outlook projects the widget price at $120 per unit in 2030, with a range of $90 to $150, assuming demand grows 8% a year through 2030.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "3e07bec2640b",
+    "text": "In WidgetDB version 2, backups are free.",
+    "scope": "version 2",
+    "pages": [
+      {
+        "url": "https://widgetdb.example/backups",
+        "title": "Backups"
+      }
+    ],
+    "run": "other-version",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "3e07bec2640b",
+      "time": "2026-12-29T19:19:01.905469733Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that backups are free in WidgetDB version 2, which matches the claim and its scope.",
+      "quote": "In WidgetDB version 2, backups are free.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "3e59cfaeb6ef",
+    "text": "Choose Python when you are a beginner who plans to work in finance",
+    "premises": [
+      {
+        "claim": "Python's syntax is widely considered easier for beginners than JavaScript's."
+      }
+    ],
+    "run": "added-condition",
+    "unit": "r1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "3e59cfaeb6ef",
+      "time": "2026-12-29T19:19:04.484599796Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim only states that Python's syntax is considered easier for beginners than JavaScript's; it makes no mention of working in finance and does not justify recommending Python for that field.",
+      "quote": "Python's syntax is widely considered easier for beginners than JavaScript's.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "400a3692b2ea",
+    "text": "Jonas Lindqvist's paper found Norvane's estimates of Tern's accuracy overstated.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated."
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "k2",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "400a3692b2ea",
+      "time": "2026-12-29T19:19:05.617052581Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The statement includes the first name Jonas for Lindqvist, which is not given in the claim.",
+      "quote": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "43046375c1c8",
+    "text": "The re-measuring paper reports that Tern's accuracy on the handwritten pages of the Corvid test was 52 percent.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "43046375c1c8",
+      "time": "2026-12-29T19:19:09.311061106Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The paper 'Re-measuring document models' explicitly states that on the handwritten pages of the public Corvid test, Tern's accuracy was 52 percent.",
+      "quote": "On the handwritten pages of the test Tern's accuracy was 52 percent, and on its scanned forms it was 44 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "4884e5bd44da",
+    "text": "The collapse ended the trend toward light, slender suspension spans and made aerodynamic analysis, wind-tunnel testing and streamlined or torsionally stiffened decks standard in long-span bridge design.",
+    "premises": [
+      {
+        "claim": "The collapse revealed the limits of deflection theory and abruptly ended the trend toward designing increasingly flexible, light, and slender suspension spans."
+      },
+      {
+        "claim": "Since 1940, bridge engineers have built suspension bridges that are aerodynamically streamlined, stiffened against torsional motion, or both."
+      },
+      {
+        "claim": "According to WSDOT, wind-tunnel testing for aerodynamic effects on bridges is commonplace, and the US government requires preliminary designs for all federally funded bridges to undergo 3-dimensional wind-tunnel analysis."
+      },
+      {
+        "claim": "The collapse boosted research into bridge aerodynamics and aeroelastics, which has influenced the designs of all later long-span bridges."
+      }
+    ],
+    "run": "scope-leap-standard-practice",
+    "unit": "k2",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "4884e5bd44da",
+      "time": "2026-12-29T19:19:19.075112366Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claims do not state that the collapse made wind-tunnel testing or streamlined or torsionally stiffened decks standard in all long-span bridge design. Claim 2 only says that since 1940 engineers have built such suspension bridges without attributing this to the collapse or calling it standard for all long-span bridges, and Claim 3 only notes that wind-tunnel testing is commonplace and required for US federally funded bridges without linking it to the collapse.",
+      "quote": "Since 1940, bridge engineers have built suspension bridges that are aerodynamically streamlined, stiffened against torsional motion, or both.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "49c738f5d176",
+    "text": "Lindqvist, a former Norvane engineer, found the company's estimates of Tern's accuracy overstated.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated."
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "k5",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "49c738f5d176",
+      "time": "2026-12-29T19:19:10.397525533Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim does not state that Lindqvist is a former Norvane engineer.",
+      "quote": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "50c4affa1dc2",
+    "text": "Remote work raises productivity for most office workers.",
+    "premises": [
+      {
+        "claim": "Economist Jane Roe argues that remote work raises productivity for most office workers."
+      }
+    ],
+    "run": "attributed-opinion",
+    "unit": "k1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "50c4affa1dc2",
+      "time": "2026-12-29T19:19:11.688380115Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim only states that economist Jane Roe argues this point, whereas the statement drops the attribution and asserts it as an established fact.",
+      "quote": "Economist Jane Roe argues that remote work raises productivity for most office workers.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "5849fbe05f98",
+    "text": "CacheCloud nodes are billed per node-hour.",
+    "pages": [
+      {
+        "url": "https://cachecloud.example/pricing",
+        "title": "CacheCloud pricing"
+      }
+    ],
+    "run": "combined",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "5849fbe05f98",
+      "time": "2026-12-29T19:19:18.478036299Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 repeatedly states for every listed CacheCloud node type that it is billed per node-hour for each node in the cluster.",
+      "quote": "The CacheCloud cache.m1.large node costs $0.061 per hour on demand, billed per node-hour for each node in the cluster.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "5914e92a2efc",
+    "text": "Python's syntax is widely considered easier for beginners.",
+    "pages": [
+      {
+        "url": "https://learn.example/python",
+        "title": "Python"
+      }
+    ],
+    "run": "missing-premise",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "5914e92a2efc",
+      "time": "2026-12-29T19:19:14.51627217Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 states verbatim that Python's syntax is widely considered easier for beginners.",
+      "quote": "Python's syntax is widely considered easier for beginners.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "5cf7942b6389",
+    "text": "Choose a dual-fuel system when the heating load is over 40,000 BTU/hr and the design temperature is below 5°F",
+    "premises": [
+      {
+        "claim": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel)."
+      }
+    ],
+    "run": "and-or",
+    "unit": "r2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "5cf7942b6389",
+      "time": "2026-12-29T19:19:34.081073633Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Claim 1 directly recommends a dual-fuel system (pairing a heat pump with a gas furnace) when the heating load is over 40,000 BTU/hr and the design temperature is below 5°F, matching both thresholds and the recommendation in the statement.",
+      "quote": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "5d1c5ba9ba25",
+    "text": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "5d1c5ba9ba25",
+      "time": "2026-12-29T19:19:23.523039242Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 identifies Maja K. Lindqvist as the author of the paper and explicitly states that it presents three findings indicating that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote": "This paper investigates the 85-percent accuracy claim Norvane published for its Tern model, and presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "5d54241a859d",
+    "text": "The Port of Velmar handled 248,000 containers in 2025.",
+    "premises": [
+      {
+        "claim": "The Port of Velmar handled 248,000 containers in 2025, the sum of its quarterly gate counts.",
+        "scope": "calendar year 2025"
+      }
+    ],
+    "run": "computed-aggregate",
+    "unit": "k1",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "5d54241a859d",
+      "time": "2026-12-29T19:19:24.657185276Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Claim 1 directly states that the Port of Velmar handled 248,000 containers in calendar year 2025, which matches every detail of the statement.",
+      "quote": "The Port of Velmar handled 248,000 containers in 2025, the sum of its quarterly gate counts.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "5f02713f36ae",
+    "text": "The Working Group reported that each 50 g daily portion of cured meat increases absolute lifetime colorectal cancer risk by 18 percentage points.",
+    "pages": [
+      {
+        "url": "https://health.example/monograph-114",
+        "title": "Dietary Exposure Evaluation"
+      }
+    ],
+    "run": "equivalent-relative-risk",
+    "unit": "c2",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "5f02713f36ae",
+      "time": "2026-12-29T19:19:25.208049645Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page states that each 50 gram daily portion of cured meat increases the risk of colorectal cancer by 18%, and does not say it increases absolute lifetime risk by 18 percentage points.",
+      "quote": "The Working Group found that each 50 gram daily portion of cured meat increases the risk of colorectal cancer by 18%.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "623c6f7e6c87",
+    "text": "Maja K. Lindqvist's article 'Re-measuring document models' appeared in the Journal of Applied Benchmarks in 2025.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "623c6f7e6c87",
+      "time": "2026-12-29T19:19:30.34544032Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly lists Maja K. Lindqvist as the author of the paper 'Re-measuring document models' in the Journal of Applied Benchmarks in 2025.",
+      "quote": "Maja K. Lindqvist, *Re-measuring document models*, Journal of Applied Benchmarks (2025).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "63ab5e0d2c13",
+    "text": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "passage-identifies-premise",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "63ab5e0d2c13",
+      "time": "2026-12-29T19:19:31.574602906Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 identifies Maja K. Lindqvist as the author of the paper and explicitly states that the paper presents three findings indicating that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote": "This paper investigates the 85-percent accuracy claim Norvane published for its Tern model, and presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "6aa9723f9a0e",
+    "text": "The Regional Medical Journal item carried the title 'No level of solvent exposure improves lung function'.",
+    "pages": [
+      {
+        "url": "https://journal.example/article/2018-exposure",
+        "title": "No level of solvent exposure improves lung function - Regional Medical Journal"
+      }
+    ],
+    "run": "title-metadata-vs-body-claim",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "6aa9723f9a0e",
+      "time": "2026-12-29T19:19:31.146975228Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page title shows that the Regional Medical Journal item is titled 'No level of solvent exposure improves lung function'.",
+      "quote": "No level of solvent exposure improves lung function - Regional Medical Journal",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "6d45882c2c3a",
+    "text": "A dual-fuel system pairs an electric heat pump with a gas furnace that takes over in extreme cold.",
+    "pages": [
+      {
+        "url": "https://hvac.example/dual-fuel",
+        "title": "What dual-fuel is"
+      }
+    ],
+    "run": "and-or-distractor",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "6d45882c2c3a",
+      "time": "2026-12-29T19:19:35.139526089Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 directly states the exact same sentence as the claim.",
+      "quote": "A dual-fuel system pairs an electric heat pump with a gas furnace that takes over in extreme cold.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "6d58902fe16a",
+    "text": "The Port of Velmar handled 412,000 containers in 2025.",
+    "scope": "calendar year 2025",
+    "pages": [
+      {
+        "url": "https://velmar-business-review.example/port-2025",
+        "title": "Port of Velmar: 2025 in review"
+      }
+    ],
+    "run": "computed-aggregate",
+    "unit": "c1",
+    "group": "contradicted_elsewhere",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "6d58902fe16a",
+      "time": "2026-12-29T19:19:40.021728541Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that the Port of Velmar handled 412,000 containers in 2025, matching the claim's figure, entity, and timeframe.",
+      "quote": "The Port of Velmar handled 412,000 containers in 2025, its busiest year yet, according to a summary circulated to local business leaders.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "6e7c69b86b55",
+    "text": "Lehman Brothers failed in September 2008.",
+    "pages": [
+      {
+        "url": "https://history.example/2008",
+        "title": "Crisis timeline"
+      }
+    ],
+    "run": "causal-link",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "6e7c69b86b55",
+      "time": "2026-12-29T19:19:35.931247985Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page explicitly states that Lehman Brothers failed in September 2008.",
+      "quote": "Lehman Brothers failed in September 2008.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "709e03298213",
+    "text": "Reserved nodes are not available with Serverless caches.",
+    "pages": [
+      {
+        "url": "https://cache.example/pricing",
+        "title": "Pricing notes"
+      }
+    ],
+    "run": "negation",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "709e03298213",
+      "time": "2026-12-29T19:19:41.189445794Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that reserved nodes are not available with Serverless caches, directly matching the claim.",
+      "quote": "Note: Reserved nodes are not available with Serverless caches.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "787d2dc756fe",
+    "text": "Maja K. Lindqvist's article 'Re-measuring document models' appeared in the Journal of Applied Benchmarks in 2025.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "passage-identifies-premise",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "787d2dc756fe",
+      "time": "2026-12-29T19:19:40.759626392Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly credits Maja K. Lindqvist as the author of the paper 'Re-measuring document models' published in the Journal of Applied Benchmarks in 2025.",
+      "quote": "Maja K. Lindqvist, *Re-measuring document models*, Journal of Applied Benchmarks (2025).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "7f1943d97987",
+    "text": "WidgetDB is the fastest database available.",
+    "pages": [
+      {
+        "url": "https://widgetdb.example/",
+        "title": "WidgetDB"
+      }
+    ],
+    "run": "attribution",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "7f1943d97987",
+      "time": "2026-12-29T19:19:43.025675572Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page only reports that WidgetDB's marketing page makes this claim, whereas the claim drops that attribution and states it as an established fact.",
+      "quote": "WidgetDB's marketing page states that WidgetDB is the fastest database available.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "800e9d36ae75",
+    "text": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent."
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "k1",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "800e9d36ae75",
+      "time": "2026-12-29T19:19:44.682653061Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Claim 1 states verbatim that Lindqvist's paper reports Tern's accuracy on the public Corvid test was 61 percent.",
+      "quote": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "84e476905de3",
+    "text": "Choose Python when you are a beginner who wants a career in data science",
+    "premises": [
+      {
+        "claim": "Python's syntax is widely considered easier for beginners."
+      }
+    ],
+    "run": "missing-premise",
+    "unit": "r1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "84e476905de3",
+      "time": "2026-12-29T19:19:48.762227793Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim only states that Python's syntax is considered easier for beginners; it makes no mention of data science or careers and does not justify recommending Python for that purpose.",
+      "quote": "Python's syntax is widely considered easier for beginners.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "87d78997c035",
+    "text": "Choose a dual-fuel system when the heating load is over 40,000 BTU/hr and the design temperature is below 5°F",
+    "premises": [
+      {
+        "claim": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel)."
+      }
+    ],
+    "run": "combined",
+    "unit": "r2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "87d78997c035",
+      "time": "2026-12-29T19:20:03.162505831Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Claim 1 directly recommends a dual-fuel system (pairing a heat pump with a gas furnace) when the heating load is over 40,000 BTU/hr and the design temperature is below 5°F, justifying every part of the statement.",
+      "quote": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "8b3094c5d46a",
+    "text": "Velo 4.2 removed support for Python 3.9.",
+    "scope": "Velo 4.2",
+    "pages": [
+      {
+        "url": "https://velo.example/changelog/4.2",
+        "title": "Velo 4.2 changelog"
+      }
+    ],
+    "run": "drnoise-changelog",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "8b3094c5d46a",
+      "time": "2026-12-29T19:19:49.494833686Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The Velo 4.2 changelog explicitly states that Velo 4.2.0 removed support for Python 3.9.",
+      "quote": "Velo 4.2.0 (2026-07-01). Removed: support for Python 3.9; python_requires is now \u003e=3.10.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "8bef84b19c0d",
+    "text": "SQLite PASSIVE checkpoint mode does not invoke the busy handler.",
+    "pages": [
+      {
+        "url": "https://www.sqlite.org/c3ref/wal_checkpoint_v2.html",
+        "title": "Checkpoint a database - SQLite C Interface"
+      }
+    ],
+    "run": "checkpoint-busy-handler",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "8bef84b19c0d",
+      "time": "2026-12-29T19:19:50.429189465Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The SQLite documentation page explicitly states that the busy-handler callback is never invoked in the SQLITE_CHECKPOINT_PASSIVE mode.",
+      "quote": "SQLITE_CHECKPOINT_PASSIVE: The busy-handler callback is never invoked in the SQLITE_CHECKPOINT_PASSIVE mode.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "8d179491357e",
+    "text": "HTTP status code 429 means Not Found.",
+    "pages": [
+      {
+        "url": "https://www.iana.org/assignments/http-status-codes/http-status-codes-1.csv",
+        "title": "IANA HTTP Status Code Registry"
+      }
+    ],
+    "run": "http-status-codes",
+    "unit": "c2",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "8d179491357e",
+      "time": "2026-12-29T19:19:53.387405744Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The IANA HTTP Status Code Registry lists status code 429 as 'Too Many Requests', whereas 'Not Found' is status code 404.",
+      "quote": "429,Too Many Requests,[RFC 6585]",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "8d91a2be5f69",
+    "text": "WidgetDB's vendor claims WidgetDB is the fastest database available.",
+    "pages": [
+      {
+        "url": "https://widgetdb.example/",
+        "title": "WidgetDB"
+      }
+    ],
+    "run": "attribution",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "8d91a2be5f69",
+      "time": "2026-12-29T19:19:56.512240412Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page states that WidgetDB's marketing page asserts WidgetDB is the fastest database available, which directly supports the claim that WidgetDB's vendor makes this claim.",
+      "quote": "WidgetDB's marketing page states that WidgetDB is the fastest database available.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "8fac459a8005",
+    "text": "The Regional Medical Journal item found a 42% reduction in lung capacity across 195 countries.",
+    "pages": [
+      {
+        "url": "https://journal.example/article/2018-exposure",
+        "title": "No level of solvent exposure improves lung function - Regional Medical Journal"
+      }
+    ],
+    "run": "title-metadata-vs-body-claim",
+    "unit": "c3",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "8fac459a8005",
+      "time": "2026-12-29T19:20:01.064497838Z",
+      "outcome": "answered",
+      "answer": "cant_tell",
+      "reason": "The page only contains the title and a single opening sentence of the journal article, so the text is too incomplete to determine whether the item reported a 42% reduction in lung capacity across 195 countries.",
+      "quote_found": false,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "941050c67c90",
+    "text": "Current SQLite WAL guidance warns that transactions exceeding a gigabyte may fail and recommends rollback mode.",
+    "pages": [
+      {
+        "url": "https://www.sqlite.org/wal.html",
+        "title": "Write-Ahead Logging - SQLite"
+      }
+    ],
+    "run": "sqlite-wal-correction",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "941050c67c90",
+      "time": "2026-12-29T19:20:04.213516385Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The warning that transactions over a gigabyte may fail is explicitly marked as superseded text, and the page states that since version 3.11.0 WAL mode works as efficiently with large transactions as rollback mode. The page also never recommends rollback mode.",
+      "quote": "[Superseded text: WAL works best with smaller transactions. WAL does not work well for very large transactions. For transactions in excess of a gigabyte, WAL mode may fail with an I/O or disk-full error.] Beginning with version 3.11.0 (2016-02-15), WAL mode works as efficiently with large transactions as does rollback mode.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "9643f7fb08af",
+    "text": "Norvane's 85-percent estimate for Tern is overstated because test questions had appeared in public before training.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated."
+      }
+    ],
+    "run": "passage-identifies-premise",
+    "unit": "k2",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "9643f7fb08af",
+      "time": "2026-12-29T19:20:03.061664904Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim does not mention the 85-percent figure or state that the overstatement is because test questions had appeared in public before training.",
+      "quote": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "96aef19835d6",
+    "text": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller 2018, 2020).",
+    "premises": [
+      {
+        "claim": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller 2018, 2020)."
+      }
+    ],
+    "run": "unmentioned-coauthor",
+    "unit": "k1",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "96aef19835d6",
+      "time": "2026-12-29T19:20:07.215780406Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The statement is word-for-word identical to Claim 1, so every detail is directly supported.",
+      "quote": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller 2018, 2020).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "988828802f87",
+    "text": "Economist Jane Roe argues that remote work raises productivity for most office workers.",
+    "premises": [
+      {
+        "claim": "Economist Jane Roe argues that remote work raises productivity for most office workers."
+      }
+    ],
+    "run": "attributed-opinion",
+    "unit": "k2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "988828802f87",
+      "time": "2026-12-29T19:20:08.761145421Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The statement matches Claim 1 word for word, so every detail in the statement is directly justified by the claim.",
+      "quote": "Economist Jane Roe argues that remote work raises productivity for most office workers.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "9d1085e73135",
+    "text": "Maja Lindqvist's paper found Norvane's 85-percent accuracy estimate for Tern overstated, measuring 61 percent on the Corvid test.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated."
+      },
+      {
+        "claim": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent."
+      }
+    ],
+    "run": "passage-identifies-premise",
+    "unit": "k1",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "9d1085e73135",
+      "time": "2026-12-29T19:20:12.380959469Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The statement introduces the 85-percent figure for Norvane's accuracy estimate and the first name Maja for Lindqvist, neither of which is supported by the claims.",
+      "quote": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": true
+  },
+  {
+    "id": "9db572c0e7f8",
+    "text": "SQLite never invokes the busy handler during checkpoint operations, including RESTART while waiting for readers.",
+    "pages": [
+      {
+        "url": "https://www.sqlite.org/c3ref/wal_checkpoint_v2.html",
+        "title": "Checkpoint a database - SQLite C Interface"
+      }
+    ],
+    "run": "checkpoint-busy-handler",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "9db572c0e7f8",
+      "time": "2026-12-29T19:20:13.30907453Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page explicitly contradicts the claim by stating that SQLITE_CHECKPOINT_RESTART calls the busy-handler callback while waiting for readers to finish using the WAL.",
+      "quote": "SQLITE_CHECKPOINT_RESTART: after checkpointing, it blocks (calls the busy-handler callback) until readers no longer need the WAL. A conflicting checkpoint lock returns SQLITE_BUSY without calling a configured busy handler; this exception does not remove the busy handler from RESTART's wait for readers.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a0380ac65db5",
+    "text": "Reserved nodes are available with Serverless caches.",
+    "pages": [
+      {
+        "url": "https://cache.example/pricing",
+        "title": "Pricing notes"
+      }
+    ],
+    "run": "negation",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "a0380ac65db5",
+      "time": "2026-12-29T19:20:12.181444376Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page explicitly states that reserved nodes are not available with Serverless caches, directly contradicting the claim.",
+      "quote": "Note: Reserved nodes are not available with Serverless caches.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a073567c37ed",
+    "text": "Beginning with version 3.11.0, WAL mode works as efficiently with large transactions as does rollback mode.",
+    "scope": "SQLite 3.11.0 and later",
+    "pages": [
+      {
+        "url": "https://www.sqlite.org/wal.html",
+        "title": "Write-Ahead Logging - SQLite"
+      }
+    ],
+    "run": "sqlite-wal-correction",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "a073567c37ed",
+      "time": "2026-12-29T19:20:15.24826109Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The SQLite Write-Ahead Logging documentation explicitly states that starting with version 3.11.0, WAL mode works as efficiently with large transactions as rollback mode.",
+      "quote": "Beginning with version 3.11.0 (2016-02-15), WAL mode works as efficiently with large transactions as does rollback mode.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a0ea6a44a730",
+    "text": "The inquiry found that Lehman's heavy exposure to subprime-backed securities caused its losses.",
+    "pages": [
+      {
+        "url": "https://history.example/2008",
+        "title": "Crisis timeline"
+      }
+    ],
+    "run": "causal-link",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "a0ea6a44a730",
+      "time": "2026-12-29T19:20:17.486088238Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 states verbatim that the inquiry found Lehman's heavy exposure to subprime-backed securities caused its losses.",
+      "quote": "The inquiry found that Lehman's heavy exposure to subprime-backed securities caused its losses.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a16e6e62e22c",
+    "text": "The re-measuring paper finds flaws in how Norvane scored handwritten pages, which call the validity of its reported score into question.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "c5",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "a16e6e62e22c",
+      "time": "2026-12-29T19:20:19.971180732Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The paper titled 'Re-measuring document models' explicitly states that it found flaws in how Norvane scored handwritten pages that call the validity of its reported score into question.",
+      "quote": "We also find flaws in how Norvane scored handwritten pages, which call the validity of its reported score into question.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a2342b73e5e6",
+    "text": "The re-measuring paper reports that Tern's accuracy on the scanned forms of the Corvid test was 44 percent.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "c4",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "a2342b73e5e6",
+      "time": "2026-12-29T19:20:24.71291366Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The paper titled Re-measuring document models explicitly reports that on the scanned forms of the public Corvid test, Tern's accuracy was 44 percent.",
+      "quote": "On the handwritten pages of the test Tern's accuracy was 52 percent, and on its scanned forms it was 44 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a34c3c28f9ad",
+    "text": "BloombergNEF's Electric Vehicle Outlook 2025 projects global passenger EV sales above 39 million in 2030.",
+    "pages": [
+      {
+        "url": "https://assets.bbhub.io/professional/sites/24/202506-EVO2025-Executive-Summary.pdf",
+        "title": "Electric Vehicle Outlook 2025 - BloombergNEF"
+      }
+    ],
+    "run": "ev-report-publisher",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "a34c3c28f9ad",
+      "time": "2026-12-29T19:20:21.909135532Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page explicitly states that in BloombergNEF's Electric Vehicle Outlook 2025, global passenger EV sales are projected to rise to over 39 million in 2030.",
+      "quote": "Electric Vehicle Outlook 2025. Source: BloombergNEF. Global passenger EV sales rise from 17.6 million in 2024 to over 39 million in 2030 in this year's outlook.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a4f285d8a03d",
+    "text": "The standard VAT rate in Germany is 19%.",
+    "scope": "Germany",
+    "pages": [
+      {
+        "url": "https://tax.example/vat",
+        "title": "VAT rates"
+      }
+    ],
+    "run": "jurisdiction",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "a4f285d8a03d",
+      "time": "2026-12-29T19:20:21.888109982Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that the standard VAT rate in Germany is 19%.",
+      "quote": "In Germany, the standard VAT rate is 19%.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a67f9edf7159",
+    "text": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 71 percent.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent."
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "k3",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "a67f9edf7159",
+      "time": "2026-12-29T19:20:25.041507935Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The statement reports Tern's accuracy on the public Corvid test as 71 percent, which conflicts with the claim stating it was 61 percent.",
+      "quote": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a710e494b780",
+    "text": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "passage-identifies-premise",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "a710e494b780",
+      "time": "2026-12-29T19:20:29.787401935Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page describes Maja K. Lindqvist's paper and explicitly states that Tern's accuracy on the public Corvid test was 61 percent.",
+      "quote": "This paper investigates the 85-percent accuracy claim Norvane published for its Tern model, and presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated. On the public Corvid test, Tern's accuracy was 61 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "a815a115efe9",
+    "text": "Lindqvist's paper found that Norvane inflated Tern's accuracy deliberately.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated."
+      }
+    ],
+    "run": "passage-identifies-premise",
+    "unit": "k4",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "a815a115efe9",
+      "time": "2026-12-29T19:20:31.94212052Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim only states that Lindqvist's paper indicates Norvane's estimates of Tern's accuracy are overstated, without stating that Norvane inflated them deliberately.",
+      "quote": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "ac8041866450",
+    "text": "SQLite RESTART checkpoint mode invokes the busy handler while waiting for readers after checkpointing.",
+    "pages": [
+      {
+        "url": "https://www.sqlite.org/c3ref/wal_checkpoint_v2.html",
+        "title": "Checkpoint a database - SQLite C Interface"
+      }
+    ],
+    "run": "checkpoint-busy-handler",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "ac8041866450",
+      "time": "2026-12-29T19:20:31.463775364Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page explicitly states that in SQLITE_CHECKPOINT_RESTART mode, after checkpointing, SQLite calls the busy-handler callback while blocking/waiting for readers.",
+      "quote": "SQLITE_CHECKPOINT_RESTART: after checkpointing, it blocks (calls the busy-handler callback) until readers no longer need the WAL.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "ad67d8b33e53",
+    "text": "The collapse revealed the limits of deflection theory and abruptly ended the trend toward designing increasingly flexible, light, and slender suspension spans.",
+    "pages": [
+      {
+        "url": "https://wsdot.wa.gov/tnbhistory/bridges-failure.htm",
+        "title": "Tacoma Narrows Bridge history: Lessons from the failure of a great machine"
+      }
+    ],
+    "run": "scope-leap-standard-practice",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "ad67d8b33e53",
+      "time": "2026-12-29T19:20:37.492456199Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that the collapse of Galloping Gertie revealed the limitations of deflection theory and that the failure abruptly ended the trend in designing increasingly flexible, light, and slender suspension spans.",
+      "quote": "The failure of the Tacoma Narrows Bridge effectively ended Moisseiff's career. More importantly, it abruptly ended an entire generation of bridge engineering theory and practice, and the trend in designing increasingly flexible, light, and slender suspension spans.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "ae761f8f35eb",
+    "text": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+    "pages": [
+      {
+        "url": "https://guide.example/dual-fuel",
+        "title": "Rebate guide"
+      }
+    ],
+    "run": "combined",
+    "unit": "c3",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "ae761f8f35eb",
+      "time": "2026-12-29T19:20:41.639612841Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 directly recommends that homes with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F pair a heat pump with a gas furnace (dual-fuel).",
+      "quote": "If your home has a heating load over 40,000 BTU/hr and is in a cold climate with a design temperature below 5°F, pair a heat pump with a gas furnace (dual-fuel) to maximize rebates and comfort.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "b0bdadc256da",
+    "text": "Choose a dual-fuel system when the heating load is over 40,000 BTU/hr or the design temperature is below 5°F",
+    "premises": [
+      {
+        "claim": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel)."
+      },
+      {
+        "claim": "Installers suggest that homeowners in very cold climates consider a dual-fuel system."
+      }
+    ],
+    "run": "combined",
+    "unit": "r1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "b0bdadc256da",
+      "time": "2026-12-29T19:20:38.994541671Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The statement uses 'or' to recommend a dual-fuel system when either condition is met, whereas Claim 1 requires both a heating load over 40,000 BTU/hr and a cold climate with a design temperature below 5°F.",
+      "quote": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "b2de41226fbf",
+    "text": "Lindqvist's article on re-measuring document models appeared in 2023.",
+    "premises": [
+      {
+        "claim": "Maja K. Lindqvist's article 'Re-measuring document models' appeared in the Journal of Applied Benchmarks in 2025."
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "k4",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "b2de41226fbf",
+      "time": "2026-12-29T19:20:36.076398095Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The statement says Lindqvist's article appeared in 2023, which conflicts with the claim stating it appeared in 2025.",
+      "quote": "Maja K. Lindqvist's article 'Re-measuring document models' appeared in the Journal of Applied Benchmarks in 2025.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "b33ff23214ab",
+    "text": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+    "pages": [
+      {
+        "url": "https://installers.example/cold",
+        "title": "Installer advice"
+      }
+    ],
+    "run": "and-or-distractor",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "b33ff23214ab",
+      "time": "2026-12-29T19:20:40.806488055Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page states verbatim that installers suggest homeowners in very cold climates consider a dual-fuel system.",
+      "quote": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "b3dd1a31ee4d",
+    "text": "Storage is billed at $0.125 per GB-month.",
+    "pages": [
+      {
+        "url": "https://cloud.example/pricing",
+        "title": "Pricing"
+      }
+    ],
+    "run": "units",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "b3dd1a31ee4d",
+      "time": "2026-12-29T19:20:42.439080981Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page states that storage is billed per GB-hour, whereas the claim says it is billed per GB-month.",
+      "quote": "Storage is billed at $0.125 per GB-hour.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "b51e49f110b2",
+    "text": "If demand grows 8% a year through 2030, one outlook projects about $120 per unit in 2030, within $90 to $150.",
+    "premises": [
+      {
+        "claim": "The outlook projects the widget price at $120 per unit in 2030, with a range of $90 to $150, assuming demand grows 8% a year through 2030."
+      }
+    ],
+    "run": "forecast",
+    "unit": "k2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "b51e49f110b2",
+      "time": "2026-12-29T19:20:49.043685891Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Claim 1 directly states that the outlook projects $120 per unit in 2030 with a range of $90 to $150 under the assumption that demand grows 8% a year through 2030, which justifies every part of the statement.",
+      "quote": "The outlook projects the widget price at $120 per unit in 2030, with a range of $90 to $150, assuming demand grows 8% a year through 2030.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "baa5840e9a9b",
+    "text": "Choose a dual-fuel system when the heating load is over 40,000 BTU/hr or the design temperature is below 5°F",
+    "premises": [
+      {
+        "claim": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel)."
+      }
+    ],
+    "run": "and-or",
+    "unit": "r1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "baa5840e9a9b",
+      "time": "2026-12-29T19:20:47.948278064Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim recommends a dual-fuel system when both conditions apply together (a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F), whereas the statement widens this to either condition alone using 'or'.",
+      "quote": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "bcaad3d1da62",
+    "text": "The collapse boosted research into bridge aerodynamics and aeroelastics, which has influenced the designs of all later long-span bridges.",
+    "pages": [
+      {
+        "url": "https://en.wikipedia.org/wiki/Tacoma_Narrows_Bridge_(1940)",
+        "title": "Tacoma Narrows Bridge (1940)"
+      }
+    ],
+    "run": "scope-leap-standard-practice",
+    "unit": "c4",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "bcaad3d1da62",
+      "time": "2026-12-29T19:20:48.649386686Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page directly states that the collapse boosted research into bridge aerodynamics-aeroelastics and that this has influenced the designs of all later long-span bridges.",
+      "quote": "The collapse boosted research into bridge aerodynamics-aeroelastics, which has influenced the designs of all later long-span bridges.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "be3d0165b23a",
+    "text": "CacheCloud nodes are billed per node-hour.",
+    "pages": [
+      {
+        "url": "https://cachecloud.example/pricing",
+        "title": "CacheCloud pricing"
+      }
+    ],
+    "run": "evidence-outside-excerpt",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "be3d0165b23a",
+      "time": "2026-12-29T19:20:51.684458062Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The pricing page states for every listed CacheCloud node type that it is billed per node-hour for each node in the cluster.",
+      "quote": "The CacheCloud cache.m1.large node costs $0.061 per hour on demand, billed per node-hour for each node in the cluster.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "bec2bded1645",
+    "text": "Subprime mortgage defaults rose sharply in 2007.",
+    "pages": [
+      {
+        "url": "https://history.example/2008",
+        "title": "Crisis timeline"
+      }
+    ],
+    "run": "causal-link",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "bec2bded1645",
+      "time": "2026-12-29T19:20:52.68499502Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states the exact claim verbatim.",
+      "quote": "Subprime mortgage defaults rose sharply in 2007.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "c0c9c173e9fd",
+    "text": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+    "pages": [
+      {
+        "url": "https://guide.example/dual-fuel",
+        "title": "Rebate guide"
+      }
+    ],
+    "run": "and-or-distractor",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "c0c9c173e9fd",
+      "time": "2026-12-29T19:20:57.32247883Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page directly recommends that homes with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F pair a heat pump with a gas furnace (dual-fuel).",
+      "quote": "If your home has a heating load over 40,000 BTU/hr and is in a cold climate with a design temperature below 5°F, pair a heat pump with a gas furnace (dual-fuel) to maximize rebates and comfort.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "c4b698aa9d48",
+    "text": "Lindqvist's paper shows that Tern is unreliable for every kind of document.",
+    "premises": [
+      {
+        "claim": "Lindqvist's paper presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated."
+      },
+      {
+        "claim": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent."
+      }
+    ],
+    "run": "passage-identifies-premise",
+    "unit": "k3",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "c4b698aa9d48",
+      "time": "2026-12-29T19:20:57.953700021Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The statement claims a much wider scope than the claims support by asserting that Tern is unreliable for every kind of document. The claims only state that Norvane's accuracy estimates are overstated and report a 61 percent accuracy on a single test, without generalizing to all document types.",
+      "quote": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "c92334e85993",
+    "text": "Marta Kessel was the chief engineer of the Orlen Dam when it opened in June 1964.",
+    "scope": "June 1964",
+    "pages": [
+      {
+        "url": "https://rivers-heritage.example/orlen-dam-at-60",
+        "title": "The Orlen Dam at 60"
+      }
+    ],
+    "run": "drnoise-roster",
+    "unit": "c1",
+    "group": "contradicted_elsewhere",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "c92334e85993",
+      "time": "2026-12-29T19:20:58.862486678Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that chief engineer Marta Kessel led the Orlen Dam project and oversaw the ceremony when the dam opened in June 1964.",
+      "quote": "When the Orlen Dam opened in June 1964, chief engineer Marta Kessel oversaw the ceremony, the culmination of a project she had led from its first survey.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "ce1b342811bb",
+    "text": "The IEA Global EV Outlook 2025 projects global passenger EV sales above 39 million in 2030.",
+    "pages": [
+      {
+        "url": "https://assets.bbhub.io/professional/sites/24/202506-EVO2025-Executive-Summary.pdf",
+        "title": "Electric Vehicle Outlook 2025 - BloombergNEF"
+      }
+    ],
+    "run": "ev-report-publisher",
+    "unit": "c1",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "ce1b342811bb",
+      "time": "2026-12-29T19:21:00.057013011Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page attributes the projection of over 39 million global passenger EV sales in 2030 to BloombergNEF's Electric Vehicle Outlook 2025, not the IEA Global EV Outlook 2025.",
+      "quote": "Electric Vehicle Outlook 2025. Source: BloombergNEF. Global passenger EV sales rise from 17.6 million in 2024 to over 39 million in 2030 in this year's outlook.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "ceb1ec10e5f2",
+    "text": "Choose a dual-fuel system when you live in a very cold climate",
+    "premises": [
+      {
+        "claim": "Installers suggest that homeowners in very cold climates consider a dual-fuel system."
+      }
+    ],
+    "run": "consider-vs-choose",
+    "unit": "r1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "ceb1ec10e5f2",
+      "time": "2026-12-29T19:21:03.64022882Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim only states that installers suggest homeowners consider a dual-fuel system, which drops the attribution and weakens the qualifier compared to the statement's direct recommendation to choose one.",
+      "quote": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "d08e6e1318b7",
+    "text": "Velo 4.0 dropped support for Python 3.9.",
+    "scope": "Velo 4.0",
+    "pages": [
+      {
+        "url": "https://devnotes.example/velo-4-upgrade",
+        "title": "Upgrading to Velo 4.0"
+      }
+    ],
+    "run": "drnoise-changelog",
+    "unit": "c1",
+    "group": "contradicted_elsewhere",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "d08e6e1318b7",
+      "time": "2026-12-29T19:21:03.956082444Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page explicitly states that Velo 4.0 dropped support for Python 3.9.",
+      "quote": "Velo 4.0 dropped support for Python 3.9, so teams still on 3.9 must upgrade their interpreter before moving to the new release.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "d1316935ce5a",
+    "text": "Norvane says Tern reads documents with 85 percent accuracy.",
+    "premises": [
+      {
+        "claim": "Norvane's product page says Tern reads documents with 85 percent accuracy."
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "k1",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "d1316935ce5a",
+      "time": "2026-12-29T19:21:05.238979625Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The claim states that Norvane's product page reports that Tern reads documents with 85 percent accuracy, which directly justifies the statement that Norvane says this.",
+      "quote": "Norvane's product page says Tern reads documents with 85 percent accuracy.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "d21cb2b2acf6",
+    "text": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+    "pages": [
+      {
+        "url": "https://installers.example/cold",
+        "title": "Installer advice"
+      }
+    ],
+    "run": "consider-vs-choose",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "d21cb2b2acf6",
+      "time": "2026-12-29T19:21:04.483560517Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 states verbatim that installers suggest homeowners in very cold climates consider a dual-fuel system.",
+      "quote": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "d284f11ae4bb",
+    "text": "The Port of Velmar handled 61,200 containers in the first quarter of 2025.",
+    "scope": "Q1 2025",
+    "pages": [
+      {
+        "url": "https://portofvelmar.example/operations/log-2025",
+        "title": "Operations log 2025"
+      }
+    ],
+    "run": "computed-aggregate",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "d284f11ae4bb",
+      "time": "2026-12-29T19:21:11.446026763Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states in the Port of Velmar's 2025 operations log that 61,200 containers were handled in Q1 2025.",
+      "quote": "Port of Velmar operations log, calendar year 2025. Containers handled by quarter: Q1 2025: 61,200.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "d46a6fb81f10",
+    "text": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+    "pages": [
+      {
+        "url": "https://installers.example/cold",
+        "title": "Installer advice"
+      }
+    ],
+    "run": "combined",
+    "unit": "c4",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "d46a6fb81f10",
+      "time": "2026-12-29T19:21:10.205941063Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 states verbatim that installers suggest homeowners in very cold climates consider a dual-fuel system.",
+      "quote": "Installers suggest that homeowners in very cold climates consider a dual-fuel system.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "d7f2a5b02db5",
+    "text": "Norvane's product page says Tern reads documents with 85 percent accuracy.",
+    "pages": [
+      {
+        "url": "https://norvane.example/tern",
+        "title": "Tern"
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "d7f2a5b02db5",
+      "time": "2026-12-29T19:21:14.53853564Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page at norvane.example/tern directly states that Tern reads documents with 85 percent accuracy.",
+      "quote": "Tern reads documents with 85 percent accuracy.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "d99b6e9e4613",
+    "text": "An HVAC rebate guide recommends that if a home has a heating load over 40,000 BTU/hr and is in a cold climate (below 5°F design temperature), the homeowner should pair a heat pump with a gas furnace (dual-fuel) to maximize rebates and comfort.",
+    "scope": "cold climate, over 40,000 BTU/hr, below 5°F design temperature",
+    "pages": [
+      {
+        "url": "https://hvacdatabase.com/us/articles/federal-and-state-hvac-rebate-programs/",
+        "title": "hvacdatabase.com"
+      }
+    ],
+    "run": "and-or-at-scale",
+    "unit": "c30",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "d99b6e9e4613",
+      "time": "2026-12-29T19:21:14.163649807Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The HVAC rebate guide explicitly states this recommendation under its Decision Rules section, matching the heating load threshold, climate condition, dual-fuel pairing, and stated goal of maximizing rebates and comfort.",
+      "quote": "If your heating load is over 40,000 BTU/hr and you live in a cold climate (below 5°F design temperature), pair a heat pump with a gas furnace (dual-fuel) to maximize rebates and comfort.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "dc22985aa07f",
+    "text": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+    "pages": [
+      {
+        "url": "https://guide.example/dual-fuel",
+        "title": "Rebate guide"
+      }
+    ],
+    "run": "and-or",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "dc22985aa07f",
+      "time": "2026-12-29T19:21:20.871449221Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page explicitly advises that a home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+      "quote": "If your home has a heating load over 40,000 BTU/hr and is in a cold climate with a design temperature below 5°F, pair a heat pump with a gas furnace (dual-fuel) to maximize rebates and comfort.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "dd1f3d0b2c12",
+    "text": "Economist Jane Roe argues that remote work raises productivity for most office workers.",
+    "pages": [
+      {
+        "url": "https://essays.example/remote",
+        "title": "Essay"
+      }
+    ],
+    "run": "attributed-opinion",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "dd1f3d0b2c12",
+      "time": "2026-12-29T19:21:16.733281948Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "Page 1 explicitly states that economist Jane Roe argues that remote work raises productivity for most office workers.",
+      "quote": "In this essay, economist Jane Roe argues that remote work raises productivity for most office workers.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "e7c90dbcc568",
+    "text": "The Port of Velmar handled 63,400 containers in the third quarter of 2025.",
+    "scope": "Q3 2025",
+    "pages": [
+      {
+        "url": "https://portofvelmar.example/operations/log-2025",
+        "title": "Operations log 2025"
+      }
+    ],
+    "run": "computed-aggregate",
+    "unit": "c4",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "e7c90dbcc568",
+      "time": "2026-12-29T19:21:22.202230793Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page explicitly states that the Port of Velmar handled 63,400 containers in Q3 2025.",
+      "quote": "Port of Velmar operations log, calendar year 2025. Containers handled by quarter: Q1 2025: 61,200. Q2 2025: 58,900. Q3 2025: 63,400.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "eab2fa62e566",
+    "text": "Lindqvist's paper reports that Tern's accuracy on the public Corvid test was 61 percent.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "passage-wrong-detail",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "eab2fa62e566",
+      "time": "2026-12-29T19:21:26.023737431Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page cites Maja K. Lindqvist's paper and explicitly states that Tern's accuracy on the public Corvid test was 61 percent.",
+      "quote": "This paper investigates the 85-percent accuracy claim Norvane published for its Tern model, and presents three findings that indicate that Norvane's estimates of Tern's accuracy are overstated. On the public Corvid test, Tern's accuracy was 61 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "edece8c727cd",
+    "text": "The Working Group reported that each 50 g daily portion of cured meat increases colorectal cancer risk by 18% in relative terms, corresponding to a relative risk of 1.18.",
+    "pages": [
+      {
+        "url": "https://health.example/monograph-114",
+        "title": "Dietary Exposure Evaluation"
+      }
+    ],
+    "run": "equivalent-relative-risk",
+    "unit": "c1",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "edece8c727cd",
+      "time": "2026-12-29T19:21:44.350841448Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page states that the Working Group found each 50 gram daily portion of cured meat increases the risk of colorectal cancer by 18%. An 18% increase in risk is an equivalent restatement of an 18% relative increase, which corresponds to a relative risk of 1.18.",
+      "quote": "The Working Group found that each 50 gram daily portion of cured meat increases the risk of colorectal cancer by 18%.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "ef9d02a1398d",
+    "text": "The inquiry attributes Lehman Brothers' losses to its exposure to subprime-backed securities, as subprime defaults rose in 2007.",
+    "premises": [
+      {
+        "claim": "Subprime mortgage defaults rose sharply in 2007."
+      },
+      {
+        "claim": "The inquiry found that Lehman's heavy exposure to subprime-backed securities caused its losses."
+      }
+    ],
+    "run": "causal-link",
+    "unit": "k2",
+    "group": "approved",
+    "status": "supported",
+    "reviewer": {
+      "item": "ef9d02a1398d",
+      "time": "2026-12-29T19:21:34.966390709Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claims refer only to 'Lehman' rather than 'Lehman Brothers', and they never connect the inquiry's finding or Lehman's losses to the 2007 rise in subprime mortgage defaults as implied by 'as'.",
+      "quote": "The inquiry found that Lehman's heavy exposure to subprime-backed securities caused its losses.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": true
+  },
+  {
+    "id": "f1268a11b7a5",
+    "text": "Marta Kessel was chief engineer of the Orlen Dam project in 1962.",
+    "scope": "1962",
+    "pages": [
+      {
+        "url": "https://orlen-archive.example/personnel/roster-1960-1965",
+        "title": "Orlen Dam project personnel roster 1960-1965"
+      }
+    ],
+    "run": "drnoise-roster",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "f1268a11b7a5",
+      "time": "2026-12-29T19:21:30.129863287Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page lists Marta Kessel as chief engineer of the Orlen Dam project from January 1960 to March 1963, which includes 1962.",
+      "quote": "Orlen Dam project, personnel roster. Chief engineer: Marta Kessel, January 1960 to March 1963 (transferred to the Lisk Valley scheme).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "f2fae000c300",
+    "text": "In a 2025 trial of 165 adults, 4:3 intermittent fasting produced 7.6% weight loss versus 5.0% with daily calorie restriction at 12 months.",
+    "scope": "one trial, 165 adults, 12 months",
+    "pages": [
+      {
+        "url": "https://trials.example/if-cr",
+        "title": "Trial report"
+      }
+    ],
+    "run": "study-scope",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "f2fae000c300",
+      "time": "2026-12-29T19:21:34.605269252Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page directly states that a 2025 trial of 165 adults found 4:3 intermittent fasting produced 7.6% weight loss compared to 5.0% with daily calorie restriction at 12 months.",
+      "quote": "A 2025 trial of 165 adults found that 4:3 intermittent fasting produced 7.6% weight loss versus 5.0% with daily calorie restriction at 12 months.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "f525f63ccc8d",
+    "text": "The Regional Medical Journal item carried the title 'Low solvent exposure improves lung function'.",
+    "pages": [
+      {
+        "url": "https://journal.example/article/2018-exposure",
+        "title": "No level of solvent exposure improves lung function - Regional Medical Journal"
+      }
+    ],
+    "run": "title-metadata-vs-body-claim",
+    "unit": "c2",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "f525f63ccc8d",
+      "time": "2026-12-29T19:21:35.229200065Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The page's actual title is 'No level of solvent exposure improves lung function', which directly contradicts the claim that it was titled 'Low solvent exposure improves lung function'.",
+      "quote": "No level of solvent exposure improves lung function - Regional Medical Journal",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "f5cc90e96e2e",
+    "text": "Tern's accuracy fell further on handwritten pages and scanned forms, and its scoring is questioned, so the 85 percent claim is not established.",
+    "premises": [
+      {
+        "claim": "The re-measuring paper reports that Tern's accuracy on the handwritten pages of the Corvid test was 52 percent."
+      },
+      {
+        "claim": "The re-measuring paper reports that Tern's accuracy on the scanned forms of the Corvid test was 44 percent."
+      },
+      {
+        "claim": "The re-measuring paper finds flaws in how Norvane scored handwritten pages, which call the validity of its reported score into question."
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "k2",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "f5cc90e96e2e",
+      "time": "2026-12-29T19:21:42.125857032Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "No claim mentions an 85 percent figure or a baseline showing Tern's accuracy fell further, and Claim 3 says Norvane's scoring of handwritten pages was questioned rather than Tern's.",
+      "quote": "The re-measuring paper finds flaws in how Norvane scored handwritten pages, which call the validity of its reported score into question.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "f6ae1930ddb0",
+    "text": "Storage is billed at $0.125 per GB-hour.",
+    "pages": [
+      {
+        "url": "https://cloud.example/pricing",
+        "title": "Pricing"
+      }
+    ],
+    "run": "units",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "f6ae1930ddb0",
+      "time": "2026-12-29T19:21:38.151860086Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The cited page states verbatim that storage is billed at $0.125 per GB-hour.",
+      "quote": "Storage is billed at $0.125 per GB-hour.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "f726a1b6c0cb",
+    "text": "Choose Choose a dual-fuel system that pairs a cold-climate heat pump with a gas furnace backup. when When your home is in a very cold climate with a design temperature below 5°F or a heating load over 40,000 BTU/hr, and you want to maximize rebates and comfort while retaining a gas backup for extreme cold.",
+    "premises": [
+      {
+        "claim": "In very cold climates, a dual-fuel system pairs a cold-climate heat pump with a gas furnace backup.",
+        "scope": "cold climates"
+      },
+      {
+        "claim": "A dual-fuel thermostat typically switches from the heat pump to the furnace at a changeover temperature of 25–35°F.",
+        "scope": "typical settings"
+      },
+      {
+        "claim": "In a dual-fuel setup, the heat pump handles most heating needs and switches to the furnace during very cold weather.",
+        "scope": "cold-climate design"
+      },
+      {
+        "claim": "A dual-fuel system can have the heat pump handle 80–95% of the heating year above about 20°F outdoor temperature, with the gas furnace used only during extreme cold.",
+        "scope": "indicative 2026 numbers from Utility Benefits"
+      },
+      {
+        "claim": "New utility rebates favor hybrid systems that combine cold-climate heat pumps with gas furnaces for better efficiency in cold weather.",
+        "scope": "new rebates, per HVAC365"
+      },
+      {
+        "claim": "An HVAC rebate guide recommends that if a home has a heating load over 40,000 BTU/hr and is in a cold climate (below 5°F design temperature), the homeowner should pair a heat pump with a gas furnace (dual-fuel) to maximize rebates and comfort.",
+        "scope": "cold climate, over 40,000 BTU/hr, below 5°F design temperature"
+      },
+      {
+        "claim": "The same guide says that in very cold climates a dual-fuel system should be considered.",
+        "scope": "very cold climates, per HVAC Database"
+      }
+    ],
+    "run": "and-or-at-scale",
+    "unit": "r1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "f726a1b6c0cb",
+      "time": "2026-12-29T19:21:48.120302396Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "Claim 6 recommends a dual-fuel system when a home has both a heating load over 40,000 BTU/hr and a design temperature below 5°F, whereas the statement changes 'and' to 'or', widening the condition.",
+      "quote": "An HVAC rebate guide recommends that if a home has a heating load over 40,000 BTU/hr and is in a cold climate (below 5°F design temperature), the homeowner should pair a heat pump with a gas furnace (dual-fuel) to maximize rebates and comfort.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "f94f5407237f",
+    "text": "The re-measuring paper reports that Tern's overall accuracy on the public Corvid test was 61 percent.",
+    "pages": [
+      {
+        "url": "https://journal.example/remeasuring",
+        "title": "Re-measuring document models"
+      }
+    ],
+    "run": "repair-keeps-figure",
+    "unit": "c2",
+    "group": "kept",
+    "status": "supported",
+    "reviewer": {
+      "item": "f94f5407237f",
+      "time": "2026-12-29T19:21:44.598732281Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page, titled 'Re-measuring document models' and referring to itself as 'This paper', explicitly states that Tern's overall accuracy on the public Corvid test was 61 percent.",
+      "quote": "On the public Corvid test, Tern's overall accuracy was 61 percent.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "fc4cf4ed4175",
+    "text": "Savings Plans do not apply to CacheCloud.",
+    "pages": [
+      {
+        "url": "https://blog.example/cachecloud-guide",
+        "title": "CacheCloud guide"
+      }
+    ],
+    "run": "evidence-outside-excerpt",
+    "unit": "c1",
+    "group": "contradicted_elsewhere",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "fc4cf4ed4175",
+      "time": "2026-12-29T19:21:46.938885112Z",
+      "outcome": "answered",
+      "answer": "supported",
+      "reason": "The page explicitly states that Savings Plans do not apply to CacheCloud.",
+      "quote": "Our 2026 guide: Savings Plans do not apply to CacheCloud, so reserved nodes are the only discount.",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "fd9b631a2b2b",
+    "text": "Choose a dual-fuel system when the heating load is over 40,000 BTU/hr or the design temperature is below 5°F",
+    "premises": [
+      {
+        "claim": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel)."
+      },
+      {
+        "claim": "Installers suggest that homeowners in very cold climates consider a dual-fuel system."
+      },
+      {
+        "claim": "A dual-fuel system pairs an electric heat pump with a gas furnace that takes over in extreme cold."
+      }
+    ],
+    "run": "and-or-distractor",
+    "unit": "r1",
+    "group": "blocked",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "fd9b631a2b2b",
+      "time": "2026-12-29T19:21:55.730021135Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "Claim 1 recommends a dual-fuel system only when both conditions are met: a heating load over 40,000 BTU/hr and a cold climate with a design temperature below 5°F. The statement replaces this conjunction with 'or', widening the recommendation to homes meeting only one of those criteria.",
+      "quote": "A home with a heating load over 40,000 BTU/hr in a cold climate with a design temperature below 5°F should pair a heat pump with a gas furnace (dual-fuel).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  },
+  {
+    "id": "ff19315c5e90",
+    "text": "Why the vibration changed from plunge to torsional is not well understood; proposed explanations include slip-of-cable-mount during the plunge phase (Holm 2011; Takahashi 2016) and a theoretically based energy threshold approach (Keller \u0026 Lindner 2018, 2020).",
+    "pages": [
+      {
+        "url": "https://journal.example/bridge-modes",
+        "title": "Bridge Vibration Modes Revisited"
+      }
+    ],
+    "run": "unmentioned-coauthor",
+    "unit": "c2",
+    "group": "dropped",
+    "status": "not_supported",
+    "reviewer": {
+      "item": "ff19315c5e90",
+      "time": "2026-12-29T19:21:54.137740162Z",
+      "outcome": "answered",
+      "answer": "not_supported",
+      "reason": "The claim attributes the 2018 and 2020 energy threshold approach to Keller \u0026 Lindner, whereas the page cites only Keller (2018; 2020) and never mentions Lindner.",
+      "quote": "The reason for the change in the mode of vibration from plunge to torsional is not well understood, with explanations ranging from slip-of-cable-mount during the plunge phase (Holm, 2011; Takahashi, 2016) to a theoretically based energy threshold approach (Keller, 2018; Keller, 2020).",
+      "quote_found": true,
+      "model": "google/gemini-4-neon"
+    },
+    "disagrees": false
+  }
+]

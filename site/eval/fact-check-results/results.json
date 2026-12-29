@@ -1,0 +1,766 @@
+{
+  "drsh_version": "0.93.0",
+  "measured_model": "deepseek/deepseek-v4.1-flash-1214",
+  "reviewer_model": "google/gemini-4-neon",
+  "reviewer_effort": "medium",
+  "review_dates": [
+    "2026-12-29"
+  ],
+  "total_usd": 7.217570544365998,
+  "runs": [
+    {
+      "id": "q01",
+      "type": "single fact",
+      "difficulty": "easy",
+      "question": "What is the melting point of gallium, and is it liquid at normal human body temperature?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 102,
+      "tokens": 68981,
+      "cost_usd": 0.007968442499999999,
+      "claims": 8,
+      "computed": 0,
+      "kept": 8,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 2,
+      "approved": 2,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q02",
+      "type": "single fact",
+      "difficulty": "easy",
+      "question": "When was Voyager 1 launched, and when did it enter interstellar space?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 115,
+      "tokens": 97672,
+      "cost_usd": 0.015716244608000002,
+      "claims": 9,
+      "computed": 0,
+      "kept": 8,
+      "dropped": {
+        "disputed": 1
+      },
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 2,
+      "approved": 2,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q03",
+      "type": "single fact",
+      "difficulty": "medium",
+      "question": "Which self-governing country first gave women the right to vote in national elections, and when?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 221,
+      "tokens": 134400,
+      "cost_usd": 0.021029081000000005,
+      "claims": 14,
+      "computed": 0,
+      "kept": 12,
+      "dropped": {
+        "disputed": 2
+      },
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 1,
+      "rewritten": 2,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q04",
+      "type": "single fact",
+      "difficulty": "medium",
+      "question": "What are the maximum lengths of a DNS label and a full domain name, and which RFC sets them?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 109,
+      "tokens": 89841,
+      "cost_usd": 0.011027027799999999,
+      "claims": 10,
+      "computed": 0,
+      "kept": 10,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q05",
+      "type": "comparison",
+      "difficulty": "medium",
+      "question": "How do the Boeing 787-9 and Airbus A350-900 compare in range, typical seating and maximum takeoff weight?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 194,
+      "tokens": 159807,
+      "cost_usd": 0.027734558399999998,
+      "claims": 19,
+      "computed": 1,
+      "kept": 18,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q06",
+      "type": "comparison",
+      "difficulty": "medium",
+      "question": "How do induction and gas cooktops compare in energy efficiency and indoor air pollution?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 238,
+      "tokens": 157230,
+      "cost_usd": 0.019598919774000002,
+      "claims": 26,
+      "computed": 0,
+      "kept": 26,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q07",
+      "type": "comparison",
+      "difficulty": "medium",
+      "question": "How do zstd and gzip compare in compression ratio and speed?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 237,
+      "tokens": 189958,
+      "cost_usd": 0.029385465952,
+      "claims": 23,
+      "computed": 0,
+      "kept": 23,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 2,
+      "rewritten": 1,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q08",
+      "type": "comparison",
+      "difficulty": "easy",
+      "question": "How do LED, compact fluorescent and halogen bulbs compare in luminous efficacy and lifetime?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 217,
+      "tokens": 133854,
+      "cost_usd": 0.017793908386,
+      "claims": 16,
+      "computed": 0,
+      "kept": 15,
+      "dropped": {
+        "partial": 1
+      },
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 2,
+      "rewritten": 0,
+      "blocked": 1,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q09",
+      "type": "contested",
+      "difficulty": "hard",
+      "question": "Does vitamin D supplementation prevent fractures in healthy older adults?",
+      "outcome": "no_report",
+      "exit_code": 1,
+      "date": "2026-12-29",
+      "right_model": false,
+      "seconds": 34,
+      "tokens": 0,
+      "cost_usd": 0.0020236228,
+      "claims": 0,
+      "computed": 0,
+      "kept": 0,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 0,
+      "approved": 0,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q10",
+      "type": "contested",
+      "difficulty": "hard",
+      "question": "Do minimum wage increases reduce employment?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 177,
+      "tokens": 120581,
+      "cost_usd": 0.018035418,
+      "claims": 18,
+      "computed": 0,
+      "kept": 18,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q11",
+      "type": "contested",
+      "difficulty": "hard",
+      "question": "Is the Dunning-Kruger effect real or a statistical artifact?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 178,
+      "tokens": 150111,
+      "cost_usd": 0.022775612100000002,
+      "claims": 22,
+      "computed": 0,
+      "kept": 22,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q12",
+      "type": "contested",
+      "difficulty": "medium",
+      "question": "Do blue-light-filtering glasses reduce digital eye strain?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 151,
+      "tokens": 82174,
+      "cost_usd": 0.013771611500000001,
+      "claims": 9,
+      "computed": 0,
+      "kept": 9,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q13",
+      "type": "numeric",
+      "difficulty": "medium",
+      "question": "What share of the world's plastic waste is recycled, according to the OECD?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 104,
+      "tokens": 65920,
+      "cost_usd": 0.0095409977,
+      "claims": 9,
+      "computed": 0,
+      "kept": 9,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q14",
+      "type": "numeric",
+      "difficulty": "medium",
+      "question": "How much did the Channel Tunnel cost compared with its original estimate, and how late did it open?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 140,
+      "tokens": 113776,
+      "cost_usd": 0.017884552874000002,
+      "claims": 14,
+      "computed": 0,
+      "kept": 13,
+      "dropped": {
+        "disputed": 1
+      },
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 2,
+      "approved": 2,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q15",
+      "type": "numeric",
+      "difficulty": "hard",
+      "question": "How many people died in the 1918 influenza pandemic, and why do estimates differ?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "medium",
+      "seconds": 239,
+      "tokens": 137931,
+      "cost_usd": 0.025527568563999996,
+      "claims": 12,
+      "computed": 0,
+      "kept": 12,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 2,
+      "approved": 1,
+      "rewritten": 1,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q16",
+      "type": "numeric",
+      "difficulty": "easy",
+      "question": "What share of Earth's water is fresh water, and how much of that is in glaciers and ice caps?",
+      "outcome": "no_report",
+      "exit_code": 1,
+      "date": "2026-12-29",
+      "right_model": false,
+      "seconds": 38,
+      "tokens": 0,
+      "cost_usd": 0.000667434,
+      "claims": 0,
+      "computed": 0,
+      "kept": 0,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 0,
+      "approved": 0,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q17",
+      "type": "recent",
+      "difficulty": "easy",
+      "question": "Who won the 2026 Nobel Prize in Physics, and for what work?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 196,
+      "tokens": 91995,
+      "cost_usd": 0.013170403508,
+      "claims": 11,
+      "computed": 0,
+      "kept": 11,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q18",
+      "type": "recent",
+      "difficulty": "medium",
+      "question": "When was Python 3.15 released, and what are its main new features?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 138,
+      "tokens": 151333,
+      "cost_usd": 0.023552689800000002,
+      "claims": 26,
+      "computed": 0,
+      "kept": 26,
+      "quote_not_found": 0,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q19",
+      "type": "recent",
+      "difficulty": "hard",
+      "question": "When do the EU AI Act's obligations for high-risk systems apply, and have those dates been delayed?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 338,
+      "tokens": 172769,
+      "cost_usd": 0.028676352800000006,
+      "claims": 17,
+      "computed": 0,
+      "kept": 12,
+      "dropped": {
+        "insufficient": 5
+      },
+      "quote_not_found": 5,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 1,
+      "rewritten": 2,
+      "blocked": 0,
+      "statements_unchecked": 0
+    },
+    {
+      "id": "q20",
+      "type": "recent",
+      "difficulty": "medium",
+      "question": "How much renewable power capacity was added worldwide in 2025, according to IRENA?",
+      "outcome": "complete",
+      "exit_code": 0,
+      "date": "2026-12-29",
+      "served_by": [
+        "deepseek/deepseek-v4.1-flash-1214"
+      ],
+      "right_model": true,
+      "confidence": "high",
+      "seconds": 175,
+      "tokens": 137009,
+      "cost_usd": 0.022464632299999995,
+      "claims": 26,
+      "computed": 1,
+      "kept": 24,
+      "dropped": {
+        "insufficient": 1
+      },
+      "quote_not_found": 1,
+      "unchecked": 0,
+      "statements": 3,
+      "approved": 3,
+      "rewritten": 0,
+      "blocked": 0,
+      "statements_unchecked": 0
+    }
+  ],
+  "labelled": {
+    "cases": 33,
+    "labels_not_asked": 3,
+    "groups": {
+      "approved": {
+        "asked": 15,
+        "supported": 9,
+        "not_supported": 6,
+        "cant_tell": 0,
+        "quote_not_found": 0,
+        "invalid": 0,
+        "disagree": 6,
+        "rate": {
+          "rate": 0.4,
+          "low": 0.19824496026274246,
+          "high": 0.6425317004565552
+        }
+      },
+      "blocked": {
+        "asked": 19,
+        "supported": 0,
+        "not_supported": 19,
+        "cant_tell": 0,
+        "quote_not_found": 0,
+        "invalid": 0,
+        "disagree": 0,
+        "rate": {
+          "rate": 0,
+          "low": 0,
+          "high": 0.16817922625956366
+        }
+      },
+      "contradicted_elsewhere": {
+        "asked": 7,
+        "supported": 7,
+        "not_supported": 0,
+        "cant_tell": 0,
+        "quote_not_found": 0,
+        "invalid": 0,
+        "disagree": 0
+      },
+      "dropped": {
+        "asked": 15,
+        "supported": 0,
+        "not_supported": 14,
+        "cant_tell": 1,
+        "quote_not_found": 0,
+        "invalid": 0,
+        "disagree": 0,
+        "rate": {
+          "rate": 0,
+          "low": 0,
+          "high": 0.21531080540298042
+        }
+      },
+      "kept": {
+        "asked": 56,
+        "supported": 56,
+        "not_supported": 0,
+        "cant_tell": 0,
+        "quote_not_found": 0,
+        "invalid": 0,
+        "disagree": 0,
+        "rate": {
+          "rate": 0,
+          "low": 0,
+          "high": 0.06419393766646092
+        }
+      }
+    }
+  },
+  "seed": "222",
+  "not_reviewable": {
+    "blocked": 1
+  },
+  "groups": {
+    "approved": {
+      "population": 43,
+      "asked": 20,
+      "supported": 12,
+      "not_supported": 8,
+      "cant_tell": 0,
+      "quote_not_found": 0,
+      "invalid": 0,
+      "disagree": 8,
+      "rate": {
+        "rate": 0.4,
+        "low": 0.21880653127178018,
+        "high": 0.6134185007652458
+      }
+    },
+    "blocked": {
+      "population": 3,
+      "asked": 3,
+      "supported": 0,
+      "not_supported": 3,
+      "cant_tell": 0,
+      "quote_not_found": 0,
+      "invalid": 0,
+      "disagree": 0,
+      "rate": {
+        "rate": 0,
+        "low": 5.551115123125783e-17,
+        "high": 0.5614970356393196
+      }
+    },
+    "blocked_premise": {
+      "population": 4,
+      "asked": 4,
+      "supported": 2,
+      "not_supported": 2,
+      "cant_tell": 0,
+      "quote_not_found": 0,
+      "invalid": 0,
+      "disagree": 0
+    },
+    "dropped": {
+      "population": 11,
+      "asked": 11,
+      "supported": 8,
+      "not_supported": 2,
+      "cant_tell": 0,
+      "quote_not_found": 1,
+      "invalid": 0,
+      "disagree": 8,
+      "rate": {
+        "rate": 0.8,
+        "low": 0.49016246912213235,
+        "high": 0.943317849062233
+      }
+    },
+    "dropped/disputed": {
+      "asked": 4,
+      "supported": 4,
+      "not_supported": 0,
+      "cant_tell": 0,
+      "quote_not_found": 0,
+      "invalid": 0,
+      "disagree": 4,
+      "rate": {
+        "rate": 1,
+        "low": 0.5101091596030786,
+        "high": 0.9999999999999999
+      }
+    },
+    "dropped/insufficient": {
+      "asked": 6,
+      "supported": 3,
+      "not_supported": 2,
+      "cant_tell": 0,
+      "quote_not_found": 1,
+      "invalid": 0,
+      "disagree": 3,
+      "rate": {
+        "rate": 0.6,
+        "low": 0.2307242794091186,
+        "high": 0.8823792268590027
+      }
+    },
+    "dropped/partial": {
+      "asked": 1,
+      "supported": 1,
+      "not_supported": 0,
+      "cant_tell": 0,
+      "quote_not_found": 0,
+      "invalid": 0,
+      "disagree": 1,
+      "rate": {
+        "rate": 1,
+        "low": 0.2065493117918027,
+        "high": 1
+      }
+    },
+    "kept": {
+      "population": 276,
+      "asked": 100,
+      "supported": 98,
+      "not_supported": 1,
+      "cant_tell": 0,
+      "quote_not_found": 1,
+      "invalid": 0,
+      "disagree": 1,
+      "rate": {
+        "rate": 0.010101010101010102,
+        "low": 0.0017853072594413884,
+        "high": 0.055015315221405195
+      }
+    },
+    "rewritten": {
+      "population": 6,
+      "asked": 6,
+      "supported": 5,
+      "not_supported": 1,
+      "cant_tell": 0,
+      "quote_not_found": 0,
+      "invalid": 0,
+      "disagree": 1,
+      "rate": {
+        "rate": 0.16666666666666666,
+        "low": 0.030053369411815023,
+        "high": 0.5635028250257673
+      }
+    }
+  }
+}

@@ -166,6 +166,38 @@ Each step keeps its state under the user cache directory (`-work` changes it)
 and continues where it stopped; a question is never launched twice. `score` writes the data to publish, without
 page text, to `site/eval/fact-check-results` (`-out` changes it).
 
+### Results: 20-question cross-model review (v0.93.0)
+
+- **Measured:** `drsh 0.93.0`, `deepseek/deepseek-v4.1-flash-1214` (default effort), self-hosted SearXNG + Firecrawl
+- **Reviewer:** `google/gemini-4-neon` (`reasoning_effort: medium`, seed `222`)
+- **Date & spend:** 2026-12-29, `$7.22` total (`$0.35` across 20 drsh runs + `$1.66` labelled calibration + `$5.21` sample review)
+- **Raw data:** [results.json](https://drsh.app/eval/fact-check-results/results.json), [sample.json](https://drsh.app/eval/fact-check-results/sample.json), [labelled.json](https://drsh.app/eval/fact-check-results/labelled.json) (repo copies in `site/eval/fact-check-results/`, no full page text)
+- **Run outcomes:** 18/20 complete (all 18 served 100% by `deepseek/deepseek-v4.1-flash-1214`, 276 kept claims, 11 dropped claims, 2 computed claims, 0 unchecked); 2 `no_report` (`q09`, `q16`, local SearXNG upstream engine rate limits).
+
+**Live sample disagreement with `google/gemini-4-neon` (144 items):**
+
+| Group | Population | Asked | Reviewer agreed | Reviewer disagreed | Disagreement rate (95% Wilson CI) | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Kept claims** (`supported`) | 276 | 100 | 98 | 1 | **1.0%** (0.2%–5.5%) | 1 reviewer quote not found |
+| **Dropped claims** (all) | 11 | 11 | 2 | 8 | **80.0%** (49.0%–94.3%) | 1 reviewer quote not found; includes 4/4 `disputed` (reviewer sees cited pages only), 1/1 `partial`, 3/5 `insufficient` (`quote_not_found`) |
+| **Blocked statements** | 3 | 3 | 3 | 0 | **0.0%** (0.0%–56.1%) | 1 blocked statement not reviewable; 4 premise-blocked statements reviewed separately (`2` supported / `2` not supported) |
+| **Rewritten statements** | 6 | 6 | 5 | 1 | **16.7%** (3.0%–56.4%) | — |
+| **Approved statements** | 43 | 20 | 12 | 8 | **40.0%** (21.9%–61.3%) | Matches the reviewer's 40.0% baseline disagreement on human-labelled `approved` cases below |
+
+**Reviewer calibration on the 33 labelled cases (`labelled.json`, 112 items):**
+
+| Labelled group | Asked | Agreed | Disagreed | Rate (95% Wilson CI) |
+| --- | --- | --- | --- | --- |
+| Kept claims | 56 | 56 | 0 | 0.0% (0.0%–6.4%) |
+| Dropped claims | 15 | 14 | 0 | 0.0% (0.0%–21.5%; 1 `cant_tell`) |
+| Blocked statements | 19 | 19 | 0 | 0.0% (0.0%–16.8%) |
+| Approved statements | 15 | 9 | 6 | 40.0% (19.8%–64.3%) |
+| Contradicted elsewhere | 7 | 7 `supported` | — | Expected: reviewer sees cited pages only |
+
+These figures measure disagreement with an AI reviewer, not ground-truth
+accuracy. See [METHOD.md](../scripts/fact-check-eval/METHOD.md) for the exact
+protocol and limits.
+
 ## Find the responsible layer
 
 1. Read the expected label and source context. If relevant evidence was never

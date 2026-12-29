@@ -93,6 +93,9 @@ func copyAssets() error {
 	for _, r := range defaultTrialRuns {
 		assets = append(assets, "eval/default-trial/"+r.file)
 	}
+	for _, f := range []string{"drsh-config.yaml", "labelled.json", "prompt-claim.md", "prompt-statement.md", "questions.json", "results.json", "sample.json"} {
+		assets = append(assets, "eval/fact-check-results/"+f)
+	}
 	for _, file := range assets {
 		if err := write(file, read("site/"+file)); err != nil {
 			return err
