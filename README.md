@@ -88,9 +88,13 @@ drsh -p "Can AI agents do real software engineering work yet?"
 nothing until you confirm. A free OpenRouter key (no card) is at
 <https://openrouter.ai/keys> ([50 requests/day and 20/min](https://openrouter.ai/docs/api_reference/limits),
 or 1,000/day after buying 10 credits — about 2 to 3 runs/day at the
-17-request planned maximum, fewer with failed searches or retries). The default [search](#search) works out of the box using public search
-instances, whose operators can see your queries; to avoid third-party
-instances, [self-host SearXNG, degoog or OpenSERP](https://drsh.app/docs/services/)
+17-request planned maximum, fewer with failed searches or retries); free
+no-card keys from [NVIDIA NIM](https://build.nvidia.com) and
+[Google AI Studio](https://aistudio.google.com/apikey) also work, directly or
+as automatic backups via [`model_fallback`](#models). The default
+[search](#search) works out of the box using public search instances, whose
+operators can see your queries; to avoid third-party instances,
+[self-host SearXNG, degoog or OpenSERP](https://drsh.app/docs/services/)
 (they still query upstream search engines).
 
 Something off? `drsh doctor` checks the model, search, and what reads pages and PDFs.
@@ -137,8 +141,8 @@ page behind it:
 
 The same configured model writes the analysis, checks claims against bounded
 excerpts of the fetched pages, and writes the report in separate calls (with
-`openrouter/free`, drsh selects from OpenRouter's live free models, so calls in
-one run can be answered by different models). For non-computed
+`openrouter/free` or `model_fallback`, calls in one run can be answered by
+different models or providers). For non-computed
 `supported` claims, code verifies each quoted passage in the stored page or
 snippet text; computed figures are checked in code. Only `supported` claims
 back the `Answer` section, blocked conclusions may be rewritten once, and all
@@ -206,26 +210,30 @@ Anthropic and other compatible providers (from
 [Catwalk](https://github.com/charmbracelet/catwalk)'s catalog),
 your Claude subscription through Claude Code,
 [Ollama](https://drsh.app/docs/ollama/), and a custom endpoint for any other
-[local model server](https://drsh.app/docs/local-models/). With a local model,
-web searches and page downloads still leave your machine.
+[local model server](https://drsh.app/docs/local-models/).
 
-The default, `openrouter/free`, costs nothing: drsh selects from OpenRouter's
-live large-context `:free` models, bounds reasoning tokens so free reasoning
-models finish within timeout, fails over past upstream rate limits or stuck
-streams, and records which model answered.
-[OpenRouter's free models](https://openrouter.ai/docs/api_reference/limits) are
-capped at 20 requests a minute and 50 a day, or 1,000 a day after buying 10
-credits (checked December 2026). The planned steps of a run with web search,
-including every recheck and one repair pass, take at most 17 model requests —
-about 2 to 3 runs a day at the 50-request cap. A run can go over that: each
-failed search adds one (the model then suggests pages), and retries,
-[report images](docs/usage.md#report-images) and more sub-topics add others.
-`drsh doctor` shows how many free requests your OpenRouter key has left today.
-To keep running past a daily cap or outage, store keys for backup free-tier
-providers with `drsh login` (for example `nvidia` or `google-ai-studio`, then
-switch back to your primary with `drsh model`) and set
-[`model_fallback`](docs/configuration.md#falling-back-to-another-model-provider)
-(e.g. `DEEP_RESEARCH_MODEL_FALLBACK=nvidia,google-ai-studio`).
+- **Free default (`openrouter/free`):** drsh selects from OpenRouter's live
+  large-context `:free` models, bounds reasoning tokens so free reasoning
+  models finish within timeout, fails over past upstream rate limits or stuck
+  streams, and records which model answered.
+  [OpenRouter's free tier](https://openrouter.ai/docs/api_reference/limits) is
+  capped at 20 requests/min and 50/day (or 1,000/day after buying 10 credits,
+  checked December 2026) — about 2 to 3 runs/day at the 17-request planned
+  maximum (retries, failed searches,
+  [report images](docs/usage.md#report-images) and extra sub-topics add
+  requests). `drsh doctor` shows how many free requests your key has left
+  today.
+- **Backup providers (`model_fallback`):** to keep running past a daily cap,
+  rate limit or outage, store keys for backup providers with `drsh login`
+  (for example free keys for `nvidia` or `google-ai-studio`, then switch back
+  to your primary with `drsh model`) and set
+  [`model_fallback`](docs/configuration.md#falling-back-to-another-model-provider)
+  (e.g. `DEEP_RESEARCH_MODEL_FALLBACK=nvidia,google-ai-studio`). Each key
+  stays bound to its own endpoint.
+- **Paid APIs, subscriptions and local servers:** pick any paid provider, your
+  Claude subscription via Claude Code, Ollama, or another OpenAI-compatible
+  local server (vLLM, LM Studio, llama.cpp). With a local model, web searches
+  and page downloads still leave your machine.
 
 ## Common commands
 
@@ -306,7 +314,7 @@ Timeouts, retries, spending caps, concurrency and every variable are in the
 - [Run deep research locally with Ollama](https://drsh.app/docs/ollama/)
 - [CLI usage: every command and flag](https://drsh.app/docs/usage/)
 - [Configuration: files, variables and defaults](https://drsh.app/docs/configuration/)
-- [Search and scraping: SearXNG, Firecrawl and hosted APIs](https://drsh.app/docs/services/)
+- [Search and scraping: public, self-hosted and hosted APIs](https://drsh.app/docs/services/)
 - [Architecture: how a run works](https://drsh.app/docs/architecture/)
 - [How drsh fact-checks AI research](https://drsh.app/docs/fact-checking/)
 
