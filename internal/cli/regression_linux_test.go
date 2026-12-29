@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 
@@ -376,5 +377,84 @@ func TestAskPromptIsColouredOnlyOnATerminalThatTakesIt(t *testing.T) {
 				t.Errorf("stdout = %q, want nothing", got)
 			}
 		})
+	}
+}
+
+// Scripted `drsh setup search` and `drsh setup scraper` coloured their check
+// and closing line whatever the output was, so a log held escape codes. Each
+// part is checked on its own: one that lost its colour on a terminal would
+// hide behind the others.
+func TestScriptedSetupColoursOnlyATerminalThatTakesIt(t *testing.T) {
+	const (
+		checking = "\x1b[2mchecking: "
+		closing  = "\x1b[2mA drsh serve already running"
+		pass     = "\x1b[32m✓"
+		fail     = "\x1b[31m✗"
+		search   = "\x1b[1msearch"
+		scraper  = "\x1b[1mscraper"
+		arrow    = "\x1b[2m→"
+	)
+	commands := []struct {
+		name    string
+		args    func(good, dead string) []string
+		fails   bool
+		printed string   // in the output, coloured or not
+		codes   []string // on a terminal that takes colour
+	}{
+		{"search passes", func(good, _ string) []string { return []string{"search", "--engine", "searxng", "--url", good} },
+			false, "✓ search", []string{checking, pass, search, closing}},
+		{"search fails", func(_, dead string) []string { return []string{"search", "--engine", "searxng", "--url", dead} },
+			true, "✗ search", []string{checking, fail, search, arrow}},
+		{"search unchecked", func(_, dead string) []string {
+			return []string{"search", "--engine", "searxng", "--url", dead, "--no-check"}
+		}, false, "A run now uses:", []string{closing}},
+		{"scraper passes", func(_, _ string) []string { return []string{"scraper", "--scraper", "direct"} },
+			false, "✓ scraper", []string{checking, pass, scraper, closing}},
+		{"scraper fails", func(_, dead string) []string { return []string{"scraper", "--scraper", "firecrawl", "--url", dead} },
+			true, "✗ scraper", []string{checking, fail, scraper}},
+		{"scraper unchecked", func(_, dead string) []string {
+			return []string{"scraper", "--scraper", "firecrawl", "--url", dead, "--no-check"}
+		}, false, "A run now uses:", []string{closing}},
+	}
+	for _, tc := range escapeCases() {
+		if tc.flag {
+			continue // setup has no --no-color
+		}
+		for _, c := range commands {
+			t.Run(tc.name+"/"+c.name, func(t *testing.T) {
+				_, good := setupEnv(t)
+				dead := deadServer(t)
+				if strings.HasPrefix(c.name, "scraper") {
+					t.Setenv("SEARXNG_URL", good)
+				}
+				t.Setenv("NO_COLOR", tc.noColor)
+				t.Setenv("TERM", tc.term)
+				out, outText := stream(t, tc.outTTY)
+				errOut, errText := stream(t, tc.errTTY)
+				cmd := New(nil)
+				cmd.SetOut(out)
+				cmd.SetErr(errOut)
+				cmd.SetArgs(append([]string{"setup"}, c.args(good, dead)...))
+				err := cmd.Execute()
+				stdout, stderr := outText(), errText()
+				if (err != nil) != c.fails {
+					t.Fatalf("err = %v, want one = %v: %q", err, c.fails, stdout)
+				}
+				if !strings.Contains(ansi.Strip(stdout), c.printed) {
+					t.Errorf("stdout lacks %q: %q", c.printed, stdout)
+				}
+				if !tc.colours && strings.Contains(stdout, "\x1b") {
+					t.Errorf("escape codes on stdout: %q", stdout)
+				}
+				if strings.Contains(stderr, "\x1b") {
+					t.Errorf("escape codes on stderr: %q", stderr)
+				}
+				for _, code := range c.codes {
+					if tc.colours && !strings.Contains(stdout, code) {
+						t.Errorf("stdout lacks %q: %q", code, stdout)
+					}
+				}
+			})
+		}
 	}
 }

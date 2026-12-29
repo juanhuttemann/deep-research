@@ -160,11 +160,11 @@ func runSetup(cmd *cobra.Command, sec sections) error {
 		return errors.New("search is off: the URLs the model suggests are fetched with the scraper already set, the built-in reader by default; to choose one, turn search on first: drsh setup search")
 	}
 	if sec.model && sec.search {
-		fmt.Fprintln(out, setup.Title("setup"))
+		fmt.Fprintln(out, styled(out, setup.Heading, "deep-research · setup"))
 		w := min(outWidth(out), 80)
 		fmt.Fprintln(out, setup.Hang("Three steps: the model that does the research, where it searches the web, "+
 			"and what reads each result's page. Nothing is saved until you confirm the review.", w, 0))
-		fmt.Fprintln(out, setup.Dim(setup.Hang("Saved in "+st.dir+"; run one part again with drsh setup model, search or scraper.", w, 0)))
+		fmt.Fprintln(out, styled(out, setup.Dim, setup.Hang("Saved in "+st.dir+"; run one part again with drsh setup model, search or scraper.", w, 0)))
 		fmt.Fprintln(out)
 	}
 	return setupLoop(ctx, out, st, setupDraft{asked: sec})
@@ -611,7 +611,7 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 	}
 	cfg, err := env.WithSearch(full, d.services.Keys, st.store)
 	if err != nil {
-		fmt.Fprintf(out, "  %s %s\n", setup.Mark("✗"), setup.Hang(err.Error(), outWidth(out), 4))
+		fmt.Fprintf(out, "  %s %s\n", styled(out, setup.Mark, "✗"), setup.Hang(err.Error(), outWidth(out), 4))
 		return false, false
 	}
 	if !cfg.SearchEnabled() {
@@ -619,7 +619,7 @@ func checkServices(ctx context.Context, out io.Writer, st loginState, d setupDra
 		// a page as the URLs the model suggests are fetched.
 		return true, false
 	}
-	fmt.Fprintln(out, setup.Dim("checking: one query to each search engine and one page read…"))
+	fmt.Fprintln(out, styled(out, setup.Dim, "checking: one query to each search engine and one page read…"))
 	fmt.Fprintln(out)
 	ok = true
 	w := outWidth(out)
@@ -669,10 +669,19 @@ func printServiceCheck(out io.Writer, c agent.Check, w int) {
 	case c.Warn:
 		mark = "!"
 	}
-	fmt.Fprintf(out, "  %s %s %s\n", setup.Mark(mark), setup.Bold(c.Name)+strings.Repeat(" ", max(8-len(c.Name), 0)), setup.Hang(c.Detail, w, checkIndent))
+	fmt.Fprintf(out, "  %s %s %s\n", styled(out, setup.Mark, mark), styled(out, setup.Bold, c.Name)+strings.Repeat(" ", max(8-len(c.Name), 0)), setup.Hang(c.Detail, w, checkIndent))
 	if c.Fix != "" && (!c.OK || c.Warn) {
-		fmt.Fprintf(out, "%s%s %s\n", strings.Repeat(" ", checkIndent), setup.Dim("→"), setup.Hang(c.Fix, w, checkIndent+2))
+		fmt.Fprintf(out, "%s%s %s\n", strings.Repeat(" ", checkIndent), styled(out, setup.Dim, "→"), setup.Hang(c.Fix, w, checkIndent+2))
 	}
+}
+
+// styled is s in style where out takes colour, else as it is: a script's setup
+// goes to a log or a pipe, which kept the escape codes.
+func styled(out io.Writer, style func(string) string, s string) string {
+	if !wantsColor(out, false) {
+		return s
+	}
+	return style(s)
 }
 
 // checkIndent is where a check's detail starts: "  ✓ search   ".
@@ -867,7 +876,7 @@ func setupDone(out io.Writer, st loginState, d setupDraft) {
 	} else {
 		fmt.Fprintln(out, "\nNext: drsh -p \"your question\"   (drsh doctor checks the whole setup again)")
 	}
-	fmt.Fprintln(out, setup.Dim("A drsh serve already running keeps its old setup until it is restarted."))
+	fmt.Fprintln(out, styled(out, setup.Dim, "A drsh serve already running keeps its old setup until it is restarted."))
 }
 
 // scriptedSearch is `setup search --engine`: the same choice, checked and

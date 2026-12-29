@@ -24,6 +24,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh setup scraper` and `drsh setup search` now start from your saved search settings when a stored key cannot be read, as with a locked password manager. They started from public SearXNG, so the check asked a public instance instead of your engine.
 - Ctrl-C while a bare `drsh` checks your question or its sources, or plans the research, now brings back the terminal's own screen instead of leaving it blank. Ending `drsh` with SIGTERM there does too.
 - The review screen of `drsh setup` now wraps to the terminal's width. In 80 columns it cut off that a hosted service may charge for the check, where the Docker files go and how to clear an environment override.
+- `drsh setup search` and `drsh setup scraper` no longer write colour codes into a pipe or a file, or when `NO_COLOR` is set or `TERM=dumb`.
 
 ## [0.92.0] - 2026-12-29
 

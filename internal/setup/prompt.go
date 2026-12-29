@@ -76,7 +76,10 @@ func (m PromptModel) View() tea.View {
 }
 
 // Title styles a prompt body's first line as the picker's titles are.
-func Title(s string) string { return newStyles().title.Render("deep-research · " + s) }
+func Title(s string) string { return Heading("deep-research · " + s) }
+
+// Heading styles a whole line as Title's is.
+func Heading(s string) string { return newStyles().title.Render(s) }
 
 // Dim styles a line as the pickers' hints are.
 func Dim(s string) string { return newStyles().dim.Render(s) }
