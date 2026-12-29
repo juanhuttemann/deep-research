@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.35.1] - 2026-12-29
+
 ### Fixed
 
 - `/research-doctor` still offers to set up search when only a `model_fallback` backup, which newer `drsh` versions list as a `fallback` line, passes its check.

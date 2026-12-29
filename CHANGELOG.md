@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-29
+
 - `drsh list --since` and `--until` limit the list, its `total` and `--totals` to a period. Both take a date (`2026-01-31`), an RFC 3339 time or an age such as `24h` or `7d`.
 - `drsh login --keep-model` checks and stores a provider's key without changing the model runs use, for `model_fallback` backups. In a script, `--model` may then be left out for a provider with a default model.
 - `drsh doctor` and `drsh doctor --only model` now check each `model_fallback` backup, with a `fallback` line for its endpoint, key and, on a local server, model and context. A broken backup is a warning with a fix while the main model passes.
