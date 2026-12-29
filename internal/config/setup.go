@@ -262,13 +262,17 @@ func firstOf(vars map[string]string, names []string) string {
 // variable sets has that value, as in WithSearch, and one a blank variable
 // hides has the default.
 func (s SearchSettings) InEffect() SearchSettings {
-	return s.inEffect(os.Getenv)
+	s, _ = s.inEffect(os.Getenv)
+	return s
 }
 
-func (s SearchSettings) inEffect(getenv func(string) string) SearchSettings {
+// inEffect is InEffect with getenv as the environment, and the keys a blank
+// variable hides: an empty setting alone does not say whether it was cleared
+// or only left out.
+func (s SearchSettings) inEffect(getenv func(string) string) (_ SearchSettings, blank map[string]bool) {
 	dst := map[string]*string{"search_engine": &s.Engine, "search_fallback": &s.Fallback, "searxng_url": &s.SearXNGURL, "degoog_url": &s.DegoogURL, "openserp_url": &s.OpenSERPURL,
 		"scraper": &s.Scraper, "firecrawl_url": &s.FirecrawlURL}
-	blank := map[string]bool{}
+	blank = map[string]bool{}
 	for _, st := range searchSettings {
 		if _, v, ok := takenVariable(getenv, false, st.key, st.env...); ok {
 			*dst[st.key] = v
@@ -289,20 +293,22 @@ func (s SearchSettings) inEffect(getenv func(string) string) SearchSettings {
 	if s.Engine == "none" { // as a load reads it
 		s.Engine = "off"
 	}
-	return s
+	return s, blank
 }
 
 // WithSearch is c as a run would resolve it once s is saved: a setting the
-// environment sets keeps the environment's value, and one s leaves empty
-// keeps c's. keys are keys typed in setup, by service, each with the address
-// it was typed for; a service without one for the address it now has gets
-// its stored key there, else the environment's or config.yaml's.
+// environment sets keeps the environment's value, one a blank variable hides
+// has the default, and one s leaves empty keeps c's. keys are keys typed in
+// setup, by service, each with the address it was typed for; a service without
+// one for the address it now has gets its stored key there, else the
+// environment's or config.yaml's.
 func (c Config) WithSearch(s SearchSettings, keys map[string]auth.Credential, store *auth.Store) (Config, error) {
 	// The variables' values too, not left as c has them: c is empty when the
 	// configuration did not load, and the check then went to another engine
 	// than the run.
-	s = s.InEffect()
+	s, blank := s.inEffect(os.Getenv)
 	c.setSearch(s)
+	c.clearSearch(blank)
 	for _, sv := range c.serviceSlots() {
 		*sv.dst = c.ServiceFallbackKey(sv.name, sv.baseURL)
 		if !c.usesService(sv.name) {
@@ -347,6 +353,24 @@ func (c *Config) setSearch(s SearchSettings) {
 	}
 	if strings.EqualFold(c.SearXNGURL, "off") || strings.EqualFold(c.SearXNGURL, "none") {
 		c.SearXNGURL = ""
+	}
+}
+
+// clearSearch gives each setting in blank what a load gives one that is not
+// set. setSearch cannot: it takes an empty setting for one left out, and kept
+// the saved address that a blank variable hides from the run. The engine is
+// not here, as its default is a value setSearch sets.
+func (c *Config) clearSearch(blank map[string]bool) {
+	if blank["search_fallback"] {
+		c.SearchFallback, c.SearchFallbackOff = "", false
+	}
+	if blank["searxng_url"] {
+		c.SearXNGURL, c.SearXNGUnset = "auto", true
+	}
+	for key, dst := range map[string]*string{"degoog_url": &c.DegoogURL, "openserp_url": &c.OpenSERPURL, "scraper": &c.Scraper, "firecrawl_url": &c.FirecrawlURL} {
+		if blank[key] {
+			*dst = ""
+		}
 	}
 }
 
@@ -436,7 +460,7 @@ func searchOverrides(s SearchSettings, envPath string, dotEnv map[string]string)
 		}
 		return dotEnv[n]
 	}
-	inEffect := s.inEffect(getenv)
+	inEffect, _ := s.inEffect(getenv)
 	var out []Override
 	for _, st := range searchSettings {
 		want := st.get(s)

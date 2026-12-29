@@ -3760,3 +3760,21 @@ func TestPickedFallbackAutoHiddenByABlankVariable(t *testing.T) {
 		t.Error("a run took the fallback, so there was nothing to warn about")
 	}
 }
+
+// With a configuration that does not load, setup's draft starts empty, and it
+// took the default a blank DEEP_RESEARCH_SEARXNG_URL leaves for a chosen auto:
+// the check asked public instances for a fallback that a run refuses.
+func TestSetupRefusesAFallbackWhoseAddressIsBlank(t *testing.T) {
+	dir, degoog := setupEnv(t)
+	const before = "search_engine: searxng\n"
+	writeSetupFile(t, dir, "config.yaml", before)
+	t.Setenv("DEEP_RESEARCH_PROVIDER", "typo")
+	t.Setenv("DEEP_RESEARCH_SEARXNG_URL", "  ")
+	out, err := runLoginCLI(t, "", "setup", "search", "--engine", "degoog", "--url", degoog, "--fallback", "searxng")
+	if err == nil || !strings.Contains(err.Error(), "nothing saved") || !strings.Contains(out, "search_fallback searxng: set SEARXNG_URL") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if got := readConfig(t, dir); got != before {
+		t.Errorf("config.yaml changed:\n%s", got)
+	}
+}

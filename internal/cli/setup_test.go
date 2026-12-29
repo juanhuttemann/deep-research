@@ -1678,3 +1678,43 @@ func TestOverrideFixFitsTheTerminal(t *testing.T) {
 		}
 	}
 }
+
+// TestScraperSetupChecksPastABlankAddress: with a DEEP_RESEARCH_FIRECRAWL_URL
+// of spaces alone the next run has no address, so the check fails without
+// asking the Firecrawl given to setup.
+func TestScraperSetupChecksPastABlankAddress(t *testing.T) {
+	dir, searxng := setupEnv(t)
+	var asked atomic.Int32
+	firecrawl := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"success":true,"data":{"markdown":"# Example Domain\n\nThis domain is for use in documentation examples."}}`)
+	}))
+	t.Cleanup(firecrawl.Close)
+	before := "search_engine: searxng\nsearxng_url: " + searxng + "\nfirecrawl_url: " + firecrawl.URL + "\n"
+	writeSetupFile(t, dir, "config.yaml", before)
+	args := []string{"setup", "scraper", "--scraper", "firecrawl", "--url", firecrawl.URL}
+
+	t.Setenv("DEEP_RESEARCH_FIRECRAWL_URL", "  ")
+	out, err := runLoginCLI(t, "", args...)
+	if err == nil || !strings.Contains(err.Error(), "nothing saved") || !strings.Contains(out, "set FIRECRAWL_URL") {
+		t.Errorf("blank: %v\n%s", err, out)
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("blank: Firecrawl was asked %d times", n)
+	}
+	if got := readConfig(t, dir); got != before {
+		t.Errorf("blank: config.yaml changed:\n%s", got)
+	}
+
+	if out, err := runLoginCLI(t, "", append(args, "--no-check")...); err != nil || readConfig(t, dir) == before {
+		t.Errorf("--no-check: %v\n%s", err, out)
+	}
+
+	// And with no variable the same Firecrawl passes, so it was the variable.
+	writeSetupFile(t, dir, "config.yaml", before)
+	_ = os.Unsetenv("DEEP_RESEARCH_FIRECRAWL_URL")
+	if out, err := runLoginCLI(t, "", args...); err != nil || asked.Load() == 0 {
+		t.Errorf("unset: %v, asked %d times\n%s", err, asked.Load(), out)
+	}
+}

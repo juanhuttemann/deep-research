@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- When the configuration does not load, `drsh setup search` now refuses SearXNG as the fallback if a `DEEP_RESEARCH_SEARXNG_URL` that holds only spaces hides its address, as a run does. The check asked public instances instead.
+
 ## [0.93.1] - 2026-12-29
 
 - `drsh serve` and `drsh demo --serve` now report a taken port in plain language naming the address and `--addr 127.0.0.1:0`, instead of the raw `bind: address already in use` error.

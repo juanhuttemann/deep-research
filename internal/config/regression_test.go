@@ -855,6 +855,91 @@ func TestSearchOverridesFollowTheLoadPastABlankVariable(t *testing.T) {
 	}
 }
 
+// searchLoaded is every setting of c that setup's draft resolves, as the
+// configuration has it: Search words some of them, and leaves out the flags.
+type searchLoaded struct {
+	engine, fallback, searxng, degoog, openserp, scraper, firecrawl string
+	fallbackOff, searxngUnset                                       bool
+}
+
+func loadedSearch(c Config) searchLoaded {
+	return searchLoaded{engine: c.SearchEngine, fallback: c.SearchFallback, searxng: c.SearXNGURL, degoog: c.DegoogURL, openserp: c.OpenSERPURL,
+		scraper: c.Scraper, firecrawl: c.FirecrawlURL, fallbackOff: c.SearchFallbackOff, searxngUnset: c.SearXNGUnset}
+}
+
+// A draft kept its base's value of a setting that a blank variable hides, an
+// address or a flag the next run does not have. The draft of the
+// saved settings has to be what a load with the same variables comes to.
+func TestDraftFollowsTheLoadPastABlankVariable(t *testing.T) {
+	full := SearchSettings{Engine: "degoog", Fallback: "searxng,openserp", SearXNGURL: "http://saved:1", SearXNGSet: true, DegoogURL: "http://saved:2",
+		OpenSERPURL: "http://saved:3", Scraper: "firecrawl", FirecrawlURL: "http://saved:4"}
+	direct := full
+	direct.Scraper = "direct"
+	public := SearchSettings{Engine: "searxng", Fallback: "off", SearXNGURL: "auto", SearXNGSet: true, Scraper: "direct"}
+	for name, c := range map[string]struct {
+		saved SearchSettings
+		blank []string
+	}{
+		"engine":                         {full, []string{"SEARCH_ENGINE"}},
+		"fallback":                       {full, []string{"SEARCH_FALLBACK"}},
+		"fallback, public SearXNG's off": {public, []string{"SEARCH_FALLBACK"}},
+		"SearXNG's address":              {full, []string{"SEARXNG_URL"}},
+		"SearXNG's chosen auto":          {public, []string{"SEARXNG_URL"}},
+		"degoog's address":               {full, []string{"DEGOOG_URL"}},
+		"OpenSERP's address":             {full, []string{"OPENSERP_URL"}},
+		"scraper":                        {direct, []string{"SCRAPER"}},
+		"scraper, no Firecrawl address":  {public, []string{"SCRAPER"}},
+		"Firecrawl's address":            {full, []string{"FIRECRAWL_URL"}},
+		"scraper and its address":        {full, []string{"SCRAPER", "FIRECRAWL_URL"}},
+		"all": {full, []string{"SEARCH_ENGINE", "SEARCH_FALLBACK", "SEARXNG_URL", "DEGOOG_URL",
+			"OPENSERP_URL", "SCRAPER", "FIRECRAWL_URL"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			savedSearch(t, c.saved)
+			before, err := LoadSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range c.blank {
+				t.Setenv(EnvPrefix+"_"+k, "  ")
+			}
+			run, err := LoadSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Over a configuration that has the values, that never loaded,
+			// and that was loaded with the variables.
+			for from, base := range map[string]Config{"saved": before, "empty": {}, "loaded": run} {
+				draft, err := base.WithSearch(c.saved, nil, auth.Empty())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, want := loadedSearch(draft), loadedSearch(run); got != want {
+					t.Errorf("from %s: the draft searches with %+v, Load with %+v", from, got, want)
+				}
+			}
+		})
+	}
+}
+
+// With no variable, a setting the draft leaves empty is one setup did not ask
+// about, not a cleared one.
+func TestDraftKeepsASettingLeftOut(t *testing.T) {
+	savedSearch(t, SearchSettings{Engine: "degoog", Fallback: "openserp", SearXNGURL: "http://saved:1", DegoogURL: "http://saved:2",
+		OpenSERPURL: "http://saved:3", Scraper: "firecrawl", FirecrawlURL: "http://saved:4"})
+	cfg, err := LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := cfg.WithSearch(SearchSettings{}, nil, auth.Empty())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := loadedSearch(draft), loadedSearch(cfg); got != want {
+		t.Errorf("draft = %+v, want %+v", got, want)
+	}
+}
+
 // The same for the model: with OPENAI_MODEL of spaces alone, a run uses the
 // saved model while setup said that OPENROUTER_MODEL overrides it.
 func TestModelOverridesFollowTheLoadPastABlankVariable(t *testing.T) {

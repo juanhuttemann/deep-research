@@ -1180,10 +1180,11 @@ or `too_large`. An error exits 1.
 | only page extraction | `drsh setup scraper` |
 
 Each step starts on your current choice. Nothing is saved until you confirm
-the review, which warns about overriding environment variables. When a stored
-key cannot be read, as with a locked password manager, the search and page
-steps still start on your saved settings; an engine whose own key is locked
-cannot be checked.
+the review, which warns about overriding environment variables. The check uses
+what a run would: a saved setting hidden by a `DEEP_RESEARCH_*` variable that
+holds only spaces counts as not set. When a stored key cannot be read, as with
+a locked password manager, the search and page steps still start on your saved
+settings; an engine whose own key is locked cannot be checked.
 
 - **Model**: any provider's model; a free check of the key and [the model](#the-model-line) follows.
 - **Web search**: public SearXNG (default), local SearXNG in Docker, your
