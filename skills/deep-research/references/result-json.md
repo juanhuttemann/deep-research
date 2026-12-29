@@ -10,9 +10,14 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | Field | Meaning |
 | --- | --- |
 | `question`, `timestamp`, `depth` | what was asked, when, at which `--mode` tier |
+| `instant` | `true` for a run in instant mode, which has no analysis or fact-check; absent otherwise. The report is one call's answer from the search, unless `error` is set: then the answer call failed or a spending cap stopped the run first, and the report is incomplete |
+| `replay` | `true` for a replay of a saved trace, or a reshape of one; `false` for an ordinary run; absent when not recorded, as in older runs |
+| `reshaped_from` | set when the report was rewritten from another run's findings (`drsh reshape`): `run` (that run's `.json`, relative to the reports directory), `id` (tells it from a later run saved under the same name) and `failed` (`true` when that run's own report call failed). Such a run keeps the other's `revisits`; its `stages`, `tokens` and `cost_usd` are the rewrite's alone. Absent for a run that did its own research |
+| `clarifications` | what the user settled before the research: a list of `question` and `answer`. An empty `question` marks a change they asked for when reviewing the plan. Absent when there were none |
 | `title` | the report's short headline, which the question is printed under; absent for a run with none (instant and older runs) |
 | `model`, `provider`, `served_by` | what wrote the report; `served_by` is what a router alias picked |
 | `domains` | sites the run was confined to (`--domains`), if any |
+| `cost_usd` | the run's estimated cost in US dollars; absent when none of its calls had a known price, which does not mean it was free |
 | `confidence` | the report's overall confidence |
 | `executive_summary`, `report` | the report text, with inline citations |
 | `error` | set when a late phase failed and the report is incomplete |
@@ -27,6 +32,8 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `source_clusters` | the distinct sites or owners behind each claim and approved statement, below |
 | `passages` | every quote the fact-check gave, below |
 | `topics` | per-topic findings with their own confidence |
+| `revisits` | how each page chosen with `--revisit` went, below. Absent for a run that chose none |
+| `stages` | what each stage took and cost, below. Absent from older runs |
 | `sub_agent_notes`, `timeline` | how the run went; rarely needed for an answer |
 
 ## `images`
@@ -95,3 +102,54 @@ is the verdict's `status`.
 is one site's or owner's; it is not a fault, as one authoritative source can
 be enough, and a higher count does not prove the sources independent. Absent
 from older runs and runs with no claims.
+
+## `revisits`
+
+One per page chosen with `--revisit`, in the order chosen:
+
+- `id`, `url`: the saved capture's ID and the page's address. `run_date` is
+  the earlier run's date, when known. `read_url` is where a redirect led, the
+  URL the run cites.
+- `outcome`: `read`, `gone`, `refused`, `unreadable`, `out_of_scope` (outside
+  the run's `domains`), `target_rejected` (an address drsh does not fetch),
+  `duplicate` (the same page as another source of the run, kept once),
+  `budget_skipped` (past the run's page budget) or `cancelled`. Only `read`
+  added the page as a source. `code` is the reader's reason for a page not
+  read, when it gave one.
+- `text`: for a `read` page, whether the extracted text is the `same` as the
+  earlier run saved, `differs`, or is `not_comparable`. `differs` does not
+  prove the page changed.
+- `text_reason`: why a text is `not_comparable`: `saved_snippet`,
+  `no_saved_text`, `saved_text_kind_unknown`, `saved_digest_missing`,
+  `reader_unknown` (the two are not both known to be the built-in reader) or
+  `reader_differs` (different versions of it).
+- `reader`, `saved_reader`: what read the page now and what read the saved
+  text, each absent when not recorded.
+
+## `stages`
+
+One per stage, in the order they ran. A run has only the stages it reached:
+
+- `name`: `Plan`, `Revisits`, `Research`, `Follow-ups`, `Analyze`,
+  `Fact-Check`, `Revise`, `Summarize`, `Images` or `Answer` (an instant run's
+  one call).
+- `wall_ms`: how long the stage took, without time spent waiting for the user.
+  `call_ms` and `queued_ms` are summed over calls that can run at once, so
+  either can exceed it: the time in model calls, and the time waiting for the
+  model limit.
+- `model_calls`, `attempts` (every try at a call), `retries` (tries after the
+  first), `rate_limited` (attempts the provider refused as rate-limited or
+  overloaded, a 429 or 529; a free model's daily cap is not counted).
+- `input_tokens`, `output_tokens`: every token billed, including
+  `wasted_tokens`: those of failed attempts and of answers the run discarded,
+  such as an analysis with no claims that was asked for again.
+  `reasoning_tokens` and `cached_tokens` are absent when the provider reported
+  none.
+- `cost_usd`: the stage's estimated cost, absent when none was priced.
+- `searches`, `search_rate_limited`, `search_queued_ms`: search queries, the
+  engine's 429s and the time spent waiting for the search limit.
+- `limit_min`, `limit_max`: the lowest and highest model concurrency limit seen
+  when each attempt was admitted and just before and after its outcome was
+  counted, so a reduction made by the last attempt is included. Not every rate
+  limit lowers it (an instant run's is already 1): use `rate_limited` to tell
+  whether there were any. Absent without a limit.
