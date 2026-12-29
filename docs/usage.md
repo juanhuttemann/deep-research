@@ -93,6 +93,11 @@ Typing `/` opens a menu of commands. The others:
   listed). The pick is saved; `OPENAI_MODEL` in the environment still wins.
 - `/kb` (or `/kb <query>`) searches saved pages as [`drsh kb search`](#kb)
   does, and stages up to ten for `--revisit` on the next new run.
+  `/kb --latest` lists the sources of the newest finished run in `--reports`,
+  in citation order, and `/kb --latest <query>` searches only that run,
+  picking it as [`drsh kb search --latest`](#kb) does. Bare `/kb` offers the
+  same list, and at `ask ▸` the open report's sources; a reshaped report, or
+  one outside `--reports`, has no list of its own.
 - `/domains a.com, b.org` limits later runs to those sites, like
   [`--domains`](#researching-only-your-own-sites); `/domains clear` (or
   `off`) lifts it. `/resume` ignores it.

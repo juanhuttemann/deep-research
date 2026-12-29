@@ -79,7 +79,7 @@ func run(q string, date time.Time, text string, urls ...string) Record {
 
 func search(t *testing.T, root, q string, limit int) *SearchResult {
 	t.Helper()
-	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), q, limit)
+	res, err := Base{Root: root, Decode: testDecode}.SearchFiltered(context.Background(), q, limit, Filter{})
 	if err != nil {
 		t.Fatalf("search %q: %v", q, err)
 	}
@@ -380,7 +380,7 @@ func TestSearchStopsWhenCancelled(t *testing.T) {
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "chalk", "https://a.example/"))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	res, err := Base{Root: root, Decode: testDecode}.Search(ctx, "chalk", 10)
+	res, err := Base{Root: root, Decode: testDecode}.SearchFiltered(ctx, "chalk", 10, Filter{})
 	if res != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("got %v, %v; want no result and the cancellation", res, err)
 	}
@@ -505,7 +505,7 @@ func TestQuerySyntaxIsNotInterpreted(t *testing.T) {
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "near and title notes on schist", "https://a.example/"))
 	for _, q := range []string{`schist"`, `schist*`, `NEAR(schist`, `-schist`, `schist AND`, `title:schist`, `"schist" OR near`, `^schist`} {
-		res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), q, 10)
+		res, err := Base{Root: root, Decode: testDecode}.SearchFiltered(context.Background(), q, 10, Filter{})
 		if err != nil {
 			t.Errorf("%q: %v", q, err)
 			continue

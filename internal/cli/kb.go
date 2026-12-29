@@ -139,13 +139,7 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 // neither.
 func kbSearchRun(cmd *cobra.Command, a kb.Base) (string, error) {
 	if latest, _ := cmd.Flags().GetBool("latest"); latest {
-		// Reshaped reports and failed runs are finished runs too, but the
-		// knowledge base refuses them: a reshape would leave --latest failing.
-		path, err := latestRun(a.Root, a.CheckRun)
-		if err == nil && path == "" {
-			err = fmt.Errorf("no finished runs to search in %q", a.Root)
-		}
-		return path, err
+		return latestKBRun(a)
 	}
 	if !cmd.Flags().Changed("run") {
 		return "", nil
@@ -159,6 +153,17 @@ func kbSearchRun(cmd *cobra.Command, a kb.Base) (string, error) {
 		return "", fmt.Errorf("--run: %w", err)
 	}
 	return file, nil
+}
+
+// latestKBRun is the newest finished run the knowledge base can search.
+// Reshaped reports and failed runs are finished runs too, but it refuses
+// them: a reshape would leave --latest failing.
+func latestKBRun(a kb.Base) (string, error) {
+	path, err := latestRun(a.Root, a.CheckRun)
+	if err == nil && path == "" {
+		err = fmt.Errorf("no finished runs to search in %q", a.Root)
+	}
+	return path, err
 }
 
 // kbFilter is the search's filter flags. A --domains that names no site is

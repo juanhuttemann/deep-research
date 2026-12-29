@@ -46,7 +46,7 @@ func TestUnlistableRootIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
-	_, err := Base{Root: root, Decode: testDecode}.Search(t.Context(), "anything", 10)
+	_, err := Base{Root: root, Decode: testDecode}.SearchFiltered(t.Context(), "anything", 10, Filter{})
 	if code(err) != CodeRootUnreadable {
 		t.Fatalf("got %v, want root_unreadable", err)
 	}

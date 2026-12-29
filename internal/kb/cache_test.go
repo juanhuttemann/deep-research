@@ -26,7 +26,7 @@ func (c *counting) decode(data []byte) (Record, error) {
 
 func cachedSearch(t *testing.T, a Base, q string) *SearchResult {
 	t.Helper()
-	res, err := a.Search(context.Background(), q, 10)
+	res, err := a.SearchFiltered(context.Background(), q, 10, Filter{})
 	if err != nil {
 		t.Fatalf("search %q: %v", q, err)
 	}
@@ -168,7 +168,7 @@ func TestDamagedIndexFileFallsBackToMemory(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), "obsidian", 10)
+	res, err := Base{Root: root, Decode: testDecode}.SearchFiltered(context.Background(), "obsidian", 10, Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestUnwritableCacheFolderFallsBackToMemory(t *testing.T) {
 	t.Cleanup(func() { cacheDir = was })
 	root := t.TempDir()
 	writeRun(t, filepath.Join(root, "a.json"), run("q", day(1), "chert", "https://a.example/"))
-	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), "chert", 10)
+	res, err := Base{Root: root, Decode: testDecode}.SearchFiltered(context.Background(), "chert", 10, Filter{})
 	if err != nil || len(res.Results) != 1 || res.Notice == "" {
 		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
 	}
@@ -229,12 +229,12 @@ func TestSecondSearchWaitsThenListsAfresh(t *testing.T) {
 	first, second := make(chan *SearchResult, 1), make(chan *SearchResult, 1)
 	t.Cleanup(func() { free(); <-first; afterRead = nil })
 	go func() {
-		res, _ := a.Search(context.Background(), "marl", 10)
+		res, _ := a.SearchFiltered(context.Background(), "marl", 10, Filter{})
 		first <- res
 	}()
 	<-held
 	go func() {
-		res, _ := a.Search(context.Background(), "loess", 10)
+		res, _ := a.SearchFiltered(context.Background(), "loess", 10, Filter{})
 		second <- res
 	}()
 	select {
@@ -262,7 +262,7 @@ func TestHelperSearch(t *testing.T) {
 	if root == "" {
 		t.Skip("run by TestOtherProcessWaitsForTheLock")
 	}
-	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), os.Getenv("KB_HELPER_QUERY"), 10)
+	res, err := Base{Root: root, Decode: testDecode}.SearchFiltered(context.Background(), os.Getenv("KB_HELPER_QUERY"), 10, Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func TestOtherProcessWaitsForTheLock(t *testing.T) {
 	first := make(chan error, 1)
 	t.Cleanup(func() { free(); <-first; afterRead = nil })
 	go func() {
-		_, err := a.Search(context.Background(), "marl", 10)
+		_, err := a.SearchFiltered(context.Background(), "marl", 10, Filter{})
 		first <- err
 	}()
 	<-held
@@ -333,7 +333,7 @@ func TestStoppedReconciliationRollsBack(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	afterWrite = func(string) { cancel() }
-	_, err := a.Search(ctx, "scoria", 10)
+	_, err := a.SearchFiltered(ctx, "scoria", 10, Filter{})
 	afterWrite = nil
 	if err == nil {
 		t.Fatal("a search stopped mid-write succeeded")
@@ -404,7 +404,7 @@ func TestUnopenableIndexFallsBackToMemory(t *testing.T) {
 	if err := os.MkdirAll(indexFile(t, root), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Base{Root: root, Decode: testDecode}.Search(context.Background(), "agate", 10)
+	res, err := Base{Root: root, Decode: testDecode}.SearchFiltered(context.Background(), "agate", 10, Filter{})
 	if err != nil || len(res.Results) != 1 || res.Notice == "" {
 		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
 	}
@@ -420,7 +420,7 @@ func TestForeignSchemaRecordFallsBackToMemory(t *testing.T) {
 	if _, err := indexDB(t, root).Exec(`UPDATE meta SET value = '999' WHERE key = 'schema'`); err != nil {
 		t.Fatal(err)
 	}
-	res, err := a.Search(context.Background(), "beryl", 10)
+	res, err := a.SearchFiltered(context.Background(), "beryl", 10, Filter{})
 	if err != nil || len(res.Results) != 1 || res.Notice == "" {
 		t.Fatalf("err %v, %d results, notice %q: want the hit and a note", err, len(res.Results), res.Notice)
 	}
@@ -438,7 +438,7 @@ func TestColdIndexCreatedByTwoSearchesAtOnce(t *testing.T) {
 	results := make([]*SearchResult, 4)
 	for i := range results {
 		wg.Go(func() {
-			res, err := a.Search(context.Background(), "garnet", 50)
+			res, err := a.SearchFiltered(context.Background(), "garnet", 50, Filter{})
 			if err != nil {
 				t.Error(err)
 			}

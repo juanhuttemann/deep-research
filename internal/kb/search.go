@@ -108,14 +108,10 @@ const (
 // that says the query is the strongest sign the page is about it.
 const rankWeights = "8.0, 4.0, 1.0"
 
-// Search finds query in the saved runs, at most limit pages. A missing root
-// is an empty knowledge base. A query that cannot be searched is a *QueryError.
-func (a Base) Search(ctx context.Context, query string, limit int) (*SearchResult, error) {
-	return a.SearchFiltered(ctx, query, limit, Filter{})
-}
-
-// SearchFiltered is Search over the captures that pass filter, so limit counts
-// only their pages. A page's other captures are listed whether they pass or not.
+// SearchFiltered finds query in the saved captures that pass filter, at most
+// limit pages of them. A page's other captures are listed whether they pass or
+// not. A missing root is an empty knowledge base. A query that cannot be
+// searched is a *QueryError.
 func (a Base) SearchFiltered(ctx context.Context, query string, limit int, filter Filter) (*SearchResult, error) {
 	res := &SearchResult{KB: Version, Query: query, Root: a.Root, Results: []Group{}, Skipped: []Skip{}}
 	var terms []string

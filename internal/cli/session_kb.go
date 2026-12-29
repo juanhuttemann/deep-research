@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -133,23 +134,58 @@ func (s *session) pick(opts ui.PickOptions) ui.PickResult {
 	return ui.PickWith(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), opts)
 }
 
-// browseKB handles /kb and /kb <query>: searches the local knowledge base,
-// lets the reader inspect a capture's verdicts and saved text, and stage up
+// kbScope is one run whose sources /kb lists or searches; the zero value is
+// every saved run.
+type kbScope struct {
+	name string // as said to the reader: "this report"
+	run  string // its .json
+}
+
+// kbLatestName is the newest run's name in /kb's notes and headings.
+const kbLatestName = "the latest run"
+
+// latestQuery splits --latest off /kb's argument. It counts only as the
+// first word: anywhere else it is part of the query.
+func latestQuery(arg string) (query string, latest bool) {
+	first, rest, _ := strings.Cut(arg, " ")
+	if first != "--latest" {
+		return arg, false
+	}
+	return strings.TrimSpace(rest), true
+}
+
+// browseKB handles /kb, /kb <query> and /kb --latest [query]: searches the
+// local knowledge base or lists one run's sources, lets the reader inspect a capture's verdicts and saved text, and stage up
 // to ui.MaxRevisits captures for the next run. Esc steps back one picker;
 // Ctrl-C leaves /kb from any of them, as it stops whatever else it is
 // pressed in.
 func (s *session) browseKB(query string) {
 	reports, _ := s.cmd.Flags().GetString("reports")
 	base := webKBBase(reports)
-	if query != "" {
-		s.kbSearchLoop(base, query)
+	if q, latest := latestQuery(query); latest {
+		run, err := latestKBRun(base)
+		if err != nil {
+			s.say("kb search: " + err.Error())
+			return
+		}
+		s.kbSearchLoop(base, q, kbScope{name: kbLatestName, run: run})
 		return
 	}
+	if query != "" {
+		s.kbSearchLoop(base, query, kbScope{})
+		return
+	}
+	// Found once: each looks through whole run files, and nothing done in
+	// the pickers changes them.
+	scopes := s.kbScopes(base)
 	for {
-		rows := s.stagedChoices()
+		rows := append(scopeChoices(scopes), s.stagedChoices()...)
 		lead := "Type a search query and press Enter to search saved sources offline."
-		if len(s.revisits) > 0 {
+		switch {
+		case len(s.revisits) > 0:
 			lead = "Search saved sources, or pick a staged page below to inspect or unstage."
+		case len(scopes) > 0:
+			lead = "Search saved sources offline, or list one run's below."
 		}
 		got := s.pick(ui.PickOptions{
 			Title:     "KNOWLEDGE BASE",
@@ -159,22 +195,53 @@ func (s *session) browseKB(query string) {
 			Rows:      rows,
 			Hints:     "[enter] search / open   [↑↓] move   [esc] back",
 		})
-		if !got.OK || s.browseRow(base, got) {
+		if !got.OK || s.browseRow(base, scopes, got) {
 			return
 		}
 	}
 }
 
-// browseRow acts on a row of bare /kb's picker; stop is true when the
-// reader pressed Ctrl-C in a picker it opened.
-func (s *session) browseRow(base kb.Base, got ui.PickResult) (stop bool) {
+// kbScopes are the runs bare /kb offers to list: the open report's, then
+// the latest when it is another. A report the knowledge base cannot read (a
+// reshape, or one saved outside --reports) is not offered.
+func (s *session) kbScopes(base kb.Base) []kbScope {
+	var out []kbScope
+	if s.run != "" && base.CheckRun(s.run) == nil {
+		out = append(out, kbScope{name: "this report", run: s.run})
+	}
+	// With no latest run there is only nothing to offer: /kb still searches.
+	if run, err := latestKBRun(base); err == nil && (len(out) == 0 || !isSame(run, s.run)) {
+		out = append(out, kbScope{name: kbLatestName, run: run})
+	}
+	return out
+}
+
+func scopeChoices(scopes []kbScope) []ui.Choice {
+	rows := make([]ui.Choice, len(scopes))
+	for i, sc := range scopes {
+		title := "This report's sources"
+		if sc.name == kbLatestName {
+			title = "Latest run's sources"
+		}
+		rows[i] = ui.Choice{Title: title, Note: strings.TrimSuffix(filepath.Base(sc.run), ".json")}
+	}
+	return rows
+}
+
+// browseRow acts on a row of bare /kb's picker: scopes, then the staged
+// pages, then the one that clears them. stop is true when the reader
+// pressed Ctrl-C in a picker it opened.
+func (s *session) browseRow(base kb.Base, scopes []kbScope, got ui.PickResult) (stop bool) {
+	staged := got.Row - len(scopes)
 	switch {
 	case got.Row < 0:
-		return s.kbSearchLoop(base, got.Typed)
-	case got.Row == len(s.revisits):
+		return s.kbSearchLoop(base, got.Typed, kbScope{})
+	case staged < 0:
+		return s.kbSearchLoop(base, "", scopes[got.Row])
+	case staged == len(s.revisits):
 		s.revisits = nil
-	case got.Row < len(s.revisits):
-		return s.kbInspect(base, s.revisits[got.Row].ID)
+	case staged < len(s.revisits):
+		return s.kbInspect(base, s.revisits[staged].ID)
 	}
 	return false
 }
@@ -195,16 +262,21 @@ func (s *session) stagedChoices() []ui.Choice {
 	return rows
 }
 
-// kbSearchLoop lists the saved sources for query until the reader goes
-// back; stop is true when they pressed Ctrl-C there or in a capture.
-func (s *session) kbSearchLoop(base kb.Base, query string) (stop bool) {
-	res, err := base.Search(s.kbContext(), query, 25)
+// kbSearchLoop lists the saved sources for query, only the run's when scope
+// names one, until the reader goes back; stop is true when they pressed
+// Ctrl-C there or in a capture. An empty query lists all a run saved.
+func (s *session) kbSearchLoop(base kb.Base, query string, scope kbScope) (stop bool) {
+	limit := 25
+	if scope.run != "" {
+		limit = kbMaxLimit
+	}
+	res, err := base.SearchFiltered(s.kbContext(), query, limit, kb.Filter{Run: scope.run})
 	if err != nil {
 		s.say("kb search: " + err.Error())
 		return false
 	}
 	if len(res.Results) == 0 {
-		s.say(fmt.Sprintf("no saved source in %s mentions %q", res.Root, query))
+		s.say(noSources(res.Root, query, scope))
 		return false
 	}
 	for {
@@ -212,7 +284,7 @@ func (s *session) kbSearchLoop(base kb.Base, query string) (stop bool) {
 		got := s.pick(ui.PickOptions{
 			Title: "KNOWLEDGE BASE",
 			Right: fmt.Sprintf("staged %d/%d", len(s.revisits), ui.MaxRevisits),
-			Lead:  fmt.Sprintf("%d saved source(s) for %q", len(res.Results), query),
+			Lead:  sourcesLead(len(res.Results), query, scope),
 			Label: "filter",
 			Rows:  rows,
 			Hints: "[enter] inspect   [↑↓] move   [esc] back",
@@ -229,6 +301,28 @@ func (s *session) kbSearchLoop(base kb.Base, query string) (stop bool) {
 			return true
 		}
 	}
+}
+
+func noSources(root, query string, scope kbScope) string {
+	switch {
+	case scope.run == "":
+		return fmt.Sprintf("no saved source in %s mentions %q", root, query)
+	case query == "":
+		return scope.name + " saved no sources"
+	}
+	return fmt.Sprintf("no source of %s mentions %q", scope.name, query)
+}
+
+func sourcesLead(n int, query string, scope kbScope) string {
+	switch {
+	case scope.run == "":
+		return fmt.Sprintf("%d saved source(s) for %q", n, query)
+	case query != "":
+		return fmt.Sprintf("%d source(s) of %s for %q", n, scope.name, query)
+	case n == kbMaxLimit:
+		return fmt.Sprintf("first %d sources of %s, in citation order", n, scope.name)
+	}
+	return fmt.Sprintf("%d source(s) of %s, in citation order", n, scope.name)
 }
 
 func (s *session) searchResultChoices(results []kb.Group) []ui.Choice {

@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/config"
@@ -328,5 +330,197 @@ func TestSessionKBBareClearAndLimit(t *testing.T) {
 	s.browseKB("")
 	if len(s.revisits) != 0 {
 		t.Fatalf("expected bare /kb clear all to empty revisits, got %+v", s.revisits)
+	}
+}
+
+// kbSession is a session over root whose pickers are answered in turn: each
+// step gets the picker's options and returns its answer. A picker past the
+// last step is backed out of.
+func kbSession(t *testing.T, root string, home bool, steps ...func(ui.PickOptions) ui.PickResult) (*session, *bytes.Buffer) {
+	t.Helper()
+	cmd := New(func() (Deps, error) { return Deps{}, nil })
+	cmd.SetContext(context.Background())
+	_ = cmd.Flags().Set("reports", root)
+	cmd.SetOut(&bytes.Buffer{})
+	var errOut bytes.Buffer
+	cmd.SetErr(&errOut)
+	s := newSession(cmd, Deps{}, home)
+	calls := 0
+	s.pickKB = func(o ui.PickOptions) ui.PickResult {
+		calls++
+		if calls > len(steps) {
+			return ui.PickResult{Row: -1}
+		}
+		return steps[calls-1](o)
+	}
+	t.Cleanup(func() {
+		if calls < len(steps) {
+			t.Errorf("%d pickers opened, want at least %d", calls, len(steps))
+		}
+	})
+	return s, &errOut
+}
+
+// expectRows answers a picker with row after checking its rows' titles, in order.
+func expectRows(t *testing.T, row int, want ...string) func(ui.PickOptions) ui.PickResult {
+	return func(o ui.PickOptions) ui.PickResult {
+		t.Helper()
+		var got []string
+		for _, r := range o.Rows {
+			got = append(got, strings.TrimSpace(r.Title))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s (%s): rows %q, want %q", o.Title, o.Lead, got, want)
+		}
+		return ui.PickResult{Row: row, OK: row >= 0}
+	}
+}
+
+// twoKBRuns saves an older run on moss and a newer one, sidecar's, whose
+// second source is the better match for "glacier": citation order and
+// relevance differ. A still newer reshape is one the knowledge base refuses.
+func twoKBRuns(t *testing.T) (root, older, newer, reshape string) {
+	t.Helper()
+	root = t.TempDir()
+	const moss = "https://moss.example/glacier"
+	old := sidecar()
+	old.Question, old.Title = "Where does moss grow?", "Moss"
+	old.Citations = []ui.MetaCitation{{URL: moss, Title: "Glacier moss", Status: "ok", Cited: true}}
+	old.Pages = map[string]string{moss: "Moss grows beside a glacier."}
+	old.FactCheck, old.Analysis, old.Passages = nil, nil, nil
+	newest := sidecar()
+	newest.Citations[1].Title = "Glacier glacier"
+	copied := sidecar()
+	copied.ReshapedFrom = &ui.ReshapeSource{Run: "ice"}
+	for i, r := range []struct {
+		name string
+		m    ui.Meta
+		path *string
+	}{{"moss", old, &older}, {"ice", newest, &newer}, {"ice-2", copied, &reshape}} {
+		*r.path = filepath.Join(root, r.name, r.name+".json")
+		writeJSON(t, *r.path, r.m)
+		at := time.Date(2026, 3, 1+i, 10, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(*r.path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root, older, newer, reshape
+}
+
+func TestSessionKBLatestListsAndStages(t *testing.T) {
+	root, _, _, _ := twoKBRuns(t)
+	s, _ := kbSession(t, root, true,
+		func(o ui.PickOptions) ui.PickResult {
+			if !strings.Contains(o.Lead, "2 source(s) of the latest run, in citation order") {
+				t.Errorf("lead = %q", o.Lead)
+			}
+			return expectRows(t, 0, "Fjord formation", "Glacier glacier")(o)
+		},
+		expectRows(t, 0, "Stage for revisit", "Back"),
+		expectRows(t, 0, "[✓] Fjord formation", "Glacier glacier"),
+		expectRows(t, 0, "Unstage from revisit", "Back"),
+		expectRows(t, 1, "Fjord formation", "Glacier glacier"),
+		expectRows(t, 0, "Stage for revisit", "Back"),
+	)
+	s.browseKB("--latest")
+	if len(s.revisits) != 1 || s.revisits[0].URL != "https://snow.example/x" || s.revisits[0].ID == "" {
+		t.Errorf("staged %+v, want the second source alone", s.revisits)
+	}
+}
+
+func TestSessionKBLatestSearchesOnlyThatRun(t *testing.T) {
+	root, _, _, _ := twoKBRuns(t)
+	s, _ := kbSession(t, root, true, expectRows(t, -1, "Fjord formation"))
+	s.browseKB("--latest  valley")
+
+	// The older run's page is found across runs, not in the latest.
+	s, _ = kbSession(t, root, true, expectRows(t, -1, "Glacier moss"))
+	s.browseKB("moss")
+	s, _ = kbSession(t, root, true)
+	s.browseKB("--latest moss")
+	if want := `no source of the latest run mentions "moss"`; s.note != want {
+		t.Errorf("note = %q, want %q", s.note, want)
+	}
+}
+
+func TestSessionKBLatestErrorsAreNotes(t *testing.T) {
+	root, _, _, _ := twoKBRuns(t)
+	bare := t.TempDir()
+	m := sidecar()
+	m.Citations, m.Pages, m.FactCheck, m.Passages = nil, nil, nil, nil
+	writeJSON(t, filepath.Join(bare, "bare.json"), m)
+	for _, tc := range []struct{ root, arg, want string }{
+		{t.TempDir(), "--latest", "no finished runs to search in"},
+		{filepath.Join(root, "missing"), "--latest fjord", "no finished runs to search in"},
+		{root, "--latest ?!", "kb search: "},
+		{root, "?!", "kb search: "},
+		{bare, "--latest", "the latest run saved no sources"},
+	} {
+		s, _ := kbSession(t, tc.root, true)
+		s.pickKB = func(o ui.PickOptions) ui.PickResult {
+			t.Errorf("/kb %s opened a picker: %+v", tc.arg, o)
+			return ui.PickResult{Row: -1}
+		}
+		s.browseKB(tc.arg)
+		if !strings.Contains(s.note, tc.want) {
+			t.Errorf("/kb %s: note = %q, want %q", tc.arg, s.note, tc.want)
+		}
+	}
+	// With a report open, the note is printed instead.
+	s, errOut := kbSession(t, t.TempDir(), true)
+	s.run = "open.json"
+	s.browseKB("--latest")
+	if !strings.Contains(errOut.String(), "no finished runs to search in") {
+		t.Errorf("stderr = %q", errOut.String())
+	}
+}
+
+// Bare /kb lists the open report's sources and the latest run's, once when
+// they are the same run, and leaves out a report the knowledge base refuses.
+func TestSessionKBOffersRunSources(t *testing.T) {
+	const this, latest = "This report's sources", "Latest run's sources"
+	root, older, newer, reshape := twoKBRuns(t)
+	outside := filepath.Join(t.TempDir(), "away.json")
+	writeJSON(t, outside, sidecar())
+	for _, tc := range []struct {
+		name, root, run string
+		want            []string
+	}{
+		{"research box", root, "", []string{latest}},
+		{"older report", root, older, []string{this, latest}},
+		{"latest report", root, newer, []string{this}},
+		{"reshaped report", root, reshape, []string{latest}},
+		{"report outside --reports", root, outside, []string{latest}},
+		{"no runs", t.TempDir(), "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := kbSession(t, tc.root, true, expectRows(t, -1, tc.want...))
+			s.run = tc.run
+			s.browseKB("")
+		})
+	}
+}
+
+// The run rows come before the staged pages, so each row still acts on what
+// it names.
+func TestSessionKBRunRowsBeforeStagedPages(t *testing.T) {
+	const this, latest, clearAll = "This report's sources", "Latest run's sources", "Clear all staged revisits (1)"
+	root, older, _, _ := twoKBRuns(t)
+	s, _ := kbSession(t, root, true,
+		expectRows(t, 0, this, latest),
+		expectRows(t, 0, "Glacier moss"),
+		expectRows(t, 0, "Stage for revisit", "Back"),
+		expectRows(t, -1, "[✓] Glacier moss"),
+		expectRows(t, 1, this, latest, "[✓] Glacier moss", clearAll),
+		expectRows(t, -1, "Fjord formation", "Glacier glacier"),
+		expectRows(t, 2, this, latest, "[✓] Glacier moss", clearAll),
+		expectRows(t, 1, "Unstage from revisit", "Back"),
+		expectRows(t, 3, this, latest, "[✓] Glacier moss", clearAll),
+		expectRows(t, -1, this, latest),
+	)
+	s.run = older
+	s.browseKB("")
+	if len(s.revisits) != 0 {
+		t.Errorf("staged %+v after clearing", s.revisits)
 	}
 }

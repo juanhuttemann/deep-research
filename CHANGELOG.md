@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `/kb --latest` in a bare `drsh` lists the sources of the newest finished run, or searches only them when given a query, to inspect them or stage them for the next run. Bare `/kb` offers that list too, and the open report's sources at `ask ▸`.
 - `drsh doctor --only scraper` checks page extraction, PDF reading and, when `browser_path` is set, the browser, without asking the model or a search engine. A missing or locked model or search key does not stop it.
 - `drsh setup search --fallback off` (or `none`) now turns off the automatic public degoog fallback of public SearXNG. It saved `search_fallback: "auto"` instead, so if you ran it on 0.91.0, run it again.
 
