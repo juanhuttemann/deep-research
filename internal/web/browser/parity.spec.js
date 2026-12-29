@@ -577,6 +577,55 @@ for (const width of [320, 360, 390, 430]) {
   });
 }
 
+// The bar's other parts keep their width, so the model's name was cut to one
+// letter beside "new", and to none beside a starting run's "cancel".
+for (const width of [320, 360, 390, 430]) {
+  test("the header names the model at " + width + "px beside new and cancel, and opens its menu", async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openSetup(page, { model: "openrouter/a-long-model-name" });
+    await page.route("**/api/models", route => route.fulfill({ json: { models: [{ id: "1", model: "openrouter/a-long-model-name", provider: "openrouter", current: true }] } }));
+    await expect(page.getByRole("link", { name: "DEEP RESEARCH", exact: true })).toBeVisible();
+    const check = async button => {
+      await expect(page.locator(button)).toBeVisible();
+      const { boxes, shown, room } = await page.evaluate(() => {
+        const v = document.querySelector("#setup-model .v");
+        const one = document.createElement("span");
+        one.textContent = "0"; v.parentNode.append(one);
+        const ch = one.getBoundingClientRect().width; one.remove();
+        return {
+          boxes: [...document.querySelectorAll(".topbar-inner > *")].filter(n => n.offsetWidth && !n.classList.contains("spacer"))
+            .map(n => { const r = n.getBoundingClientRect(); return { id: n.id || n.className, left: r.left, right: r.right }; }),
+          shown: v.innerText, room: v.getBoundingClientRect().width / ch,
+        };
+      });
+      expect(shown).toBe("a-long-model-name");
+      expect(room).toBeGreaterThanOrEqual(8);
+      boxes.forEach((b, i) => { if (i) expect(b.left, b.id).toBeGreaterThanOrEqual(boxes[i - 1].right); });
+      expect(boxes.at(-1).right).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: "test-results/header-" + button.slice(1) + "-" + width + ".png" });
+      await page.locator("#setup-model").click();
+      await expect(page.locator("#model-panel .model-row .m")).toHaveText("openrouter/a-long-model-name");
+      await expect(page.locator("#model-panel .model-row .m")).toBeInViewport();
+      await page.locator("#setup-model").click();
+      await expect(page.locator("#model-panel")).toBeHidden();
+    };
+    await page.evaluate(() => show("run"));
+    await check("#new");
+    await page.evaluate(() => { preparing = "another"; drawState(); });
+    await check("#cancel-start");
+  });
+}
+
+test("the header has the brand and the model's vendor in full past a phone's width", async ({ page }) => {
+  const names = () => page.evaluate(() => [document.querySelector(".brand").innerText, document.querySelector("#setup-model .v").innerText]);
+  await page.setViewportSize({ width: 481, height: 800 });
+  await openSetup(page, { model: "openrouter/a-long-model-name" });
+  expect(await names()).toEqual(["DEEP RESEARCH", "openrouter/a-long-model-name"]);
+  await page.setViewportSize({ width: 480, height: 800 });
+  expect(await names()).toEqual(["DR", "a-long-model-name"]);
+});
+
 test("[cost-note] a typed cap's warning goes once the model has a price", async ({ page }) => {
   const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
   await openSetup(page, { cost_cap_note: note });

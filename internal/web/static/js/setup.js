@@ -275,6 +275,7 @@ async function askSetup(ask, stopped) {
     }
     if (!s.model) return true;
     fillChip("setup-model", s.model, "Model " + (s.line || s.model));
+    markVendor($("setup-model").querySelector(".v"), s.model);
     setup = s;
     fillChip("setup-search", searchChip(s), "Search: " + s.search + "\nPage text: " + s.pages);
     $("setup").hidden = !!watching;
@@ -499,6 +500,12 @@ function showCostNote(note) {
 function fillChip(id, value, title) {
   $(id).querySelector(".v").textContent = value;
   $(id).title = title;
+}
+// markVendor sets a model name's path ("vendor/") apart from the name itself,
+// for a phone's bar to leave out.
+function markVendor(v, model) {
+  const at = model.lastIndexOf("/") + 1;
+  if (at && at < model.length) v.replaceChildren(el("span", "vendor", model.slice(0, at)), model.slice(at));
 }
 
 // ---- theme --------------------------------------------------------------------

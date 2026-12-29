@@ -631,3 +631,7 @@ mark { background: var(--yellow); color: var(--bg); }
   .row { flex-direction: column; gap: 2px; }
   .prose { padding: 18px 2ch; }
 }
+/* On a phone the model's name is the only part of the bar that gives way, and
+   it was cut to a letter: the brand goes to its initials and the name leaves
+   out its vendor, which filled what room there was. */
+@media (max-width: 480px) { .brand .long, #setup-model .vendor { display: none; } }
