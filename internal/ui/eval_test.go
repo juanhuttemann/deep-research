@@ -13,7 +13,6 @@ package ui
 
 import (
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"os"
 	"slices"
@@ -63,13 +62,7 @@ func TestEvalChecker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report.Provider = cfg.Provider
-	report.Model = cfg.OpenAIModel
-	if cfg.Provider == "claude" {
-		report.Model = cfg.ClaudeModel
-	}
-	report.Effort = cfg.Effort.FactCheck
-	report.PromptSHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte(cfg.FactCheckerInstructions)))
+	report.recordSettings(cfg)
 	asst, err := agent.New(cfg.Config)
 	if err != nil {
 		t.Fatal(err)

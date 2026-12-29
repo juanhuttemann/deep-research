@@ -54,12 +54,23 @@ A failed request in the repair pass is an error, not a wrong revision.
 These are checks on words, not on meaning: read the revision in
 `governed_analysis` too.
 
+The analyzer writes the revision, on its own reasoning effort
+(`reasoning_effort.analyze`) and instructions (`analyzer_instructions`). When a
+selected case expects a revision, the report also records them, as
+`revision_settings.analyze_effort` (empty for the provider's default) and
+`revision_settings.analyzer_prompt_sha256`, a hash of the instructions in use,
+including those overridden in your config directory.
+
 Comparisons aggregate correct judgments as k/n for each case/ID; individual
 repetition numbers do not pair independent model samples. Fewer than three
 samples are insufficient. A 0/n to n/n change (n ≥ 3 in both variants) is
 reported as consistent **on that case**, not statistical significance. Mixed
 outcomes are unstable. Unchanged passes and failures are explicit. Changed
-models, prompts or effort are noted; do not attribute their effects to code.
+models, prompts or effort are noted, the analyzer's on their own line where a
+case expects a revision; do not attribute their effects to code. A baseline
+saved before `revision_settings` existed still compares, with a notice that
+analyzer changes cannot be ruled out: rerun it before trusting a revision
+difference.
 Different evidence or labels require both variants to be rerun. Tokens are
 not dollar estimates, and timings vary with provider load and reasoning.
 
