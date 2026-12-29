@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- A search in bare `/kb` that finds nothing or cannot run now says so in the picker and keeps the query to correct it, instead of clearing the box and reporting only after you leave `/kb`.
+
 ## [0.92.0] - 2026-12-29
 
 - `/kb --latest` in a bare `drsh` lists the sources of the newest finished run, or searches only them when given a query, to inspect them or stage them for the next run. Bare `/kb` offers that list too, and the open report's sources at `ask ▸`.

@@ -50,6 +50,8 @@ type session struct {
 	implied map[string]impliedFlag
 	// revisits holds captures staged via /kb for the next new run.
 	revisits []stagedRevisit
+	// kbNote is what /kb has to say in the next picker it draws (see kbSay).
+	kbNote string
 	// pickKB overrides ui.PickWith in unit tests (nil uses ui.PickWith).
 	pickKB func(ui.PickOptions) ui.PickResult
 	// pickShape overrides ui.PickWith for /reshape's pickers in unit tests.

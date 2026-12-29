@@ -178,3 +178,24 @@ func dumpPlain(s *screen) string {
 	}
 	return b.String()
 }
+
+// A picker reopened after an answer that did not work says why above its
+// lead, and has the answer in its row to be corrected.
+func TestPickOpensOnTextUnderATwoLineLead(t *testing.T) {
+	var buf bytes.Buffer
+	r := liveRenderer(&buf, 24, 60)
+	r.T.Enabled = false
+	got := pickOptions(NewByteReader([]byte("\x7fs\r")), r, PickOptions{
+		Title: "KNOWLEDGE BASE", Lead: "nothing mentions \"mosz\"\nSearch saved sources.",
+		PromptRow: "search", Text: "mosz", Rows: []Choice{{Title: "Latest run's sources"}},
+	})
+	scr := newScreen(24, 60)
+	scr.write(buf.String())
+	if !got.OK || got.Row != -1 || got.Typed != "moss" {
+		t.Errorf("got %+v, want the corrected text", got)
+	}
+	said, lead := scr.rowOf(`nothing mentions "mosz"`), scr.rowOf("Search saved sources.")
+	if said == 0 || lead != said+1 || scr.rowOf("▸ search: moss") == 0 {
+		t.Errorf("message on row %d, lead on row %d:\n%s", said, lead, dump(scr))
+	}
+}

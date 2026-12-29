@@ -524,3 +524,75 @@ func TestSessionKBRunRowsBeforeStagedPages(t *testing.T) {
 		t.Errorf("staged %+v after clearing", s.revisits)
 	}
 }
+
+// expectSearchRow answers bare /kb's picker with got after checking that it
+// says want above its own lead ("" for nothing) and opens on text.
+func expectSearchRow(t *testing.T, want, text string, got ui.PickResult) func(ui.PickOptions) ui.PickResult {
+	return func(o ui.PickOptions) ui.PickResult {
+		t.Helper()
+		said, _, two := strings.Cut(o.Lead, "\n")
+		if o.PromptRow != "search" || o.Text != text || two != (want != "") || !strings.Contains(said, want) {
+			t.Errorf("picker %q: lead %q, text %q; want it to say %q over text %q", o.PromptRow, o.Lead, o.Text, want, text)
+		}
+		return got
+	}
+}
+
+func searchFor(query string) ui.PickResult { return ui.PickResult{Row: -1, Typed: query, OK: true} }
+
+// A search from bare /kb that listed nothing reopened the same picker with
+// an empty box, and said why only on the start screen, after Esc.
+func TestSessionKBFailedSearchSaidInPicker(t *testing.T) {
+	root, _, _, _ := twoKBRuns(t)
+	back := ui.PickResult{Row: -1}
+	for _, run := range []string{"", "open.json"} { // the start screen, then ask ▸
+		s, errOut := kbSession(t, root, true,
+			expectSearchRow(t, "", "", searchFor("zzqqxx")),
+			expectSearchRow(t, `mentions "zzqqxx"`, "zzqqxx", searchFor("the")),
+			expectSearchRow(t, "kb search: ", "the", searchFor("moss")),
+			expectRows(t, -1, "Glacier moss"),
+			expectSearchRow(t, "", "", searchFor("yywwvv")),
+			expectSearchRow(t, `mentions "yywwvv"`, "yywwvv", back),
+		)
+		s.run = run
+		s.browseKB("")
+		if s.note != "" || errOut.Len() != 0 {
+			t.Errorf("run %q: said again after /kb: note %q, stderr %q", run, s.note, errOut)
+		}
+	}
+}
+
+// What goes wrong under a list is said in the next picker, not after /kb.
+func TestSessionKBMessagesUnderAListSaidInPicker(t *testing.T) {
+	root, _, _, _ := twoKBRuns(t)
+	var s *session
+	s, _ = kbSession(t, root, true,
+		expectRows(t, 0, "Glacier moss"),
+		func(o ui.PickOptions) ui.PickResult {
+			// The limit is reached with "Stage for revisit" on screen.
+			s.revisits = make([]stagedRevisit, ui.MaxRevisits)
+			return ui.PickResult{Row: 0, OK: true}
+		},
+		func(o ui.PickOptions) ui.PickResult {
+			if !strings.HasPrefix(o.Lead, "revisit limit reached") || !strings.Contains(o.Lead, `source(s) for "moss"`) {
+				t.Errorf("lead = %q, want the limit over the list's lead", o.Lead)
+			}
+			return ui.PickResult{Row: -1}
+		},
+	)
+	s.browseKB("moss")
+	if s.note != "" {
+		t.Errorf("note = %q after the picker said it", s.note)
+	}
+
+	// A staged page whose run is gone.
+	s, _ = kbSession(t, root, true,
+		expectSearchRow(t, "", "", ui.PickResult{Row: 1, OK: true}),
+		expectSearchRow(t, "kb show: ", "", ui.PickResult{Row: -1}),
+	)
+	s.revisits = []stagedRevisit{{ID: "deadbeef1234", Title: "Gone"}}
+	s.browseKB("")
+	if s.note != "" {
+		t.Errorf("note = %q after the picker said it", s.note)
+	}
+}

@@ -116,7 +116,7 @@ func (s *session) toggleStaged(c *kb.Capture) {
 		return
 	}
 	if len(s.revisits) >= ui.MaxRevisits {
-		s.say(fmt.Sprintf("revisit limit reached (%d/%d); unstage a page first", len(s.revisits), ui.MaxRevisits))
+		s.kbSay(fmt.Sprintf("revisit limit reached (%d/%d); unstage a page first", len(s.revisits), ui.MaxRevisits))
 		return
 	}
 	s.revisits = append(s.revisits, stagedRevisit{
@@ -132,6 +132,29 @@ func (s *session) pick(opts ui.PickOptions) ui.PickResult {
 		return s.pickKB(opts)
 	}
 	return ui.PickWith(s.cmd.InOrStdin(), s.cmd.OutOrStdout(), s.noColor(), opts)
+}
+
+// kbSay holds a message for the next picker /kb draws. Said at once, it
+// waited for the research box, and a search that found nothing looked like
+// an Enter that did nothing.
+func (s *session) kbSay(msg string) {
+	s.kbNote = joinNotes(s.kbNote, msg)
+}
+
+// pickInKB shows one of /kb's pickers, what was said since the last one
+// above its lead.
+func (s *session) pickInKB(opts ui.PickOptions) ui.PickResult {
+	opts.Lead = joinNotes(s.kbNote, opts.Lead)
+	s.kbNote = ""
+	return s.pick(opts)
+}
+
+// flushKBNote says what no picker was left to show, as /kb closes.
+func (s *session) flushKBNote() {
+	if s.kbNote != "" {
+		s.say(s.kbNote)
+		s.kbNote = ""
+	}
 }
 
 // kbScope is one run whose sources /kb lists or searches; the zero value is
@@ -160,12 +183,13 @@ func latestQuery(arg string) (query string, latest bool) {
 // Ctrl-C leaves /kb from any of them, as it stops whatever else it is
 // pressed in.
 func (s *session) browseKB(query string) {
+	defer s.flushKBNote()
 	reports, _ := s.cmd.Flags().GetString("reports")
 	base := webKBBase(reports)
 	if q, latest := latestQuery(query); latest {
 		run, err := latestKBRun(base)
 		if err != nil {
-			s.say("kb search: " + err.Error())
+			s.kbSay("kb search: " + err.Error())
 			return
 		}
 		s.kbSearchLoop(base, q, kbScope{name: kbLatestName, run: run})
@@ -178,6 +202,7 @@ func (s *session) browseKB(query string) {
 	// Found once: each looks through whole run files, and nothing done in
 	// the pickers changes them.
 	scopes := s.kbScopes(base)
+	var typed string
 	for {
 		rows := append(scopeChoices(scopes), s.stagedChoices()...)
 		lead := "Type a search query and press Enter to search saved sources offline."
@@ -187,16 +212,23 @@ func (s *session) browseKB(query string) {
 		case len(scopes) > 0:
 			lead = "Search saved sources offline, or list one run's below."
 		}
-		got := s.pick(ui.PickOptions{
+		got := s.pickInKB(ui.PickOptions{
 			Title:     "KNOWLEDGE BASE",
 			Right:     fmt.Sprintf("staged %d/%d", len(s.revisits), ui.MaxRevisits),
 			Lead:      lead,
 			PromptRow: "search",
+			Text:      typed,
 			Rows:      rows,
 			Hints:     "[enter] search / open   [↑↓] move   [esc] back",
 		})
 		if !got.OK || s.browseRow(base, scopes, got) {
 			return
+		}
+		// A message still held is from a search that listed nothing: its
+		// query stays in the row, to be corrected.
+		typed = ""
+		if s.kbNote != "" {
+			typed = got.Typed
 		}
 	}
 }
@@ -272,16 +304,16 @@ func (s *session) kbSearchLoop(base kb.Base, query string, scope kbScope) (stop 
 	}
 	res, err := base.SearchFiltered(s.kbContext(), query, limit, kb.Filter{Run: scope.run})
 	if err != nil {
-		s.say("kb search: " + err.Error())
+		s.kbSay("kb search: " + err.Error())
 		return false
 	}
 	if len(res.Results) == 0 {
-		s.say(noSources(res.Root, query, scope))
+		s.kbSay(noSources(res.Root, query, scope))
 		return false
 	}
 	for {
 		rows := s.searchResultChoices(res.Results)
-		got := s.pick(ui.PickOptions{
+		got := s.pickInKB(ui.PickOptions{
 			Title: "KNOWLEDGE BASE",
 			Right: fmt.Sprintf("staged %d/%d", len(s.revisits), ui.MaxRevisits),
 			Lead:  sourcesLead(len(res.Results), query, scope),
@@ -294,7 +326,7 @@ func (s *session) kbSearchLoop(base kb.Base, query string, scope kbScope) (stop 
 		}
 		g := res.Results[got.Row]
 		if g.Best.ID == nil {
-			s.say("this saved source has no capture ID to inspect")
+			s.kbSay("this saved source has no capture ID to inspect")
 			continue
 		}
 		if s.kbInspect(base, *g.Best.ID) {
@@ -356,12 +388,12 @@ func (s *session) searchResultChoices(results []kb.Group) []ui.Choice {
 func (s *session) kbInspect(base kb.Base, id string) (stop bool) {
 	res, err := base.Show(s.kbContext(), id)
 	if err != nil {
-		s.say("kb show: " + err.Error())
+		s.kbSay("kb show: " + err.Error())
 		return false
 	}
 	c := res.Capture
 	actions := s.inspectActions(c.ID)
-	got := s.pick(ui.PickOptions{
+	got := s.pickInKB(ui.PickOptions{
 		Title:    "SAVED CAPTURE",
 		Right:    fmt.Sprintf("staged %d/%d", len(s.revisits), ui.MaxRevisits),
 		Lead:     ui.OneLine(cmpPtr(c.Title, c.URL)),

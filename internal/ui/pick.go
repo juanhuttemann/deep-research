@@ -49,7 +49,9 @@ type PickOptions struct {
 	Body                             []string
 	Rows                             []Choice
 	PromptRow                        string
-	NoFilter                         bool
+	// Text is what the box or the PromptRow opens with, as if typed.
+	Text     string
+	NoFilter bool
 	// At is the row the picker opens on, as shown: PromptRow, where there is
 	// one, is the first.
 	At int
@@ -96,6 +98,7 @@ func pickOptions(in Input, r *Renderer, opts PickOptions) PickResult {
 		rows:     rows,
 		noFilter: opts.NoFilter,
 		at:       opts.At,
+		text:     opts.Text,
 	}
 	got := pickWith(in, r, sp)
 	if got.back {
@@ -281,9 +284,9 @@ func (r *Renderer) pickLines() []string {
 	return append(out, "  "+r.T.hints(r.pickHints), "")
 }
 
-// pickLeadLines is the line under the heading, wrapped. On a short screen its
-// end gives way to the rules, a row and the key hints, and the filter box
-// where there is one.
+// pickLeadLines is the lead under the heading, each of its lines wrapped. On
+// a short screen its end gives way to the rules, a row and the key hints, and
+// the filter box where there is one.
 func (r *Renderer) pickLeadLines(filter bool) []string {
 	if r.pickLead == "" {
 		return nil
@@ -297,7 +300,10 @@ func (r *Renderer) pickLeadLines(filter bool) []string {
 		lead = []string{""} // the first row given up
 	}
 	room = max(room, 1)
-	lines := r.wrapNote(r.pickLead, r.width-4)
+	var lines []string
+	for part := range strings.SplitSeq(r.pickLead, "\n") {
+		lines = append(lines, r.wrapNote(part, r.width-4)...)
+	}
 	if len(lines) > room {
 		lines = lines[:room]
 		lines[room-1] = clip(lines[room-1]+" …", max(r.width-4, 1))
