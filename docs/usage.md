@@ -1692,8 +1692,13 @@ When it fails, the error says which way:
   `--effort` below it. A model that cannot see may also guess colours; if a
   higher effort changes nothing, choose another model.
 - **could not verify the supplied pixels**, or the call itself failed: the
-  model described no colours, or the endpoint refused or dropped the image.
-  Choose a vision-capable API model or turn images off.
+  model described no colours, the endpoint refused or dropped the image, or
+  the call timed out or got a server error. Choose a vision-capable API model
+  or turn images off.
+- **the model was never asked**: the endpoint could not be reached, the key
+  was rejected, credits ran out, or a rate or daily limit was hit. This says
+  nothing about the model, so the error names the cause and does not suggest
+  another one. Fix the cause or turn images off.
 
 Commons file metadata supplies reuse permission and creator credit. The
 accepted licenses are public domain, CC0, CC BY and CC BY-SA. The chosen

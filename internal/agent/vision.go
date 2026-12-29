@@ -12,6 +12,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/limit"
 	"github.com/microsoft/agent-framework-go/message"
+	"github.com/openai/openai-go/v3"
 )
 
 // Vision is optional because offline/replayed assistants need not spend image calls.
@@ -116,6 +118,47 @@ func (a *impl) VerifyVision(ctx context.Context) error {
 // remedy is the vision effort before it is another model.
 var ErrVisionMisread = errors.New("the model misread the test image")
 
+// VisionUnasked is a probe the model never got to answer, for a reason that
+// says nothing about what it can see: advice to choose another model would be
+// wrong. Fix is what to do instead.
+type VisionUnasked struct {
+	Fix   string
+	cause error
+}
+
+func (e *VisionUnasked) Error() string { return "vision probe failed: " + e.cause.Error() }
+func (e *VisionUnasked) Unwrap() error { return e.cause }
+
+// unseenFix is VisionUnasked's Fix for a failed probe call, or "" when the
+// failure may be the model's. A timeout, a 403 and a 5xx may be: a slow model,
+// one the key may not use, a server that crashes on image input.
+func (a *impl) unseenFix(err error) string {
+	if err == nil {
+		return ""
+	}
+	if unreachable(err) {
+		return "check " + a.urlEnv + " and that the server is running"
+	}
+	if _, ok := errors.AsType[keyRejected](err); ok {
+		return "set a valid API key"
+	}
+	if status, _ := apiResponse(err); status == http.StatusPaymentRequired || quotaSpent(err) {
+		return "add credits with the provider"
+	}
+	_, waiting := errors.AsType[*rateLimitWait](err)
+	if o, _ := outcome(err); waiting || o == limit.RateLimited || strings.Contains(err.Error(), dailyLimitMarker) {
+		return "try again later"
+	}
+	return ""
+}
+
+// quotaSpent reports OpenAI's way of saying that credits ran out: a 429, which
+// waiting does not clear.
+func quotaSpent(err error) bool {
+	e, ok := errors.AsType[*openai.Error](err)
+	return ok && e.Code == "insufficient_quota"
+}
+
 // probeVision asks once about a new random image.
 func (a *impl) probeVision(ctx context.Context) error {
 	data, want := visionChallenge()
@@ -126,6 +169,9 @@ func (a *impl) probeVision(ctx context.Context) error {
 		// The cap says nothing about what the model can see, so the advice
 		// to choose another one would be wrong.
 		return fmt.Errorf("vision probe stopped: %w", err)
+	}
+	if fix := a.unseenFix(err); fix != "" {
+		return &VisionUnasked{Fix: fix, cause: err}
 	}
 	if err != nil {
 		return fmt.Errorf("vision probe failed: %w (choose a vision-capable API model or turn images off)", err)

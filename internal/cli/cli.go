@@ -2614,6 +2614,9 @@ func visionFix(err error, on bool) string {
 	if on {
 		off = "turn report_images off"
 	}
+	if unasked, ok := errors.AsType[*agent.VisionUnasked](err); ok {
+		return unasked.Fix + ", or " + off
+	}
 	switch {
 	case errors.Is(err, agent.ErrBudgetExceeded):
 		return "raise max_tokens or max_cost_usd, or " + off

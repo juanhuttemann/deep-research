@@ -106,6 +106,83 @@ func TestVisionDoctorPointsASpentCapAtTheCap(t *testing.T) {
 	}
 }
 
+// A call that never got the model to answer was reported as a model without
+// vision, whatever stopped it: the advice to choose another one stays only
+// where the failure may be the model's.
+func TestVisionCheckBlamesTheModelOnlyWhenItMayBeAtFault(t *testing.T) {
+	const another = "choose a vision-capable API model"
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	for _, tc := range []struct {
+		name   string
+		url    string
+		status int // 0 never answers
+		body   string
+		detail string
+		fix    string
+	}{
+		{name: "unreachable", url: down.URL, detail: "check OPENAI_BASE_URL and that the server is running",
+			fix: "check OPENAI_BASE_URL and that the server is running"},
+		{name: "rejected key", status: 401, detail: "set a valid OPENAI_API_KEY", fix: "set a valid API key"},
+		{name: "credits", status: 402, detail: "402", fix: "add credits with the provider"},
+		{name: "spent quota", status: 429, body: `{"error":{"message":"quota","code":"insufficient_quota"}}`,
+			detail: "429", fix: "add credits with the provider"},
+		{name: "rate limit", status: 429, detail: "429", fix: "try again later"},
+		{name: "overloaded", status: 529, detail: "529", fix: "try again later"},
+		{name: "daily limit", status: 429, body: `{"error":{"message":"free-models-per-day","code":429}}`,
+			detail: "resets at 00:00 UTC", fix: "try again later"},
+		{name: "refused image", status: 400, detail: another, fix: another},
+		{name: "no endpoint takes images", status: 404, detail: another, fix: another},
+		{name: "forbidden", status: 403, detail: another, fix: another},
+		{name: "server error", status: 500, detail: another, fix: another},
+		{name: "timeout", detail: another, fix: another},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			url := tc.url
+			if url == "" {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, _ = io.Copy(io.Discard, r.Body) // or a hang-up goes unseen
+					if tc.status == 0 {
+						<-r.Context().Done()
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(tc.status)
+					if tc.body == "" {
+						fmt.Fprintf(w, `{"error":{"message":"no","code":%d}}`, tc.status)
+						return
+					}
+					fmt.Fprint(w, tc.body)
+				}))
+				t.Cleanup(srv.Close)
+				url = srv.URL
+			}
+			for on, off := range map[bool]string{false: "leave report_images off", true: "turn report_images off"} {
+				a, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIModel: "test", OpenAIBaseURL: url,
+					ModelCallTimeout: 200 * time.Millisecond})
+				if err != nil {
+					t.Fatal(err)
+				}
+				c := visionDoctor(t.Context(), Deps{
+					Config: config.Config{Report: agent.ReportSpec{Images: on}},
+					Vision: func() (agent.Assistant, error) { return a, nil },
+				}, true)
+				sep := ", or "
+				if tc.fix == another {
+					sep = " or "
+				}
+				if c.OK || c.Fix != tc.fix+sep+off {
+					t.Errorf("fix = %q, want %q", c.Fix, tc.fix+sep+off)
+				}
+				if !strings.Contains(c.Detail, tc.detail) || strings.Contains(c.Detail, another) != (tc.fix == another) {
+					t.Errorf("detail = %q", c.Detail)
+				}
+			}
+		})
+	}
+}
+
 // doctorOn is the root command on load, the own load of doctor --only model,
 // --only vision and --only scraper included.
 func doctorOn(t *testing.T, load func() (Deps, error)) *cobra.Command {

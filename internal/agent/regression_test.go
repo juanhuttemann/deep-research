@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/juanhuttemann/deep-research/internal/limit"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
@@ -3331,6 +3332,27 @@ func TestVisionRetryStopsAtTheSpendingCap(t *testing.T) {
 	}
 	if n := len(efforts()); n != 1 {
 		t.Errorf("%d probes, want 1", n)
+	}
+}
+
+// A run's image check that ran out of time waiting for a rate limit to clear
+// was reported as a timeout, and so as a model that may not see.
+func TestVisionProbeHeldByARateLimitSaysSo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	a, _, _ := throttled(t, srv, time.Second, limit.Store{})
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	err := VerifyVision(ctx, a)
+	unasked, ok := errors.AsType[*VisionUnasked](err)
+	if !ok || unasked.Fix != "try again later" || !strings.Contains(err.Error(), "rate limit") {
+		t.Errorf("err = %v, want the rate limit and no advice about the model", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v no longer reads as the context's", err)
 	}
 }
 

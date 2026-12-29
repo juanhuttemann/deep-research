@@ -1168,6 +1168,15 @@ func (a *impl) answered(ctx context.Context, ag *agent.Agent, out *agent.Respons
 // the call until the run's deadline.
 const maxRateLimited = 8
 
+// rateLimitWait is a call whose context ended while it waited to be tried
+// again after a 429.
+type rateLimitWait struct{ cause error }
+
+func (e *rateLimitWait) Error() string {
+	return e.cause.Error() + " while waiting out the provider's rate limit"
+}
+func (e *rateLimitWait) Unwrap() error { return e.cause }
+
 // tries counts a call's attempts. failed are those its retries
 // (model_call_retries) pay for. Under a model limit a 429 is not one of them,
 // and does not double the budget, which buys a slow model time: it is the
@@ -1219,6 +1228,11 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 		// Cancelled while queued: the wait was the stage's, the attempt
 		// never happened.
 		stageOf(ctx).queuedOnly(a.clockNow().Sub(asked))
+		if t.limitedLast {
+			// The context's error alone read as a model too slow to
+			// answer, when the provider had refused to be asked.
+			err = &rateLimitWait{err}
+		}
 		return nil, err
 	}
 	if refused := a.refuseAdmitted(t); refused != nil {
@@ -1623,19 +1637,25 @@ func unreachable(err error) bool {
 	return ok
 }
 
+// keyRejected is a 401 as the reader is told of it, kept apart from other
+// failures for a caller that advises on it (unseenFix).
+type keyRejected string
+
+func (e keyRejected) Error() string { return string(e) }
+
 // rejectedKey reports a 401 with the provider's reason, when it gave one.
 func (a *impl) rejectedKey(reason string) error {
 	if reason = strings.TrimSuffix(strings.TrimSpace(reason), "."); reason != "" {
 		reason = " (" + reason + ")"
 	}
 	if a.keySource == KeyFromLogin {
-		return fmt.Errorf("the provider rejected the API key%s — replace the stored key with: drsh login --new-key", reason)
+		return keyRejected(fmt.Sprintf("the provider rejected the API key%s — replace the stored key with: drsh login --new-key", reason))
 	}
 	hint := ""
 	if a.keyEnv == "OPENAI_API_KEY" {
 		hint = " (free keys: https://openrouter.ai/keys)"
 	}
-	return fmt.Errorf("the provider rejected the API key%s — set a valid %s%s", reason, a.keyEnv, hint)
+	return keyRejected(fmt.Sprintf("the provider rejected the API key%s — set a valid %s%s", reason, a.keyEnv, hint))
 }
 
 // providerUnreachable turns a transport failure into something the reader can
