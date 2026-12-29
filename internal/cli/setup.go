@@ -930,7 +930,8 @@ func withFallback(cmd *cobra.Command, st loginState, s setup.Services, engine st
 			return s, err
 		}
 	}
-	s.Fallback, s.FallbackAsked = strings.Join(names, ","), true
+	// An empty list alone reads as public SearXNG's automatic fallback.
+	s.Fallback, s.FallbackOff, s.FallbackAsked = strings.Join(names, ","), len(names) == 0, true
 	return s, nil
 }
 

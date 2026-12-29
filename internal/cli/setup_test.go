@@ -1029,6 +1029,42 @@ func TestScriptedFallbackSaves(t *testing.T) {
 	}
 }
 
+// On public SearXNG, --fallback off was saved as auto, which kept the public
+// degoog fallback the user had just turned off.
+func TestScriptedFallbackOffWithPublicSearXNG(t *testing.T) {
+	for _, args := range [][]string{
+		{"--fallback", "off"},
+		{"--fallback", "none"},
+		{"--engine", "searxng", "--fallback", "off"},
+		{"--engine", "searxng", "--fallback", "none"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			set := func(args ...string) string {
+				t.Helper()
+				out, err := runLoginCLI(t, "", append([]string{"setup", "search", "--no-check"}, args...)...)
+				if err != nil {
+					t.Fatalf("%v\n%s", err, out)
+				}
+				return out
+			}
+			out := set(args...)
+			if cfg := readConfig(t, dir); !strings.Contains(cfg, `search_fallback: "off"`) {
+				t.Errorf("config.yaml:\n%s", cfg)
+			}
+			if !strings.Contains(out, "searxng (public instances)") || strings.Contains(out, "degoog") {
+				t.Errorf("output:\n%s", out)
+			}
+			// Naming an engine turns it back on.
+			t.Setenv("DEGOOG_URL", "http://dg.example:4444")
+			out = set("--fallback", "degoog")
+			if cfg := readConfig(t, dir); !strings.Contains(cfg, `search_fallback: "degoog"`) || !strings.Contains(out, ", then degoog (") {
+				t.Errorf("degoog after off:\n%s\nconfig.yaml:\n%s", out, cfg)
+			}
+		})
+	}
+}
+
 // The list can be cleared while search is off, with no engine checked; naming
 // an engine then still says to turn search on.
 func TestFallbackOffWithSearchOff(t *testing.T) {

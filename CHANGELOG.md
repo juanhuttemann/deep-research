@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh setup search --fallback off` (or `none`) now turns off the automatic public degoog fallback of public SearXNG. It saved `search_fallback: "auto"` instead, so if you ran it on 0.91.0, run it again.
+
 ## [0.91.0] - 2026-12-28
 
 - When using public SearXNG (`searxng_url: auto`) with no `search_fallback` set, `drsh` now falls back automatically to public [degoog](https://github.com/degoog-org/degoog) instances whenever public SearXNG hits bot challenges or timeouts (`search_fallback: off` disables it; self-hosted SearXNG never falls back to public instances). `degoog_url: auto` also lets you use public degoog instances directly.
