@@ -340,7 +340,7 @@ func settings(s setup.Services) (full, write config.SearchSettings) {
 // reviewAndCheck shows what will be saved, then checks it: "save", "edit" or
 // "" to cancel. A key the check found missing is asked for and added to d.
 func reviewAndCheck(ctx context.Context, out io.Writer, st loginState, d *setupDraft) string {
-	pick, err := setup.Ask(ctx, review(st, *d), []setup.Choice{
+	pick, err := setup.Ask(ctx, func(width int) string { return review(st, *d, width) }, []setup.Choice{
 		{Key: "enter", Help: "enter check and save"}, {Key: "e", Help: "e edit"}, {Key: "esc", Help: "esc cancel"}})
 	switch {
 	case err != nil || pick == "esc" || pick == "":
@@ -370,9 +370,10 @@ func checkUntilSettled(ctx context.Context, out io.Writer, st loginState, d *set
 				continue
 			}
 		}
-		pick, err := setup.Ask(ctx, setup.Failed("The check failed.")+" A setting that fails now usually fails in a run too.",
-			[]setup.Choice{{Key: "r", Help: "r check again"}, {Key: "e", Help: "e edit"},
-				{Key: "s", Help: "s save anyway"}, {Key: "q", Help: "q quit"}})
+		pick, err := setup.Ask(ctx, func(width int) string {
+			return setup.Row("", setup.Failed("The check failed.")+" A setting that fails now usually fails in a run too.", "", width)
+		}, []setup.Choice{{Key: "r", Help: "r check again"}, {Key: "e", Help: "e edit"},
+			{Key: "s", Help: "s save anyway"}, {Key: "q", Help: "q quit"}})
 		switch {
 		case err != nil || pick == "q" || pick == "":
 			return ""
@@ -385,32 +386,37 @@ func checkUntilSettled(ctx context.Context, out io.Writer, st loginState, d *set
 }
 
 // review is the screen before anything is saved: each choice, the file it
-// goes to, and what in the environment would override it.
-func review(st loginState, d setupDraft) string {
+// goes to, and what in the environment would override it, wrapped to a
+// terminal width columns wide (0: not wrapped).
+func review(st loginState, d setupDraft, width int) string {
 	var b strings.Builder
+	row := func(label, text, note string) {
+		b.WriteString(setup.Row(fmt.Sprintf("  %-8s ", label), text, note, width) + "\n")
+	}
 	b.WriteString(setup.Title("review"))
 	b.WriteString("\n\n")
 	if d.asked.model {
-		fmt.Fprintf(&b, "  %-8s %s\n", "model", modelLine(st, d.model))
+		text, note := modelLine(st, d.model)
+		row("model", text, note)
 	}
 	full, _ := settings(d.services)
 	if d.services.SearchAsked {
-		fmt.Fprintf(&b, "  %-8s %s  %s\n", "search", engineLine(d.services), setup.Dim("→ config.yaml"))
+		row("search", engineLine(d.services), "→ config.yaml")
 	}
 	if d.services.FallbackAsked {
-		fmt.Fprintf(&b, "  %-8s %s  %s\n", "fallback", fallbackLine(d.services), setup.Dim("→ config.yaml"))
+		row("fallback", fallbackLine(d.services), "→ config.yaml")
 	}
 	if d.services.ScraperAsked {
-		fmt.Fprintf(&b, "  %-8s %s  %s\n", "pages", scraperLine(d.services), setup.Dim("→ config.yaml"))
+		row("pages", scraperLine(d.services), "→ config.yaml")
 	}
 	for _, name := range slices.Sorted(maps.Keys(d.services.Keys)) {
-		fmt.Fprintf(&b, "  %-8s %s key  %s\n", "", serviceTitle(name), setup.Dim("→ auth.json"))
+		row("", serviceTitle(name)+" key", "→ auth.json")
 	}
 	if note := degoogKeyStays(st, d.services); note != "" {
-		fmt.Fprintf(&b, "  %-8s %s\n", "", setup.Hang(note, 78, 11))
+		row("", note, "")
 	}
 	if localDocker(d.services) {
-		fmt.Fprintf(&b, "  %-8s %s\n", "", setup.Dim("docker-compose.yml and searxng/settings.yml → "+st.dir+"; start it after saving"))
+		row("", "", "docker-compose.yml and searxng/settings.yml → "+st.dir+"; start it after saving")
 	}
 	var overrides []config.Override
 	if d.model.Selection.Model != "" {
@@ -421,11 +427,11 @@ func review(st loginState, d setupDraft) string {
 	}
 	if len(overrides) > 0 {
 		b.WriteString("\n")
-		writeOverrides(&b, "  ", overrides)
+		writeOverrides(&b, "  ", overrides, width)
 	}
 	if d.services.Asked() && full.Engine != "off" {
 		b.WriteString("\n")
-		b.WriteString(setup.Dim("  Saving checks it first: one query to each search engine and one page read (a hosted service may charge)."))
+		b.WriteString(setup.Row("  ", "", "Saving checks it first: one query to each search engine and one page read (a hosted service may charge).", width))
 		b.WriteString("\n")
 	}
 	return b.String()
@@ -470,13 +476,17 @@ func keyOverride(full config.SearchSettings) (config.Override, bool) {
 	return config.Override{}, false
 }
 
-func writeOverrides(w io.Writer, indent string, overrides []config.Override) {
+// writeOverrides lists what the environment overrides and how to undo each,
+// wrapped to width columns; 0 leaves the wrapping to the terminal.
+func writeOverrides(w io.Writer, indent string, overrides []config.Override, width int) {
 	if len(overrides) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%sThe environment overrides part of this, so a run will not use it as chosen:\n", indent)
+	fmt.Fprintln(w, setup.Row(indent, "The environment overrides part of this, so a run will not use it as chosen:", "", width))
 	for _, o := range overrides {
-		fmt.Fprintf(w, "%s  %s=%s, set in %s — %s\n", indent, o.Var, shownURL(o.Value), o.Source, overrideFix(o))
+		line := fmt.Sprintf("%s=%s, set in %s — %s", o.Var, shownURL(o.Value), o.Source, overrideFix(o))
+		// Its other rows go further in, so the next override stands out.
+		fmt.Fprintf(w, "%s  %s\n", indent, setup.Fit(line, width, len(indent)+4))
 	}
 }
 
@@ -490,15 +500,16 @@ func overrideFix(o config.Override) string {
 	return "remove that line"
 }
 
-func modelLine(st loginState, res setup.Result) string {
+// modelLine is the review's model and the note beside it.
+func modelLine(st loginState, res setup.Result) (text, note string) {
 	if res.Keep {
-		return keepLabel(st) + "  " + setup.Dim("(unchanged)")
+		return keepLabel(st), "(unchanged)"
 	}
-	line := res.Selection.Provider + " · " + res.Selection.Model + "  " + setup.Dim("→ model.json")
+	note = "→ model.json"
 	if res.Key != "" {
-		line += setup.Dim(", key → auth.json")
+		note += ", key → auth.json"
 	}
-	return line
+	return res.Selection.Provider + " · " + res.Selection.Model, note
 }
 
 func serviceTitle(name string) string {
@@ -1043,7 +1054,7 @@ func scriptedSave(cmd *cobra.Command, st loginState, s setup.Services) error {
 	d := setupDraft{services: s, asked: sections{search: s.SearchAsked, scraper: s.ScraperAsked}}
 	full, _ := settings(d.services)
 	if overrides := config.SearchOverrides(full); len(overrides) > 0 {
-		writeOverrides(cmd.OutOrStdout(), "", overrides)
+		writeOverrides(cmd.OutOrStdout(), "", overrides, 0)
 		fmt.Fprintln(cmd.OutOrStdout())
 	}
 	if noCheck, _ := cmd.Flags().GetBool("no-check"); !noCheck {

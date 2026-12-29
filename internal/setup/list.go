@@ -192,7 +192,7 @@ func (l list) view(st styles, width int) string {
 		if l.freeText && strings.TrimSpace(l.filter.Value()) != "" {
 			msg = "no match — Enter uses " + fmt.Sprintf("%q", strings.TrimSpace(l.filter.Value()))
 		}
-		b.WriteString("  " + styleLines(st.dim, fit(msg, width, 2)))
+		b.WriteString("  " + styleLines(st.dim, Fit(msg, width, 2)))
 		b.WriteString("\n")
 		return b.String()
 	}
@@ -292,7 +292,7 @@ func wrapRow(prefix, title string, current bool, segs []segment, st styles, widt
 	if current {
 		titleStyle = st.selected
 	}
-	rows := strings.Split(styleLines(titleStyle, fit(title, width, 2)), "\n")
+	rows := strings.Split(styleLines(titleStyle, Fit(title, width, 2)), "\n")
 	rows[0] = prefix + rows[0]
 	for _, sg := range segs {
 		last := len(rows) - 1
@@ -300,16 +300,16 @@ func wrapRow(prefix, title string, current bool, segs []segment, st styles, widt
 			rows[last] += "  " + sg.style.Render(sg.text)
 			continue
 		}
-		rows = append(rows, strings.Repeat(" ", rowIndent)+styleLines(sg.style, fit(sg.text, width, rowIndent)))
+		rows = append(rows, strings.Repeat(" ", rowIndent)+styleLines(sg.style, Fit(sg.text, width, rowIndent)))
 	}
 	return strings.Join(rows, "\n")
 }
 
-// fit wraps plain text to width columns as Hang does, and also breaks a
+// Fit wraps plain text to width columns as Hang does, and also breaks a
 // word wider than a row: a model ID or URL longer than the screen would
 // otherwise lose its end at the terminal's edge. width 0, before the
 // terminal's size is known, leaves the text as it is.
-func fit(text string, width, indent int) string {
+func Fit(text string, width, indent int) string {
 	if width <= 0 || lipgloss.Width(text)+indent <= width {
 		return text
 	}

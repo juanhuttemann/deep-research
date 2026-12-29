@@ -568,17 +568,17 @@ func (m Model) render() string {
 	var b strings.Builder
 	// The terminal cuts a line wider than itself, and a heading or the
 	// line under it can hold a URL or a model ID of any length.
-	b.WriteString(styleLines(m.st.title, fit("deep-research · "+m.heading(), m.width, 0)))
+	b.WriteString(styleLines(m.st.title, Fit("deep-research · "+m.heading(), m.width, 0)))
 	b.WriteString("\n")
 	if sub, style := m.subheading(); sub != "" {
-		b.WriteString(styleLines(style, fit(sub, m.width, 0)))
+		b.WriteString(styleLines(style, Fit(sub, m.width, 0)))
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
 	b.WriteString(m.body())
 	if m.checkErr != nil && m.step != stepCheckFailed {
 		b.WriteString("\n")
-		b.WriteString(styleLines(m.st.err, fit(m.checkErr.Error(), m.width, 0)))
+		b.WriteString(styleLines(m.st.err, Fit(m.checkErr.Error(), m.width, 0)))
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
@@ -596,11 +596,11 @@ func (m Model) body() string {
 	case stepModelID, stepBaseURL:
 		return m.input.View() + "\n"
 	case stepLoadModels:
-		return fit("listing models at "+m.baseURL+"…", m.width, 0) + "\n"
+		return Fit("listing models at "+m.baseURL+"…", m.width, 0) + "\n"
 	case stepCheck:
-		return fit("checking "+m.provider.Name+" · "+m.model+" with a free check…", m.width, 0) + "\n"
+		return Fit("checking "+m.provider.Name+" · "+m.model+" with a free check…", m.width, 0) + "\n"
 	case stepCheckFailed:
-		return styleLines(m.st.err, fit("check failed: "+m.checkErr.Error(), m.width, 0)) + "\n"
+		return styleLines(m.st.err, Fit("check failed: "+m.checkErr.Error(), m.width, 0)) + "\n"
 	}
 	return ""
 }

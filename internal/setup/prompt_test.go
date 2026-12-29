@@ -3,6 +3,8 @@ package setup
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // The check's detail and fix were printed as one long line, and the
@@ -37,5 +39,23 @@ func TestHangKeepsLongWordsWhole(t *testing.T) {
 	got := Hang("see "+link+" for more", 40, 4)
 	if !strings.Contains(got, link) {
 		t.Errorf("link split: %q", got)
+	}
+}
+
+// A row's note stays beside its text while both fit, takes the next row under
+// the text when they do not, and is left alone before the width is known.
+func TestRowMovesItsNote(t *testing.T) {
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{0, "  search   SearXNG at http://localhost:8080  → config.yaml"},
+		{58, "  search   SearXNG at http://localhost:8080  → config.yaml"},
+		{57, "  search   SearXNG at http://localhost:8080\n           → config.yaml"},
+	} {
+		got := ansi.Strip(Row("  search   ", "SearXNG at http://localhost:8080", "→ config.yaml", tc.width))
+		if got != tc.want {
+			t.Errorf("width %d: got\n%s\nwant\n%s", tc.width, got, tc.want)
+		}
 	}
 }

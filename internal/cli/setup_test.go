@@ -1600,3 +1600,61 @@ func TestLoadNoteSaysWhatSetupStartsFrom(t *testing.T) {
 		})
 	}
 }
+
+// TestReviewFitsTheTerminal: the review wrote each sentence on one line and
+// the terminal cut it, so at 80 columns "a hosted service may charge" and how
+// to clear an override were gone before Enter spent the check.
+func TestReviewFitsTheTerminal(t *testing.T) {
+	setupEnv(t)
+	t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", "exa")
+	t.Setenv("SEARXNG_URL", "https://search.example.com/"+strings.Repeat("a-long-path/", 8))
+	st, d := dockerDraft(t, config.LocalSearXNG)
+	d.asked.model = true
+	d.model.Selection = auth.Selection{Provider: "openrouter", Model: "example/a-model-with-a-rather-long-name-for-one-row"}
+	d.model.Key = "k"
+
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	for _, width := range []int{60, 80, 100} {
+		m, _ := setup.NewPrompt(func(w int) string { return review(st, d, w) }, nil).
+			Update(tea.WindowSizeMsg{Width: width, Height: 40})
+		screen := ansi.Strip(m.View().Content)
+		for row := range strings.SplitSeq(screen, "\n") {
+			if w := ansi.StringWidth(row); w > width {
+				t.Errorf("width %d: row is %d wide, so its end is cut: %q", width, w, row)
+			}
+		}
+		for _, want := range []string{
+			"openrouter · example/a-model-with-a-rather-long-name-for-one-row → model.json, key → auth.json",
+			"docker-compose.yml and searxng/settings.yml → " + st.dir + "; start it after saving",
+			"DEEP_RESEARCH_SEARCH_ENGINE=exa, set in the environment — unset it",
+			"SEARXNG_URL=" + os.Getenv("SEARXNG_URL") + ", set in the environment — unset it",
+			"Saving checks it first: one query to each search engine and one page read (a hosted service may charge).",
+		} {
+			if !strings.Contains(squash(screen), squash(want)) {
+				t.Errorf("width %d: review lost part of %q:\n%s", width, want, screen)
+			}
+		}
+		if width == 80 && !strings.Contains(screen, "\n  hosted service may charge).") {
+			t.Errorf("the charge warning's second row is not indented:\n%s", screen)
+		}
+	}
+}
+
+// TestOverrideFixFitsTheTerminal: the fix for a variable set in the shell is
+// the longest, and a test's own variables never count as the shell's, so
+// TestReviewFitsTheTerminal does not reach it.
+func TestOverrideFixFitsTheTerminal(t *testing.T) {
+	o := []config.Override{{Var: "DEEP_RESEARCH_SEARCH_ENGINE", Value: "exa", Source: "your shell"}}
+	for width, want := range map[int]string{
+		60: "  The environment overrides part of this, so a run will not\n  use it as chosen:\n" +
+			"    DEEP_RESEARCH_SEARCH_ENGINE=exa, set in your shell —\n      unset it (and remove it from your shell profile)\n",
+		80: "  The environment overrides part of this, so a run will not use it as chosen:\n" +
+			"    DEEP_RESEARCH_SEARCH_ENGINE=exa, set in your shell — unset it (and remove\n      it from your shell profile)\n",
+	} {
+		var b strings.Builder
+		writeOverrides(&b, "  ", o, width)
+		if b.String() != want {
+			t.Errorf("width %d: got\n%s\nwant\n%s", width, b.String(), want)
+		}
+	}
+}

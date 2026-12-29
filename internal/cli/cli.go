@@ -366,7 +366,7 @@ func initDocker(out io.Writer, dir string) error {
 	if local {
 		if overrides := config.SearchOverridesIn(dir, config.SearchSettings{Engine: "searxng", SearXNGURL: config.LocalSearXNG}); len(overrides) > 0 {
 			fmt.Fprintln(out)
-			writeOverrides(out, "", overrides)
+			writeOverrides(out, "", overrides, 0)
 		}
 	}
 	fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
