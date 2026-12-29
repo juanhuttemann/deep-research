@@ -1,9 +1,10 @@
 # Usage
 
 `drsh -p "question"` runs a research; a bare `drsh` on a terminal asks for
-the question ([below](#a-bare-drsh)). `setup`, `serve`, `ask`, `reshape`,
-`export`, `audit`, `list`, `delete`, `kb`, `init`, `login`, `model`, `logout`,
-`settings`, `config`, `doctor` and `update` are subcommands of the same binary (`make build`).
+the question ([below](#a-bare-drsh)). `setup`, `serve`, `demo`, `view`, `ask`,
+`reshape`, `export`, `audit`, `list`, `delete`, `kb`, `init`, `login`, `model`,
+`logout`, `settings`, `config`, `doctor` and `update` are subcommands of the
+same binary (`make build`).
 `drsh --version` prints the build's version (`dev` for a plain `go build`);
 `--help` prints any command's usage.
 
