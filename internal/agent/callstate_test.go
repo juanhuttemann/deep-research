@@ -2,8 +2,11 @@ package agent
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,13 +51,24 @@ func TestCallTrackerSendsEachStateOnce(t *testing.T) {
 	}
 }
 
-// A call retried says so and starts its clock over; one that is not tracked
+// A call retried says so and is waiting again; one that is not tracked
 // (the recheck of the revisions, a one-call check) reports no state, and the
 // status line stays its own.
 func TestRetriedCallReportsItsAttempt(t *testing.T) {
-	srv := retryServer(t, nil, []string{`{"content":"{\"verdicts\":[{\"id\":\"c1\",\"status\":\"supported\"},{\"id\":\"c1\",\"status\":\"supported\"}]}"}`}, 0)
-	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
-		ModelCallTimeout: 300 * time.Millisecond, ModelCallRetries: 1})
+	// The first attempt fails with a 500, not a timeout: one short enough for a
+	// test could run out on a busy machine before the request was sent.
+	var requests atomic.Int64
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) == 1 {
+			http.Error(w, "upstream boom", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		const verdicts = `{"verdicts":[{"id":"c1","status":"supported"},{"id":"c1","status":"supported"}]}`
+		_, _ = fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"content\":%q},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", verdicts)
+	}))
+	defer srv.Close()
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m", ModelCallRetries: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +82,7 @@ func TestRetriedCallReportsItsAttempt(t *testing.T) {
 		if part != "claim c1" {
 			t.Errorf("state of %q, want claim c1", part)
 		}
+		s.Seconds = 0 // how long the machine took, not what this checks
 		got = append(got, s)
 	})
 	ctx := WithPart(context.Background(), "claim c1")
@@ -86,6 +101,9 @@ func TestRetriedCallReportsItsAttempt(t *testing.T) {
 	}
 	got = nil
 	mu.Unlock()
+	if n := requests.Load(); n != 2 {
+		t.Errorf("want 1 attempt + 1 retry = 2 requests, got %d", n)
+	}
 	if _, err := a.FactCheck(ctx, "p"); err != nil {
 		t.Fatal(err)
 	}

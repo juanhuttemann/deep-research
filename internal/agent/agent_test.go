@@ -467,17 +467,19 @@ func TestSlowCallIsRetriedWithALongerDeadline(t *testing.T) {
 // TestCallGivesUpAfterItsRetries: retries are bounded, and the failure still
 // names the agent that failed.
 func TestCallGivesUpAfterItsRetries(t *testing.T) {
+	// The attempts fail with a 500, not a timeout: one short enough for a test
+	// could run out on a busy machine before the request was sent, and a silent
+	// local server gets one retry however many are configured.
 	var calls atomic.Int64
 	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		time.Sleep(800 * time.Millisecond)
+		http.Error(w, "upstream boom", http.StatusInternalServerError)
 	}))
 	defer srv.Close()
 
-	// Long enough for a busy machine to reach the server before the timeout.
 	a, err := New(Config{
 		OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "test",
-		ModelCallTimeout: 200 * time.Millisecond, ModelCallRetries: 1,
+		ModelCallRetries: 1,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
