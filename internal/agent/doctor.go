@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -699,8 +700,13 @@ func searchFix(err error) string {
 		return "public instances refuse automated queries; retrying will not help. " + upperFirst(tools.SearchFix)
 	case status == "unreachable" && tools.UnreachableService(err) != "SearXNG":
 		return "check this machine's network: the hosted engine did not answer"
+	case tools.PublicSearchUnreachable(err):
+		return "public instances could not be reached: check this machine's network, or " + tools.SearchFix
 	case status == "unreachable":
-		return "check that SearXNG is running at that address (a local one from drsh setup search:" +
+		// A lone instance's error names its address; of several, it may be
+		// one among others that did answer.
+		where := cmp.Or(tools.UnreachableInstances(err), "that address")
+		return "check that SearXNG is running at " + where + " (a local one from drsh setup search:" +
 			" docker compose -f <config dir>/docker-compose.yml up -d), or choose another: drsh setup search"
 	case status == "unauthorized" || status == "quota":
 		return "check the engine's key (enter it again with drsh setup search) and its remaining credit"

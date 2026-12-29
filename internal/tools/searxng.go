@@ -202,7 +202,7 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 	for _, in := range insts {
 		if why := in.resting(c.clock()); pool && why != nil {
 			failed.skipped++
-			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", c.shown(in.url), why))
+			failed.add(c.shown(in.url), fmt.Errorf("%s: %w", c.shown(in.url), why))
 			continue
 		}
 		res, err := c.searchOne(c.readyFor(ctx, in, pool), in, query)
@@ -226,10 +226,10 @@ func (c *SearXNGClient) Search(ctx context.Context, query string) ([]SearchResul
 		}
 		if ctx.Err() != nil {
 			// The query's deadline, not the instance's answer.
-			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", c.shown(in.url), err))
+			failed.add(c.shown(in.url), fmt.Errorf("%s: %w", c.shown(in.url), err))
 			break
 		}
-		failed.errs = append(failed.errs, c.failed(ctx, in, pool, err))
+		failed.add(c.shown(in.url), c.failed(ctx, in, pool, err))
 	}
 	if answered {
 		return empty, nil
@@ -319,13 +319,13 @@ func (e *restedAlready) Unwrap() error { return e.err }
 // if this query sent it nothing, else as this query's failure, without resting it again.
 func (e *poolError) benched(at string, err error) bool {
 	if ab, ok := errors.AsType[*restedAlready](err); ok {
-		e.errs = append(e.errs, fmt.Errorf("%s: %w", at, ab.err))
+		e.add(at, fmt.Errorf("%s: %w", at, ab.err))
 		return true
 	}
 	be, ok := errors.AsType[*benchedError](err)
 	if ok {
 		e.skipped++
-		e.errs = append(e.errs, fmt.Errorf("%s: %w", at, be.why))
+		e.add(at, fmt.Errorf("%s: %w", at, be.why))
 	}
 	return ok
 }
@@ -375,12 +375,19 @@ func (c *SearXNGClient) clock() time.Time {
 // the failures by kind: the instances' own errors joined made a wall of ten
 // URLs, challenge scripts and timeouts in which the one fact the reader needs
 // — the public instances refuse this client — was lost. Unwrap keeps every
-// instance's error for errors.Is and SearchStatus.
+// instance's error for errors.Is and SearchStatus. The reader's own instances
+// are named where the counts would not tell which one to see to (byInstance).
 type poolError struct {
 	total, skipped int
 	public         bool
 	engine         string
 	errs           []error
+	at             []string // the address of each of errs, as messages show it
+}
+
+// add records err as the failure of the instance shown as at.
+func (e *poolError) add(at string, err error) {
+	e.at, e.errs = append(e.at, at), append(e.errs, err)
 }
 
 func (e *poolError) Error() string {
@@ -408,6 +415,8 @@ func (e *poolError) Error() string {
 		// The reader's own instances are all up: counted as "2 rate-limited",
 		// they read as the ones refusing, and no engine was named.
 		summary = "no results, and their engines did not answer: " + strings.Join(e.downEngines(), ", ")
+	} else if each := e.byInstance(); each != "" {
+		summary = each
 	}
 	// A query that asked nothing did not fail anywhere: saying "all failed"
 	// for it read as ten fresh refusals each time.
@@ -427,6 +436,87 @@ func (e *poolError) Error() string {
 }
 
 func (e *poolError) Unwrap() []error { return e.errs }
+
+// byInstance is each of the reader's own instances with its failure, or ""
+// where the counts say as much: for the public pool, and for instances that
+// all failed alike. Unreachable ones are named even then, since the next step
+// is to start the one at that address.
+func (e *poolError) byInstance() string {
+	if e.public || len(e.at) != len(e.errs) {
+		return ""
+	}
+	parts, differ := make([]string, len(e.errs)), len(e.unreachable()) > 0
+	first := ""
+	for i, err := range e.errs {
+		how := instanceFailure(e.at[i], err)
+		if i == 0 {
+			first = how
+		}
+		differ = differ || how != first
+		parts[i] = e.at[i] + ": " + how
+	}
+	if !differ {
+		return ""
+	}
+	return strings.Join(parts, "; ")
+}
+
+// unreachable are the addresses of the instances nothing answered at.
+func (e *poolError) unreachable() []string {
+	var out []string
+	for i, err := range e.errs {
+		if _, ok := errors.AsType[*unreachableError](err); ok && i < len(e.at) && !slices.Contains(out, e.at[i]) {
+			out = append(out, e.at[i])
+		}
+	}
+	return out
+}
+
+// instanceFailure is how the instance shown as at failed, in a few words and
+// without its address. An error page's body is left out: it can be a script.
+//
+// The Pi extension takes "its engines did not answer" for a search whose every
+// SearXNG is running (refusedEngines in integrations/pi/src/services.ts), so
+// one among others that failed is worded differently.
+func instanceFailure(at string, err error) string {
+	if ue, ok := errors.AsType[*unreachableError](err); ok {
+		return "unreachable (" + ue.reason + ")"
+	}
+	if ed, ok := errors.AsType[*enginesDownError](err); ok && len(ed.engines) > 0 {
+		return "running, but its search engines gave no answer: " + strings.Join(ed.engines, ", ")
+	}
+	if kind := failureKind(err); kind != "failed otherwise" {
+		return kind
+	}
+	if he, ok := errors.AsType[*httpError](err); ok {
+		return fmt.Sprintf("status %d", he.Code)
+	}
+	why := strings.TrimPrefix(err.Error(), at+": ")
+	return strings.TrimPrefix(why, "SearXNG at "+at+": ")
+}
+
+// PublicSearchUnreachable reports whether err is the public SearXNG pool
+// failing with instances nothing answered at. Its message counts them, so a
+// fix has no address to point to.
+func PublicSearchUnreachable(err error) bool {
+	pe, ok := errors.AsType[*poolError](err)
+	return ok && pe.public && UnreachableService(err) == "SearXNG" && SearchStatus(err) == "unreachable"
+}
+
+// UnreachableInstances names, for a fix, the addresses nothing answered at
+// when several of the reader's own SearXNG instances failed, or is "" for any
+// other failure.
+func UnreachableInstances(err error) string {
+	pe, ok := errors.AsType[*poolError](err)
+	if !ok || pe.public {
+		return ""
+	}
+	down := pe.unreachable()
+	if slices.Contains(down, BadAddress) {
+		return "each address in searxng_url (SEARXNG_URL)"
+	}
+	return strings.Join(down, " and ")
+}
 
 // onlyEnginesDown reports whether every instance of the pool answered this
 // query with no results and its engines down: at least one was asked, the

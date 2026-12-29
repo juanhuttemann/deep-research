@@ -270,6 +270,32 @@ func TestDiagnoseSaysHowToFixSearch(t *testing.T) {
 	}
 }
 
+// Where several instances failed, the fix said to check "that address", and
+// the message showed none.
+func TestSearchFixNamesOnlyAnAddressThatIsShown(t *testing.T) {
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close()
+	refused := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"results":[],"unresponsive_engines":[["engine a","too many requests"]]}`)
+	}))
+	defer refused.Close()
+	c := CheckSearch(context.Background(), Config{SearXNGURL: refused.URL + "," + dead.URL, ModelCallTimeout: time.Second})[0]
+	if c.OK || !strings.Contains(c.Detail, dead.URL+": unreachable") || !strings.Contains(c.Detail, "engine a (too many requests)") ||
+		!strings.Contains(c.Fix, "running at "+dead.URL+" (") || strings.Contains(c.Fix, "that address") {
+		t.Errorf("one of two down is not named: %+v", c)
+	}
+
+	// The public pool's failures are counted, so its fix has no address either.
+	pool := tools.NewSearXNGClient(dead.URL+","+dead.URL+"/x", 0)
+	pool.Public = true
+	c, _ = checkEngine(context.Background(), Config{}, pool, false)
+	if c.OK || c.Detail != "unreachable: all 2 public SearXNG instances failed: 2 unreachable" ||
+		!strings.Contains(c.Fix, "public instances could not be reached") || !strings.Contains(c.Fix, "drsh setup search") || strings.Contains(c.Fix, "that address") {
+		t.Errorf("an unreachable public pool: %+v", c)
+	}
+}
+
 // A search that answers with nothing for a common subject passed as ✓, and
 // the run then found nothing; no scraper passed as ✓ too, though every claim
 // is then checked against a snippet. Both are warnings with a way out.

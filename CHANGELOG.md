@@ -25,6 +25,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Ctrl-C while a bare `drsh` checks your question or its sources, or plans the research, now brings back the terminal's own screen instead of leaving it blank. Ending `drsh` with SIGTERM there does too.
 - The review screen of `drsh setup` now wraps to the terminal's width. In 80 columns it cut off that a hosted service may charge for the check, where the Docker files go and how to clear an environment override.
 - `drsh setup search` and `drsh setup scraper` no longer write colour codes into a pipe or a file, or when `NO_COLOR` is set or `TERM=dumb`.
+- When several of your own SearXNG addresses fail in different ways, or cannot be reached, `drsh doctor` and a stopped run now name each address with what went wrong there, including the engines refusing it. The suggested fix names the address to check, and for public instances that cannot be reached it says to check the network or set up a search of your own.
 
 ## [0.92.0] - 2026-12-29
 

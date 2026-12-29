@@ -2248,7 +2248,7 @@ func TestEnginesDownNamesTheEnginesAndTheNextStep(t *testing.T) {
 		{"one", limited, false, "no results, and its engines did not answer: engine a (CAPTCHA), engine b (Suspended: too many requests)", true},
 		{"one, a CAPTCHA alone", captcha, false, "its engines did not answer: engine a (CAPTCHA)", true},
 		{"several, each engine once", limited + "," + captcha, false, "all 2 SearXNG instances failed: no results, and their engines did not answer: engine a (CAPTCHA), engine b (Suspended: too many requests)", true},
-		{"one of them refusing itself", captcha + "," + blocked.URL, false, "all 2 SearXNG instances failed: 1 failed otherwise, 1 blocked", false},
+		{"one of them refusing itself", captcha + "," + blocked.URL, false, "all 2 SearXNG instances failed: " + captcha + ": running, but its search engines gave no answer: engine a (CAPTCHA); " + blocked.URL + ": blocked", false},
 		{"blocked", blocked.URL, false, "", false},
 		{"public", limited + "," + captcha, true, "all 2 public SearXNG instances failed: 1 rate-limited, 1 failed otherwise", false},
 		{"the only public one", captcha, true, "its engines did not answer: engine a (CAPTCHA)", false},
@@ -2266,6 +2266,69 @@ func TestEnginesDownNamesTheEnginesAndTheNextStep(t *testing.T) {
 			}
 			if tc.fix && (!strings.Contains(fix, "wait a few minutes") || !strings.Contains(fix, "settings.yml") || !strings.Contains(fix, "drsh setup search")) {
 				t.Errorf("fix = %q", fix)
+			}
+		})
+	}
+}
+
+// Of the reader's own instances, one down and one refused by its engines were
+// "1 rate-limited, 1 unreachable": neither the address to see to nor the
+// engines were named.
+func TestOwnInstancesThatFailDifferentlyAreNamed(t *testing.T) {
+	refused := enginesDownServer(t, `[["engine a","CAPTCHA"],["engine b","Suspended: too many requests"]]`)
+	captcha := enginesDownServer(t, `[["engine a","CAPTCHA"]]`)
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		fmt.Fprint(w, "<script>error page</script>")
+	}))
+	t.Cleanup(broken.Close)
+	gone := func() string {
+		srv := httptest.NewServer(http.NotFoundHandler())
+		srv.Close()
+		return srv.URL
+	}
+	dead, dead2 := gone(), gone()
+	withLogin := strings.Replace(dead, "http://", "http://someone:hunter2hunter2@", 1) + "/sk-pathkey"
+	const engines = ": running, but its search engines gave no answer: engine a (CAPTCHA)"
+	for _, tc := range []struct {
+		name, urls string
+		public     bool
+		want       []string
+		down       string // UnreachableInstances
+	}{
+		{"one down, one refused", refused + "," + dead, false, []string{"all 2 SearXNG instances failed: " + refused + engines + ", engine b (Suspended: too many requests); " + dead + ": unreachable ("}, dead},
+		{"credentials", refused + "," + withLogin, false, []string{"; " + dead + ": unreachable ("}, dead},
+		{"both down", dead + "," + dead2, false, []string{dead + ": unreachable (", "; " + dead2 + ": unreachable ("}, dead + " and " + dead2},
+		{"one kind, two causes", captcha + "," + broken.URL, false, []string{captcha + engines + "; " + broken.URL + ": status 502"}, ""},
+		{"alike", broken.URL + "," + broken.URL + "/x", false, []string{"all 2 SearXNG instances failed: 2 failed otherwise"}, ""},
+		{"public", refused + "," + dead, true, []string{"all 2 public SearXNG instances failed: 1 rate-limited, 1 unreachable"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewSearXNGClient(tc.urls, 0)
+			c.Public = tc.public
+			_, err := c.Search(context.Background(), "q")
+			_, again := c.Search(context.Background(), "q") // the down ones rest now
+			for _, err := range []error{err, again} {
+				if err == nil {
+					t.Fatal("the search passed")
+				}
+				msg := err.Error()
+				for _, secret := range []string{"hunter2", "someone", "pathkey", "<script>"} {
+					if strings.Contains(msg, secret) {
+						t.Errorf("%q holds %q", msg, secret)
+					}
+				}
+				if got := UnreachableInstances(err); got != tc.down {
+					t.Errorf("unreachable = %q, want %q", got, tc.down)
+				}
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %q, want %q in it", err, want)
+				}
+				if !tc.public && tc.down != "" && !strings.Contains(again.Error(), want) {
+					t.Errorf("resting: err = %q, want %q in it", again, want)
+				}
 			}
 		})
 	}

@@ -174,6 +174,8 @@ test("a running SearXNG whose engines refuse it is told from one that does not w
 		"✗ search   unreachable: cannot reach SearXNG at http://localhost:8888",
 		"✗ search   rate-limited: http://localhost:8888: status 429",
 		"✗ search   rate-limited: all 2 SearXNG instances failed: 2 rate-limited",
+		// One of them is down: that is a search to set up, not one to wait for.
+		`✗ search   unreachable: all 2 SearXNG instances failed: http://localhost:8888: running, but its search engines gave no answer: ${engines}; http://localhost:8889: unreachable (connection refused)`,
 	]) assert.equal(refusedEngines(line), undefined, line);
 	assert.equal(refusedEngines("✓ search   http://localhost:8888 answered (9 results)"), undefined);
 });
