@@ -180,3 +180,33 @@ func TestPublicSearchFallbackSelection(t *testing.T) {
 		t.Fatal("FallbackOff should disable public SearXNG's automatic fallback")
 	}
 }
+
+func TestDegoogPoolStopsImmediatelyOnBenchedError(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	pool := &DegoogPool{
+		HTTPClient: srv.Client(),
+		Public:     true,
+		discover:   func(context.Context) ([]string, error) { return []string{srv.URL, srv.URL + "/second"}, nil },
+	}
+	benchedCtx := WithReady(context.Background(), func(func() bool) (bool, error) {
+		return false, &benchedError{why: errChallenge}
+	})
+	_, err := pool.Search(benchedCtx, "tides")
+	if _, ok := err.(*benchedError); !ok {
+		t.Fatalf("Search err = %T (%v), want *benchedError", err, err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("hits = %d, want 0 when benched", hits.Load())
+	}
+	for _, in := range pool.instances {
+		if in.resting(pool.clock()) != nil {
+			t.Fatalf("instance %s should not be rested on benchedError", in.url)
+		}
+	}
+}

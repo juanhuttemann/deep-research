@@ -144,6 +144,16 @@ func (c *DegoogPool) Search(ctx context.Context, query string) ([]SearchResult, 
 			empty, answered = res, true
 			continue
 		}
+		if pe, paused := errors.AsType[*pausedError](err); paused {
+			if answered {
+				return empty, nil
+			}
+			pe.public = c.Public
+			return nil, pe.afterPool(failed)
+		}
+		if be, benched := errors.AsType[*benchedError](err); benched {
+			return nil, be
+		}
 		if ctx.Err() != nil {
 			failed.errs = append(failed.errs, fmt.Errorf("%s: %w", in.url, err))
 			break

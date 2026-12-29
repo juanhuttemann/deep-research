@@ -491,7 +491,11 @@ func (k configKey) inFile(file *viper.Viper) string {
 // its search_fallback as with b.
 func sameFallbacks(c Config, a, b string) bool {
 	chain := func(list string) []string {
-		c.SearchFallback = list
+		c.SearchFallback = fallbackList(list, c.SearchEngine)
+		c.SearchFallbackOff = isFallbackOff(list)
+		if tools.PublicSearchFallback(c.SearchOptions()) {
+			return []string{tools.EngineDegoog}
+		}
 		return c.Fallbacks()
 	}
 	return slices.Equal(chain(a), chain(b))

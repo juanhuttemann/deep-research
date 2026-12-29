@@ -166,7 +166,7 @@ func (m ServicesModel) hasKey(service string) bool {
 func (m ServicesModel) engineItems() []item {
 	return []item{
 		{id: "public", title: "public SearXNG instances",
-			detail: "free; third parties see the queries, and often refuse a run partway"},
+			detail: "free; falls back to public degoog on challenges; third parties see queries"},
 		{id: "docker", title: "local SearXNG in Docker",
 			detail: "free and private; setup writes the files, you start it with one command"},
 		{id: "own", title: "my own SearXNG", detail: "one address, or several separated by commas"},

@@ -399,6 +399,7 @@ func TestInspectComparesFallbackChains(t *testing.T) {
 		{"search off", "search_engine: off\nsearch_fallback: exa\n", "tavily", false},
 		{"other order", "search_engine: exa\nsearch_fallback: tavily,brave\n", "brave,tavily", true},
 		{"other engine", "search_engine: exa\nsearch_fallback: exa,tavily\n", "brave", true},
+		{"public searxng off replaces auto", "search_engine: searxng\nsearxng_url: auto\nsearch_fallback: searxng\n", "off", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := inspectDir(t)
