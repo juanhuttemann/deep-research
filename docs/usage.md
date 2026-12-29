@@ -624,7 +624,9 @@ drsh serve reports/<run>/<run>.json   # open the page on this run
 
 A page for launching runs and auditing them. It opens in the default
 browser (`$BROWSER` if set) and is the live view where the terminal UI is
-unavailable (a pipe, Git Bash's mintty window on Windows).
+unavailable (a pipe, Git Bash's mintty window on Windows). If the address is
+already in use (for example by another `drsh serve`), stop the other server or
+pass `--addr 127.0.0.1:0` to bind any free port.
 
 With a finished run's `.json`, the page opens on that run and the printed URL
 is the run's. The reports folder it was saved in is served, so a run saved

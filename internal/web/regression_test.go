@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -398,5 +400,24 @@ func TestPlanningLaunchesCarryTheServedRoot(t *testing.T) {
 			t.Errorf("launch %s ran with served root %v, want the open reports directory", body, root)
 		}
 		idle(t, s)
+	}
+}
+
+func TestServeKeepsOtherListenErrors(t *testing.T) {
+	const badAddr = "192.0.2.1:0"
+	ln, rawErr := net.Listen("tcp", badAddr)
+	if rawErr == nil {
+		_ = ln.Close()
+		t.Skip("192.0.2.1 is assignable on this host")
+	}
+	err := Serve(context.Background(), badAddr, t.TempDir(), nil, Hooks{}, nil)
+	if err == nil {
+		t.Fatal("Serve succeeded on an unassignable address")
+	}
+	if err.Error() != rawErr.Error() {
+		t.Errorf("Serve error = %q, want raw listen error %q", err.Error(), rawErr.Error())
+	}
+	if strings.Contains(err.Error(), "--addr") {
+		t.Errorf("Serve attached port-in-use advice to an unrelated listen error: %q", err.Error())
 	}
 }

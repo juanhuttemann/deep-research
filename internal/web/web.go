@@ -577,7 +577,7 @@ func Serve(ctx context.Context, addr, reports string, run RunFunc, h Hooks, read
 		return err
 	}
 	defer func() { _ = closeRoot() }()
-	ln, err := net.Listen("tcp", addr)
+	ln, err := listen(addr)
 	if err != nil {
 		return err
 	}
@@ -600,6 +600,17 @@ func Serve(ctx context.Context, addr, reports string, run RunFunc, h Hooks, read
 		return err
 	}
 	return nil
+}
+
+func listen(addr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		if addrInUse(err) {
+			return nil, fmt.Errorf("%s is already in use, perhaps by another drsh serve: stop it, or use --addr 127.0.0.1:0 for any free port", addr)
+		}
+		return nil, err
+	}
+	return ln, nil
 }
 
 // bodyTimeout bounds reading a request's body: a client that sent its

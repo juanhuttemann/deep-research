@@ -413,3 +413,43 @@ func TestManagedServeReportsSavedRunsPageAndBrowserStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestServeOnATakenPortSaysTheWayOn(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	addr := ln.Addr().String()
+	want := addr + " is already in use, perhaps by another drsh serve: stop it, or use --addr 127.0.0.1:0 for any free port"
+
+	dir := t.TempDir()
+	run := putRun(t, dir, "otters/otters.json")
+	for _, tc := range []struct {
+		name string
+		args []string
+		demo bool
+	}{
+		{"serve", []string{"--no-open", "--addr", addr, "--reports", dir}, false},
+		{"serve run", []string{"--no-open", "--addr", addr, run}, false},
+		{"serve latest", []string{"--no-open", "--addr", addr, "--latest", "--reports", dir}, false},
+		{"demo serve", []string{"--serve", "--no-open", "--addr", addr}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := serveCmd(func() (Deps, error) { return Deps{Config: config.Config{}}, nil })
+			if tc.demo {
+				cmd = demoCmd()
+			}
+			cmd.SetArgs(tc.args)
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			err := cmd.ExecuteContext(t.Context())
+			if err == nil {
+				t.Fatalf("%s succeeded on taken port %s", tc.name, addr)
+			}
+			if err.Error() != want {
+				t.Errorf("%s error = %q, want %q", tc.name, err.Error(), want)
+			}
+		})
+	}
+}
