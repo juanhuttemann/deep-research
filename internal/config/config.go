@@ -23,6 +23,7 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/spf13/viper"
+	"golang.org/x/mod/modfile"
 
 	embedcfg "github.com/juanhuttemann/deep-research/config"
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -1332,9 +1333,7 @@ func StrayFiles() []string {
 			continue
 		}
 		b, err := os.ReadFile(p)
-		// The repo's own config/config.yaml is the embedded defaults'
-		// source, not settings anyone wrote.
-		if err != nil || string(b) == embeddedConfig("config.yaml") {
+		if err != nil || (p != ".env" && isDefaultsSource(b)) {
 			continue
 		}
 		for _, line := range strings.Split(string(b), "\n") {
@@ -1352,6 +1351,22 @@ func StrayFiles() []string {
 		}
 	}
 	return out
+}
+
+// modulePath is drsh's own module, as its go.mod declares it.
+const modulePath = "github.com/juanhuttemann/deep-research"
+
+// isDefaultsSource reports whether b, the working directory's
+// config/config.yaml, is the embedded defaults' source and not settings
+// anyone wrote. Its text alone cannot tell: a checkout at another version than
+// the binary holds other defaults, so any file beside drsh's own go.mod is one.
+// Line endings are ignored, since Git for Windows may have made them CRLF.
+func isDefaultsSource(b []byte) bool {
+	if strings.ReplaceAll(string(b), "\r\n", "\n") == embeddedConfig("config.yaml") {
+		return true
+	}
+	mod, err := os.ReadFile("go.mod")
+	return err == nil && modfile.ModulePath(mod) == modulePath
 }
 
 // isRead reports whether p is the config directory's file of that name.

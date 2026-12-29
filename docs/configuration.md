@@ -29,8 +29,9 @@ The config directory is `$DEEP_RESEARCH_CONFIG_DIR`, else
 `~/Library/Application Support/deep-research` on macOS). `config.yaml` and
 `.env` are read only from there; the `.env` cannot name another directory.
 Any other `config/config.yaml` or `.env` in the working directory is never read:
-when one holds deep-research settings, runs warn and `doctor` names it. New
-`.env` files are created `0600` on Unix.
+when one holds deep-research settings, runs warn and `doctor` names it, except
+for the `config/config.yaml` of a checkout of drsh's own source, which holds the
+built-in defaults. New `.env` files are created `0600` on Unix.
 
 ## Stored keys (`drsh login`)
 

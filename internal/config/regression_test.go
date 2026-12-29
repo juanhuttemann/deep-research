@@ -686,3 +686,52 @@ func authDir(t *testing.T) string {
 	}
 	return dir
 }
+
+// The repo's config/config.yaml was known only by being byte for byte the
+// binary's copy, so a checkout with CRLF line endings, or at another version
+// than the binary, was told to move the defaults to the config directory.
+func TestACheckoutsDefaultsAreNotStray(t *testing.T) {
+	const otherVersion = "sources_per_topic: 7\nsearch_engine: \"\"\n"
+	crlf := func(s string) string { return strings.ReplaceAll(s, "\n", "\r\n") }
+	drshMod, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherMod := "module example.com/other\n\nrequire github.com/juanhuttemann/deep-research v0.1.0\n"
+	for _, tc := range []struct {
+		name, goMod, yaml string
+		stray             bool
+	}{
+		{"checkout with CRLF", crlf(string(drshMod)), crlf(embeddedConfig("config.yaml")), false},
+		{"checkout at another version", string(drshMod), otherVersion, false},
+		{"checkout at another version with CRLF", crlf(string(drshMod)), crlf(otherVersion), false},
+		{"defaults with CRLF and no go.mod", "", crlf(embeddedConfig("config.yaml")), false},
+		{"settings and no go.mod", "", otherVersion, true},
+		{"settings in another module", otherMod, otherVersion, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chdirTemp(t)
+			if tc.goMod != "" {
+				writeFile(t, "go.mod", tc.goMod)
+			}
+			yaml := filepath.Join("config", "config.yaml")
+			writeFile(t, yaml, tc.yaml)
+			// A checkout's .env is still one somebody wrote.
+			writeFile(t, ".env", "SEARXNG_URL=http://localhost:8888\n")
+			var want []string
+			for _, f := range []string{yaml, ".env"} {
+				if f == yaml && !tc.stray {
+					continue
+				}
+				abs, err := filepath.Abs(f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = append(want, abs)
+			}
+			if got := StrayFiles(); !slices.Equal(got, want) {
+				t.Errorf("StrayFiles() = %v, want %v", got, want)
+			}
+		})
+	}
+}
