@@ -94,7 +94,7 @@ setup choices.
 | `FIRECRAWL_URL` | Firecrawl instance; a trailing slash is ignored | — (built-in reader) |
 | `FIRECRAWL_API_KEY` | hosted Firecrawl token when none is stored | — |
 | `DEEP_RESEARCH_SEARCH_ENGINE` | `searxng`, `degoog`, `openserp`, `exa`, `tavily`, `brave` or `off` | `searxng` |
-| `DEEP_RESEARCH_SEARCH_FALLBACK` | [other engines to ask](#falling-back-to-another-engine), in order and comma-separated, when that one fails; `off` for none | — (none) |
+| `DEEP_RESEARCH_SEARCH_FALLBACK` | [other engines to ask](#falling-back-to-another-engine), in order and comma-separated, when that one fails; `off` disables automatic fallback | public `degoog` on public SearXNG; else none |
 | `DEEP_RESEARCH_SCRAPER` | `direct`, `firecrawl`, `exa`, `tavily` or `none` | `firecrawl` with `FIRECRAWL_URL`; none on Exa and Tavily; else `direct` |
 | `EXA_API_KEY` | [Exa](https://exa.ai) key | — |
 | `TAVILY_API_KEY` | [Tavily](https://tavily.com) key | — |
@@ -204,7 +204,8 @@ one search a second, which a run's parallel searches hit at once.
 ### degoog
 
 `search_engine: degoog` searches through your own
-[degoog](https://github.com/degoog-org/degoog) at `degoog_url`, one address.
+[degoog](https://github.com/degoog-org/degoog) at `degoog_url` (one address, or
+`auto` to discover public instances from degoog's registry).
 It asks several web engines at once and returns snippets, so the scraper reads
 the pages; there is no `scraper: degoog`. `degoog_api_key` is sent as a
 `Bearer` token, and only when set. An engine that degoog reports as refused
@@ -438,9 +439,16 @@ search_engine: searxng
 search_fallback: degoog,openserp
 ```
 
-Unset, no other engine is asked. Each engine needs its own address or key. One
-without it, or an unknown name, stops the run before it starts. `searxng` in
-the list needs `searxng_url` set; write `auto` there to use public instances.
+When `search_fallback` is unset and `search_engine` is public SearXNG
+(`searxng_url: auto`), drsh falls back automatically to public
+[degoog](https://github.com/degoog-org/degoog) instances if public SearXNG
+refuses or times out; set `search_fallback: off` to disable that. For a
+self-hosted engine, an unset `search_fallback` asks no other engine so private
+queries never go to third-party public instances. Each engine named in
+`search_fallback` needs its own address or key. One
+without it, or an unknown name, stops the run before it starts. `searxng` and
+`degoog` in the list need `searxng_url` or `degoog_url` set; write `auto`
+there to use public instances.
 With a fallback, a `searxng_url` without `http://` or `https://`, or an engine's
 address with a `?` or `#` in it, also stops the run before it starts.
 A hosted engine (`exa`, `tavily`, `brave`) gets your queries, and spends credit,

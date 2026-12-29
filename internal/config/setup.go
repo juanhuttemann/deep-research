@@ -74,6 +74,14 @@ func fallbackList(list, engine string) string {
 	return strings.Join(agent.FallbackNames(list, engine), ",")
 }
 
+// isFallbackOff reports whether raw explicitly turns search_fallback off
+// ("off" or "none"), suppressing public SearXNG's automatic public degoog
+// fallback.
+func isFallbackOff(raw string) bool {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	return s == "off" || s == "none"
+}
+
 // searchSetting is one key setup writes, with the environment variables that
 // override it, in the order a run reads them.
 type searchSetting struct {
@@ -291,6 +299,7 @@ func (c *Config) setSearch(s SearchSettings) {
 			c.SearchEngine = v
 		case "search_fallback":
 			c.SearchFallback = fallbackList(v, s.Engine)
+			c.SearchFallbackOff = isFallbackOff(v)
 		case "searxng_url":
 			c.SearXNGUnset = c.SearXNGUnset && !s.SearXNGSet && strings.EqualFold(v, "auto")
 			c.SearXNGURL = v

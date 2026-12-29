@@ -486,10 +486,33 @@ func FallbackNames(list, main string) []string {
 	return out
 }
 
-// NewFallbacks builds the engines search_fallback names. One that cannot be
-// asked as set up is an error (ErrSearchConfig), found before the run rather
-// than when the first engine fails.
+// PublicSearchFallback reports whether o's public SearXNG pool gets the
+// built-in public degoog pool as an automatic fallback: only when using
+// public SearXNG ("auto") with no search_fallback set and not explicitly
+// turned off ("off"/"none"). Self-hosted SearXNG never falls back to third-
+// party public degoog instances.
+func PublicSearchFallback(o Options) bool {
+	e := strings.ToLower(strings.TrimSpace(o.Engine))
+	if e != "" && e != EngineSearXNG {
+		return false
+	}
+	raw := strings.TrimSpace(o.SearXNGURL)
+	if raw != "" && !strings.EqualFold(raw, "auto") {
+		return false
+	}
+	return strings.TrimSpace(o.Fallback) == "" && !o.FallbackOff
+}
+
+// NewFallbacks builds the engines search_fallback names, or the automatic
+// public degoog pool behind public SearXNG (PublicSearchFallback). One that
+// cannot be asked as set up is an error (ErrSearchConfig), found before the
+// run rather than when the first engine fails.
 func NewFallbacks(o Options, timeout time.Duration) ([]Searcher, error) {
+	if PublicSearchFallback(o) {
+		c := NewPublicDegoogClient(timeout)
+		c.HTTPClient.Transport = Transport(o.Env)
+		return []Searcher{c}, nil
+	}
 	var out []Searcher
 	for _, name := range FallbackNames(o.Fallback, o.Engine) {
 		e, err := NewFallback(o, name, timeout)

@@ -29,9 +29,11 @@ type Options struct {
 	// Engine is searxng (the default when empty), degoog, openserp, exa, tavily or brave.
 	Engine string
 	// Fallback is the engines to ask, in order and separated by commas, when
-	// Engine fails (see engineChain); empty asks none.
-	Fallback   string
-	SearXNGURL string
+	// Engine fails (see engineChain); empty uses the built-in public degoog
+	// fallback behind public SearXNG ("auto") unless FallbackOff is set.
+	Fallback    string
+	FallbackOff bool
+	SearXNGURL  string
 	// SearXNGUnset is set when SearXNGURL is only the default: searxng as a
 	// fallback then has no address to go to.
 	SearXNGUnset bool
@@ -94,6 +96,11 @@ func newEngine(o Options, setting, name string, timeout time.Duration) (Searcher
 		c.HTTPClient.Transport = Transport(o.Env)
 		return c, nil
 	case EngineDegoog:
+		if strings.EqualFold(strings.TrimSpace(o.DegoogURL), "auto") {
+			c := NewPublicDegoogClient(timeout)
+			c.HTTPClient.Transport = Transport(o.Env)
+			return c, nil
+		}
 		if err := cmp.Or(checkOneURL(setting, EngineDegoog, "degoog_url", o.DegoogURL), checkBaseURL(o, "degoog_url", o.DegoogURL)); err != nil {
 			return nil, err
 		}

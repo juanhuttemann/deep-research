@@ -10,7 +10,11 @@ func TestDescribe(t *testing.T) {
 		want Setup
 	}{
 		{Config{OpenAIModel: "openrouter/free", OpenAIBaseURL: "https://u:p@openrouter.ai/api/v1", SearXNGURL: "auto", Scraper: "none"},
+			Setup{"openrouter/free", "openrouter.ai", "searxng (public instances), then degoog (public instances)", "snippets only", "", "", "", 0, 0, ""}},
+		{Config{OpenAIModel: "openrouter/free", OpenAIBaseURL: "https://u:p@openrouter.ai/api/v1", SearXNGURL: "auto", SearchFallbackOff: true, Scraper: "none"},
 			Setup{"openrouter/free", "openrouter.ai", "searxng (public instances)", "snippets only", "", "", "", 0, 0, ""}},
+		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "degoog", DegoogURL: "auto", SearXNGURL: "auto"},
+			Setup{"m", "x.example", "degoog (public instances)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "http://localhost:8000/v1", SearXNGURL: "http://a:8888, http://b",
 			FirecrawlURL: "http://localhost:3002"},
 			Setup{"m", "", "searxng (a:8888, b)", "firecrawl (localhost:3002)", "", "", "", 0, 0, ""}},
@@ -28,7 +32,7 @@ func TestDescribe(t *testing.T) {
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "openserp", OpenSERPURL: "http://u:p@box:7000", SearXNGURL: "auto"},
 			Setup{"m", "x.example", "openserp (box:7000)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "searxng", SearXNGURL: "auto", Scraper: "exa", ExaAPIKey: "k"},
-			Setup{"m", "x.example", "searxng (public instances)", "exa", "", "", "", 0, 0, ""}},
+			Setup{"m", "x.example", "searxng (public instances), then degoog (public instances)", "exa", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", SearXNGURL: "auto"},
 			Setup{"m", "x.example", "off (model suggests URLs)", "direct", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "off", Scraper: "none"},
@@ -41,7 +45,7 @@ func TestDescribe(t *testing.T) {
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearchEngine: "bing"},
 			Setup{"m", "x.example", `not usable: search setting: search_engine: unknown "bing" (want searxng, degoog, openserp, exa, tavily, brave or off)`, "none", "", "", "", 0, 0, ""}},
 		{Config{OpenAIModel: "m", OpenAIBaseURL: "https://x.example", SearXNGURL: "auto", Scraper: "firecrawl"},
-			Setup{"m", "x.example", "searxng (public instances)", "not usable: search setting: scraper firecrawl: set FIRECRAWL_URL", "", "", "", 0, 0, ""}},
+			Setup{"m", "x.example", "searxng (public instances), then degoog (public instances)", "not usable: search setting: scraper firecrawl: set FIRECRAWL_URL", "", "", "", 0, 0, ""}},
 	}
 	for i, c := range cases {
 		got := c.cfg.Describe()

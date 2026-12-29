@@ -408,7 +408,9 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 		cfg.SearchEngine = "off"
 	}
 	// A YAML list reads as no string (see openserp_engines below).
-	cfg.SearchFallback = fallbackList(pick("search_fallback", "", strings.Join(v.GetStringSlice("search_fallback"), ",")), cfg.SearchEngine)
+	rawFallback := pick("search_fallback", "", strings.Join(v.GetStringSlice("search_fallback"), ","))
+	cfg.SearchFallback = fallbackList(rawFallback, cfg.SearchEngine)
+	cfg.SearchFallbackOff = isFallbackOff(rawFallback)
 	cfg.Scraper = strings.ToLower(pick("scraper", "", ""))
 	cfg.ExaAPIKey = pick("exa_api_key", "", "", "EXA_API_KEY")
 	cfg.TavilyAPIKey = pick("tavily_api_key", "", "", "TAVILY_API_KEY")

@@ -170,8 +170,12 @@ func (e *degoogError) Error() string { return e.err.Error() }
 func (e *degoogError) Unwrap() error { return e.err }
 
 // DegoogNeedsKey reports whether err is a degoog refusing a search for want
-// of its API key, or for a wrong one.
+// of its API key, or for a wrong one. Public degoog pools never ask the user
+// for an API key.
 func DegoogNeedsKey(err error) bool {
+	if pe, ok := errors.AsType[*poolError](err); ok && pe.public {
+		return false
+	}
 	_, ok := errors.AsType[*degoogError](err)
 	return ok && SearchStatus(err) == "unauthorized"
 }
@@ -179,6 +183,9 @@ func DegoogNeedsKey(err error) bool {
 // DegoogFix is the next step after a failed search of a degoog, by how it
 // failed, or "" when err is not one. Doctor and a stopped run both give it.
 func DegoogFix(err error) string {
+	if pe, ok := errors.AsType[*poolError](err); ok && pe.public {
+		return ""
+	}
 	de, ok := errors.AsType[*degoogError](err)
 	if !ok {
 		return ""

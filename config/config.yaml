@@ -190,9 +190,12 @@ max_cost_usd: 0
 # docs/configuration.md has costs.
 # search_fallback is other engines to ask, in order, when search_engine is
 # refused, rate-limited or down (degoog, openserp, searxng, exa, tavily,
-# brave). Each needs its own address or key, and searxng its searxng_url. The
-# engine that failed is asked again after a rest of 2 to 10 minutes. Unset, no
-# other engine is asked; a hosted one spends credit, and only if named here.
+# brave). Each needs its own address or key (searxng_url / degoog_url can be
+# auto for public instances). The engine that failed is asked again after a
+# rest of 2 to 10 minutes. Unset with public SearXNG (searxng_url: auto), drsh
+# falls back automatically to public degoog instances (set search_fallback: off
+# to disable); for self-hosted engines, unset asks no other engine. A hosted
+# engine spends credit, and only if named here.
 # search_engine: searxng
 # search_fallback: degoog,openserp
 # scraper: direct

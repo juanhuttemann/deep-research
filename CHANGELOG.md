@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- When using public SearXNG (`searxng_url: auto`) with no `search_fallback` set, `drsh` now falls back automatically to public [degoog](https://github.com/degoog-org/degoog) instances whenever public SearXNG hits bot challenges or timeouts (`search_fallback: off` disables it; self-hosted SearXNG never falls back to public instances). `degoog_url: auto` also lets you use public degoog instances directly.
 - `drsh demo` lets you inspect a bundled sample report offline with no configuration or API key, in the terminal, claim by claim (`--audit`), or in the browser (`--serve`).
 - `install.sh` now honours `DEEP_RESEARCH_BIN_DIR` when running as root or on Termux instead of overwriting it with `/usr/local/bin` or `$PREFIX/bin`.
 

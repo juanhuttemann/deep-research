@@ -390,13 +390,22 @@ func CheckSearch(ctx context.Context, cfg Config) []Check {
 		return []Check{{Name: "search", OK: true, Detail: "off — the model suggests URLs and each is fetched; one that cannot be fetched is unverified"}}
 	}
 	o := cfg.SearchOptions()
+	autoFallback := tools.PublicSearchFallback(o)
 	names := append([]string{""}, tools.FallbackNames(o.Fallback, o.Engine)...)
+	if autoFallback {
+		names = append(names, tools.EngineDegoog)
+	}
 	engines, checks, errs := make([]tools.Searcher, len(names)), make([]Check, len(names)), make([]error, len(names))
 	starts := true // no run does with an engine that cannot be asked as set up
 	for i, name := range names {
-		if i == 0 {
+		switch {
+		case i == 0:
 			engines[i], errs[i] = tools.NewEngine(o, cfg.ModelCallTimeout)
-		} else {
+		case autoFallback:
+			c := tools.NewPublicDegoogClient(cfg.ModelCallTimeout)
+			c.HTTPClient.Transport = tools.Transport(o.Env)
+			engines[i] = c
+		default:
 			engines[i], errs[i] = tools.NewFallback(o, name, cfg.ModelCallTimeout)
 		}
 		if errs[i] != nil {
@@ -609,7 +618,7 @@ func checkEngine(ctx context.Context, cfg Config, engine tools.Searcher, more bo
 	}
 	const query = "open source metasearch engine"
 	search := engine.Search
-	if len(cfg.Fallbacks()) > 0 {
+	if len(cfg.Fallbacks()) > 0 || tools.PublicSearchFallback(cfg.SearchOptions()) {
 		search = func(ctx context.Context, q string) ([]tools.SearchResult, error) {
 			return tools.ProbeEngine(ctx, engine, q, more)
 		}
@@ -639,6 +648,12 @@ func checkEngine(ctx context.Context, cfg Config, engine tools.Searcher, more bo
 		if c.Fix == "" {
 			c.Warn = true
 			c.Fix = "public instances often refuse a run's searches partway; for more reliable search, " + tools.SearchFix
+		}
+	case isPublicDegoog(engine):
+		c.Detail += " — a public instance: every query goes to a third party you did not pick"
+		if c.Fix == "" {
+			c.Warn = true
+			c.Fix = "public instances see your queries and may rate-limit long runs; for private, reliable search, " + tools.SearchFix
 		}
 	case tools.Hosted(engine.Name()):
 		c.Detail += " — a hosted service: every query goes to it, and each answered one spends credit"
@@ -673,6 +688,8 @@ func searchEndpoint(e tools.Searcher) string {
 		return e.Preferred()
 	case *tools.DegoogClient:
 		return "degoog at " + e.Address()
+	case *tools.DegoogPool:
+		return e.Preferred()
 	case *tools.OpenSERPClient:
 		return "OpenSERP at " + e.Address()
 	case *tools.ExaClient:
@@ -683,6 +700,11 @@ func searchEndpoint(e tools.Searcher) string {
 		return e.BaseURL
 	}
 	return "search"
+}
+
+func isPublicDegoog(e tools.Searcher) bool {
+	p, ok := e.(*tools.DegoogPool)
+	return ok && p.Public
 }
 
 // checkScraper reads one well-known page through the configured scraper.

@@ -352,6 +352,7 @@ func (c *SearXNGClient) clock() time.Time {
 type poolError struct {
 	total, skipped int
 	public         bool
+	engine         string
 	errs           []error
 }
 
@@ -370,9 +371,10 @@ func (e *poolError) Error() string {
 	for i, k := range kinds {
 		parts[i] = fmt.Sprintf("%d %s", counts[k], k)
 	}
-	who := "SearXNG instances"
+	eng := cmp.Or(e.engine, "SearXNG")
+	who := eng + " instances"
 	if e.public {
-		who = "public SearXNG instances"
+		who = "public " + eng + " instances"
 	}
 	summary := strings.Join(parts, ", ")
 	if !e.public && e.onlyEnginesDown() {
@@ -492,7 +494,7 @@ func PublicSearchRefused(err error) bool {
 		return false
 	}
 	switch SearchStatus(err) {
-	case "challenge", "blocked", "rate-limited":
+	case "challenge", "blocked", "rate-limited", "unauthorized":
 		return true
 	}
 	return false

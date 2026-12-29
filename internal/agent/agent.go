@@ -105,9 +105,12 @@ type Config struct {
 	// SearchEngine is searxng (also when empty), degoog, openserp, exa, tavily, brave or off.
 	SearchEngine string
 	// SearchFallback is the engines asked, in order, when SearchEngine fails
-	// (tools.Options.Fallback).
-	SearchFallback string
-	SearXNGURL     string
+	// (tools.Options.Fallback). SearchFallbackOff is set when search_fallback
+	// was explicitly set to off/none, disabling public SearXNG's automatic
+	// public degoog fallback.
+	SearchFallback    string
+	SearchFallbackOff bool
+	SearXNGURL        string
 	// SearXNGUnset is set when SearXNGURL is the default, not a setting.
 	SearXNGUnset    bool
 	Scraper         string
@@ -147,7 +150,7 @@ func (c Config) SearchEnabled() bool {
 // SearchOptions is the search configuration in the form tools takes it.
 func (c Config) SearchOptions() tools.Options {
 	return tools.Options{
-		Engine: c.SearchEngine, Fallback: c.SearchFallback, SearXNGURL: c.SearXNGURL, SearXNGUnset: c.SearXNGUnset,
+		Engine: c.SearchEngine, Fallback: c.SearchFallback, FallbackOff: c.SearchFallbackOff, SearXNGURL: c.SearXNGURL, SearXNGUnset: c.SearXNGUnset,
 		Scraper: c.Scraper, FirecrawlURL: c.FirecrawlURL, FirecrawlAPIKey: c.FirecrawlAPIKey,
 		ExaAPIKey: c.ExaAPIKey, TavilyAPIKey: c.TavilyAPIKey, BraveAPIKey: c.BraveAPIKey,
 		DegoogURL: c.DegoogURL, DegoogAPIKey: c.DegoogAPIKey,

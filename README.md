@@ -179,8 +179,10 @@ optional [LiteParse](docs/services.md#reading-pdfs-with-liteparse-optional),
 [Firecrawl](docs/services.md#3-add-firecrawl-optional), Exa, Tavily or snippets
 only):
 
-- **Free, no setup:** public SearXNG (default). Third parties see the queries
-  and often refuse a run partway.
+- **Free, no setup:** public SearXNG (default), with automatic fallback to
+  public [degoog](https://github.com/degoog-org/degoog) instances when public
+  SearXNG challenges queries (`search_fallback: off` disables it). Third
+  parties see the queries.
 - **Self-hosted, free (recommended):** local SearXNG in Docker (setup writes
   the compose files), your own SearXNG,
   [degoog](docs/services.md#using-degoog-instead-of-searxng), or

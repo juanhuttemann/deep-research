@@ -124,6 +124,9 @@ func (c Config) describeSearch() (search, pages string) {
 func (c Config) shownEngine(e tools.Searcher) string {
 	switch name := e.Name(); {
 	case name == tools.EngineDegoog:
+		if _, pub := e.(*tools.DegoogPool); pub || strings.EqualFold(strings.TrimSpace(c.DegoogURL), "auto") {
+			return "degoog (public instances)"
+		}
 		return "degoog (" + host(c.DegoogURL) + ")"
 	case name == tools.EngineOpenSERP:
 		return "openserp (" + host(c.OpenSERPURL) + ")"
