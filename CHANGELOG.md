@@ -15,6 +15,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - When the image check cannot reach the endpoint, or is stopped by a rejected key, spent credits or a rate limit, the error and `drsh doctor` now say what to fix instead of suggesting another model.
 - `drsh login --base-url` with a provider other than `custom` or `ollama` is now an error that names `--provider custom`. It was ignored, and the key went to the provider's own endpoint.
 - With a local Ollama, LM Studio or llama.cpp, each call now asks for no more output tokens than the loaded model's context has left after the prompt, instead of always 64,000. A prompt that leaves almost no room for an answer stops with "the server's context is too small for this call" before it is sent.
+- With an LM Studio model that can only turn thinking on or off, the `low` and `minimal` effort levels are now sent as `none`, except on image checks; LM Studio took them as on. Set a phase to `medium` to keep its thinking.
+- The planning step's line now shows its reasoning effort, as the other phases' do.
 
 ## [0.92.0] - 2026-12-29
 

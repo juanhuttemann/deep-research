@@ -138,7 +138,7 @@ func namedResults(findings []Finding) []tools.SearchResult {
 // beyond the model still answers; only a page its server says does not exist
 // is dropped, since the model misremembered or invented it.
 func (a *impl) recall(ctx context.Context, query string) (*ResearchDetail, error) {
-	a.log("  llm agent searching · " + a.effortLabel(a.effort.Search))
+	a.log("  llm agent searching · " + a.phaseEffort(ctx, a.effort.Search))
 	out, err := a.search(ctx, a.suggestPrompt(query, nil))
 	if err != nil {
 		return nil, err
@@ -281,7 +281,7 @@ func (a *impl) ReplaceUnread(ctx context.Context, query string, unread []SourceS
 		return nil, nil
 	}
 	a.noteRefused(unread)
-	a.log("  llm agent replacing " + strconv.Itoa(len(unread)) + " unread pages · " + a.effortLabel(a.effort.Search))
+	a.log("  llm agent replacing " + strconv.Itoa(len(unread)) + " unread pages · " + a.phaseEffort(ctx, a.effort.Search))
 	out, err := a.search(ctx, a.suggestPrompt(replacePrompt(query, unread), reader.Domains))
 	if err != nil {
 		return nil, err

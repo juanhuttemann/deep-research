@@ -1,4 +1,4 @@
-{"type":"info","time":"2026-12-25T19:46:25Z","phase":"Plan","detail":"asking testprov/test-model for sub-topics (up to 2m)"}
+{"type":"info","time":"2026-12-25T19:46:25Z","phase":"Plan","detail":"asking testprov/test-model for sub-topics (up to 2m) · effort low"}
 {"type":"info","time":"2026-12-25T19:46:25Z","phase":"Plan","detail":"planning — waiting for the model to start (0s)","transient":true}
 {"type":"info","time":"2026-12-25T19:46:25Z","phase":"Plan","detail":"planning — 0 sub-topics so far · 0:00","transient":true}
 {"type":"token","time":"2026-12-25T19:46:25Z","phase":"Plan","tokens":120}

@@ -836,6 +836,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	}
 	if asksContext(cfg) {
 		impl.context.ask = func(ctx context.Context) (int, bool) { return runningContext(ctx, cfg) }
+		impl.onOff.ask = func(ctx context.Context) (bool, bool) { return lmStudioOnOff(ctx, cfg) }
 	}
 	impl.params = openAIParams
 
@@ -904,6 +905,7 @@ type impl struct {
 	visionVerified            bool
 	outputLimit               outputLimit
 	context                   contextCap
+	onOff                     onOffThinking
 	logf                      func(string)
 	// early holds what was logged before a logger was set, as connecting
 	// does: SetProgress hands it to the first logger.
@@ -1027,7 +1029,7 @@ type openAttempt func(context.Context) (ctx context.Context, report func(string)
 // output" until it had outgrown what the failed one had sent.
 func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effort string,
 	newProgress func() streamProgress) (string, error) {
-	streamOpts := slices.Concat([]agent.Option{agent.Stream(true)}, a.params(effort, true))
+	streamOpts := slices.Concat([]agent.Option{agent.Stream(true)}, a.params(a.sentEffort(ctx, effort), true))
 	// The stream's bill is its own until it is known to be the answer: an
 	// empty stream is asked again without streaming, and kept in the
 	// caller's bill, its tokens went for used with the answer that replaced
@@ -1089,7 +1091,7 @@ func (a *impl) dated(prompt string) string {
 
 // call runs one model call at effort, collecting the response in one step.
 func (a *impl) call(ctx context.Context, ag *agent.Agent, prompt, effort string) (string, error) {
-	return a.callWith(ctx, ag, prompt, nil, a.params(effort, false)...)
+	return a.callWith(ctx, ag, prompt, nil, a.params(a.sentEffort(ctx, effort), false)...)
 }
 
 // callWith runs one model call under its own budget (see attempt), retrying a
@@ -2663,7 +2665,7 @@ type FollowUpQuery struct {
 // in; this call took 13 seconds and 4 thousand on the same findings. An answer
 // that does not parse is no follow-up, not a failed run.
 func (a *impl) FollowUps(ctx context.Context, prompt string) ([]FollowUpQuery, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "follow-up", a.model, a.effortLabel(a.effort.FollowUp)))
+	a.log(fmt.Sprintf("%-10s  %s · %s", "follow-up", a.model, a.phaseEffort(ctx, a.effort.FollowUp)))
 	ctx, bill := withBill(ctx)
 	out, err := a.followUps(ctx, prompt)
 	if err != nil {
@@ -2724,7 +2726,7 @@ func followUpAsked(m map[string]any) []FollowUpQuery {
 }
 
 func (a *impl) Analyze(ctx context.Context, prompt string) (*Analysis, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "analyze", a.model, a.effortLabel(a.effort.Analyze)))
+	a.log(fmt.Sprintf("%-10s  %s · %s", "analyze", a.model, a.phaseEffort(ctx, a.effort.Analyze)))
 	ctx, bill := withBill(ctx)
 	out, err := a.analyzer(ctx, prompt)
 	if err != nil {
@@ -2736,7 +2738,7 @@ func (a *impl) Analyze(ctx context.Context, prompt string) (*Analysis, error) {
 }
 
 func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, error) {
-	a.log(withPart(ctx, fmt.Sprintf("%-10s  %s · %s", "fact-check", a.model, a.effortLabel(a.effort.FactCheck))))
+	a.log(withPart(ctx, fmt.Sprintf("%-10s  %s · %s", "fact-check", a.model, a.phaseEffort(ctx, a.effort.FactCheck))))
 	// The prompt arrives fully composed: the caller is the only thing that
 	// knows the answer AND the findings the claims must be checked against.
 	ctx, bill := withBill(ctx)
@@ -2764,7 +2766,7 @@ func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, 
 }
 
 func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "summarize", a.model, a.effortLabel(a.effort.Summarize)))
+	a.log(fmt.Sprintf("%-10s  %s · %s", "summarize", a.model, a.phaseEffort(ctx, a.effort.Summarize)))
 	out, err := a.summarizer(ctx, prompt)
 	// A report cut off at the output limit is still most of a report, and it
 	// is prose: nothing repairs it into something it is not.
@@ -2780,7 +2782,7 @@ func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
 // instructions that ask for the answer from the findings, with no analysis or
 // fact-check to write it from.
 func (a *impl) Answer(ctx context.Context, prompt string) (*Summary, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "answer", a.model, a.effortLabel(a.effort.Answer)))
+	a.log(fmt.Sprintf("%-10s  %s · %s", "answer", a.model, a.phaseEffort(ctx, a.effort.Answer)))
 	out, err := a.answerer(ctx, prompt)
 	keptCutOff(ctx, err)
 	if err != nil && !errors.Is(err, errCutOff) {
@@ -2855,7 +2857,7 @@ func (a *impl) Plan(ctx context.Context, question string, b Breadth, reading []C
 	}
 	// The deadline is part of the answer to "how long will this sit here":
 	// planning is one call with nothing on screen behind it.
-	a.log(fmt.Sprintf("asking %s for sub-topics (up to %s)", a.model, roundDuration(a.timeout)))
+	a.log(fmt.Sprintf("asking %s for sub-topics (up to %s) · %s", a.model, roundDuration(a.timeout), a.phaseEffort(ctx, a.effort.Plan)))
 	prompt := planPrompt(question, b) + leads
 	if len(reading) > 0 {
 		prompt += ClarifiedBlock(reading) + readingAsk

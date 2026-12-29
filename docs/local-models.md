@@ -208,3 +208,7 @@ For llama.cpp, use `--jinja`.
 
 **The server refuses `reasoning_effort`.** drsh drops the level and continues
 ([Reasoning effort](configuration.md#reasoning-effort)).
+
+**Plans have no thinking in LM Studio.** With a model that can only turn
+thinking on or off, drsh sends the `low` and `minimal` levels as off. Set
+`reasoning_effort.plan` (and `clarify`, `follow_up`) to `medium` to turn it on.

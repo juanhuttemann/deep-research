@@ -185,13 +185,8 @@ func llamaCppFix(slots int) string {
 // none yet, and doctor does not load it: LM Studio would pick the settings.
 func lmStudioContext(ctx context.Context, cfg Config) (servedContext, bool) {
 	s := servedContext{server: "LM Studio"}
-	var v1 struct {
-		Models []lmStudioModel `json:"models"`
-	}
-	// LM Studio answers a route it does not have with a 200, so only the
-	// fields say whether it knew this one.
-	if askServer(ctx, cfg, diagnoseTimeout, "/api/v1/models", nil, &v1) && v1.Models != nil {
-		m, in := loadedInstance(v1.Models, cfg.OpenAIModel)
+	if models, ok := lmStudioModels(ctx, cfg); ok {
+		m, in := loadedInstance(models, cfg.OpenAIModel)
 		s.size, s.slots, s.max, s.fix = in.Config.Context, in.Config.Parallel, m.Max, lmStudioFix(m.Key, in.ID)
 		return s, true
 	}
@@ -227,9 +222,25 @@ func lmStudioFix(key, id string) string {
 }
 
 type lmStudioModel struct {
-	Key       string             `json:"key"`
-	Max       int                `json:"max_context_length"`
-	Instances []lmStudioInstance `json:"loaded_instances"`
+	Key          string             `json:"key"`
+	Max          int                `json:"max_context_length"`
+	Instances    []lmStudioInstance `json:"loaded_instances"`
+	Capabilities struct {
+		Reasoning struct {
+			Options []string `json:"allowed_options"`
+		} `json:"reasoning"`
+	} `json:"capabilities"`
+}
+
+// lmStudioModels is every model an LM Studio has, loaded or not; ok is false
+// for another server and for one before 0.4.0. LM Studio answers a route it
+// does not have with a 200, so only the fields say whether it knew this one.
+func lmStudioModels(ctx context.Context, cfg Config) (models []lmStudioModel, ok bool) {
+	var list struct {
+		Models []lmStudioModel `json:"models"`
+	}
+	ok = askServer(ctx, cfg, diagnoseTimeout, "/api/v1/models", nil, &list) && list.Models != nil
+	return list.Models, ok
 }
 
 type lmStudioInstance struct {

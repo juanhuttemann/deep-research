@@ -83,11 +83,8 @@ func takesUnlisted(models []listedModel, name string) bool {
 // lmStudioHas reports whether an LM Studio has a model under the key name:
 // /models gives a loaded one under its identifier, which can be another.
 func lmStudioHas(ctx context.Context, cfg Config, name string) bool {
-	var list struct {
-		Models []lmStudioModel `json:"models"`
-	}
-	return askServer(ctx, cfg, diagnoseTimeout, "/api/v1/models", nil, &list) &&
-		slices.ContainsFunc(list.Models, func(m lmStudioModel) bool { return m.Key == name })
+	models, _ := lmStudioModels(ctx, cfg)
+	return slices.ContainsFunc(models, func(m lmStudioModel) bool { return m.Key == name })
 }
 
 // notListed is the reason a check gives for a model its server does not have.

@@ -354,13 +354,20 @@ reasons as at `high`, Claude Opus 5.5 at `medium`). Override one phase with
 `DEEP_RESEARCH_REASONING_EFFORT_FACT_CHECK=medium drsh -p "…"`. `--effort`
 caps all phases for one run (lighter ones stay lighter; `chat` is never
 capped). In `serve`, the reviewed plan's effort cap applies to the vision
-probe and its retry. The `analyze  <model> · effort …` lines show what was sent.
+probe and its retry. The `analyze  <model> · effort …` lines, and the planning step's, show what was sent.
 
 With a Pi model, the bridge uses the session's thinking level for
 `default`. If session thinking is off, it starts from Pi's `medium` level.
 Pi adjusts that choice to the research model's supported levels. Explicit
 `none` keeps thinking off. The effort line describes the request from drsh
 to the bridge, so it can still show the provider's default.
+
+Some models in LM Studio can only turn thinking on or off, and LM Studio runs
+them with it on at any level but `none`. When LM Studio (0.4.0 or later, on
+your machine or local network) lists only on and off for the model, drsh sends
+`none` for `low` and `minimal`, and the effort line says so. Plans, clarifying
+questions and follow-up searches then run without thinking: set those phases to
+`medium` to keep it on. `vision` is sent as configured.
 
 OpenAI-compatible endpoints get `reasoning_effort`; Claude gets
 `output_config.effort`, with `low` for `none` and `minimal`. Keep `vision` at
