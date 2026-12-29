@@ -186,7 +186,30 @@ type DomainCheck struct {
 // SearchFailedCheck is the check of a domain whose search did not answer.
 func SearchFailedCheck(domain string, err error) DomainCheck {
 	return DomainCheck{Domain: domain, Status: DomainSearchFail,
-		Detail: fmt.Sprintf("%s: %v", SearchStatus(err), err), searchErr: err}
+		Detail: fmt.Sprintf("%s: %v", SearchStatus(err), err) + poolEnginesNote(err), searchErr: err}
+}
+
+// poolEnginesNote names the engines that failed behind a public degoog pool,
+// with their reasons. The pool's own message only counts its instances by one
+// status each, so "2 rate-limited" also stood for the engine that blocked them.
+func poolEnginesNote(err error) string {
+	errs := []error{err}
+	if fs := EngineFailures(err); fs != nil {
+		errs = errs[:0]
+		for _, f := range fs {
+			errs = append(errs, f.Err)
+		}
+	}
+	for _, err := range errs {
+		pe, ok := errors.AsType[*poolError](err)
+		if !ok || !pe.public || pe.engine != EngineDegoog {
+			continue
+		}
+		if down := pe.downEngines(); len(down) > 0 {
+			return "; degoog's engines: " + strings.Join(down, ", ")
+		}
+	}
+	return ""
 }
 
 // SearchErr is the search's error behind a search-failed check, nil on any
@@ -287,13 +310,13 @@ func (s *SearchTools) disambiguateEnginesDown(ctx context.Context, out []DomainC
 // enginesDownError too, but most of it never searched the site: called
 // unindexed on that, a good site was dropped from the list, where "could not
 // check" was the truth. The same goes for an engine that says every one of its
-// own refused (unsearched).
+// own refused (unsearched), and for a pool where every instance says so.
 func enginesDownOnly(err error) bool {
 	if ce, ok := errors.AsType[*chainError](err); ok {
 		return ce.enginesDownOnly()
 	}
 	if pe, ok := errors.AsType[*poolError](err); ok {
-		return pe.onlyEnginesDown()
+		return pe.onlyEnginesDown() && !pe.unsearched()
 	}
 	ed, ok := errors.AsType[*enginesDownError](err)
 	return ok && !ed.unsearched

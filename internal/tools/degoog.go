@@ -121,7 +121,8 @@ var (
 // An engine that says ok with no results is not taken at its word: in a
 // burst DuckDuckGo said so for queries that have results, being refused. Read
 // as an answer, it told a run that nothing on the web matched, and the
-// --domains check that a site is not indexed.
+// --domains check that a site is not indexed. When not even one said so, no
+// engine searched, and that check must not conclude anything (unsearched).
 func degoogEmpty(timings []degoogTiming) error {
 	e := &enginesDownError{}
 	web := false
@@ -146,6 +147,7 @@ func degoogEmpty(timings []degoogTiming) error {
 	if !web {
 		return errNoWebEngine
 	}
+	e.unsearched = len(e.silent) == 0
 	return e
 }
 

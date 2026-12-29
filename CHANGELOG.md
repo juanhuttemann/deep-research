@@ -27,6 +27,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh setup search` and `drsh setup scraper` no longer write colour codes into a pipe or a file, or when `NO_COLOR` is set or `TERM=dumb`.
 - When several of your own SearXNG addresses fail in different ways, or cannot be reached, `drsh doctor` and a stopped run now name each address with what went wrong there, including the engines refusing it. The suggested fix names the address to check, and for public instances that cannot be reached it says to check the network or set up a search of your own.
 - On Windows and macOS, `drsh doctor`'s fix for a small Ollama context now names the Ollama app's **Settings > Context length** first. Once that slider has been moved, the environment variable it suggested before has no effect.
+- With degoog, a `--domains` site for which every engine refused the search is now listed as `search-failed` instead of `unindexed` when another site of the list is found. The reason names the engines and how each refused, with public degoog instances too.
 
 ## [0.92.0] - 2026-12-29
 

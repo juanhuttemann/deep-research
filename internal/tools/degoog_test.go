@@ -42,6 +42,10 @@ const (
 		{"name":"Google","resultCount":0,"status":"interstitial"},
 		{"name":"DuckDuckGo","resultCount":0,"status":"ok"},
 		{"name":"Degoog","resultCount":0,"status":"ok"}]}`
+	degoogAllRefused = `{"results":[],"engineTimings":[
+		{"name":"Startpage","resultCount":0,"status":"rate_limited","errorReason":"Startpage upstream returned HTTP 429","httpStatus":429},
+		{"name":"Google","resultCount":0,"status":"blocked"},
+		{"name":"Degoog","resultCount":0,"status":"ok"}]}`
 	degoogNoEngine = `{"results":[],"engineTimings":[]}`
 )
 
@@ -144,6 +148,83 @@ func TestDegoogSilentEnginesAreNoProofOfAbsence(t *testing.T) {
 	}
 	if !enginesDownOnly(err) {
 		t.Error("the --domains check would not ask a known site before calling this one unindexed")
+	}
+}
+
+// newDegoogSites is a degoog that finds a page on example.com, has one engine
+// answer with none for empty.example, and every engine refuse any other search.
+func newDegoogSites(t *testing.T) *httptest.Server {
+	t.Helper()
+	sv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := degoogAllRefused
+		switch q := r.URL.Query().Get("q"); {
+		case strings.Contains(q, "site:example.com"):
+			body = degoogAnswer
+		case strings.Contains(q, "site:empty.example"):
+			body = degoogRefused
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(sv.Close)
+	return sv
+}
+
+// A site whose every engine refused was called unindexed because another site
+// of the list was found, though nothing had searched it. One an engine did
+// answer for, with no page, still is.
+func TestDegoogRefusedDomainIsNotCalledUnindexed(t *testing.T) {
+	one, two := newDegoogSites(t), newDegoogSites(t)
+	const names = "Startpage (rate limited: Startpage upstream returned HTTP 429), Google (blocked)"
+	for _, tc := range []struct {
+		name   string
+		engine Searcher
+	}{
+		{"one instance", NewDegoogClient(one.URL, "", 0)},
+		{"a pool", &DegoogPool{HTTPClient: one.Client(), Public: true,
+			discover: func(context.Context) ([]string, error) { return []string{one.URL, two.URL}, nil }}},
+	} {
+		st := &SearchTools{Engine: tc.engine, MaxURLsPerQuery: 3}
+		got := st.CheckDomains(context.Background(), []string{"example.com", "refused.example", "empty.example"})
+		for i, want := range []struct{ status, detail string }{
+			{DomainSnippetOnly, ""},
+			{DomainSearchFail, names},
+			{DomainUnindexed, "returned no pages on it"},
+		} {
+			if got[i].Status != want.status || !strings.Contains(got[i].Detail, want.detail) {
+				t.Errorf("%s: %s = %s, %s; want %s, %q", tc.name, got[i].Domain, got[i].Status, got[i].Detail, want.status, want.detail)
+			}
+		}
+	}
+}
+
+// Behind public SearXNG the degoog pool is a fallback, and its engines are
+// named there too, not looked for in the SearXNG pool that failed first.
+func TestDegoogFallbackPoolNamesItsEngines(t *testing.T) {
+	searx := &poolError{total: 1, public: true, errs: []error{&httpError{Code: 429}}}
+	pool := &poolError{total: 1, public: true, engine: EngineDegoog, errs: []error{degoogErr(t, 200, degoogAllRefused, "")}}
+	err := &chainError{failures: []EngineFailure{{Engine: EngineSearXNG, Err: searx}, {Engine: EngineDegoog, Err: pool}}}
+	got := SearchFailedCheck("refused.example", err).Detail
+	if !strings.HasSuffix(got, "; degoog's engines: Startpage (rate limited: Startpage upstream returned HTTP 429), Google (blocked)") {
+		t.Errorf("detail = %q", got)
+	}
+}
+
+// In a pool, one instance with an engine that answered is enough to judge the
+// site, as one engine is on a single instance.
+func TestDegoogPoolIsUnsearchedOnlyWhenEveryInstanceIs(t *testing.T) {
+	refused, answered := degoogErr(t, 200, degoogAllRefused, ""), degoogErr(t, 200, degoogRefused, "")
+	for _, tc := range []struct {
+		name string
+		errs []error
+		want bool
+	}{
+		{"every instance refused", []error{refused, refused}, false},
+		{"one had an answer", []error{refused, answered}, true},
+	} {
+		if got := enginesDownOnly(&poolError{total: 2, errs: tc.errs}); got != tc.want {
+			t.Errorf("%s: enginesDownOnly = %v", tc.name, got)
+		}
 	}
 }
 

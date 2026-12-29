@@ -536,6 +536,16 @@ func (e *poolError) onlyEnginesDown() bool {
 	return true
 }
 
+// unsearched reports whether no instance that answered had an engine that
+// may have searched: each said every one of its own refused. One that had is
+// enough for the pool, as one engine is for an instance.
+func (e *poolError) unsearched() bool {
+	return !slices.ContainsFunc(e.errs, func(err error) bool {
+		ed, ok := errors.AsType[*enginesDownError](err)
+		return ok && !ed.unsearched
+	})
+}
+
 // downEngines are the upstream engines the pool's instances named, with their
 // reasons, each said once: instances on one machine are refused alike.
 func (e *poolError) downEngines() []string {
@@ -920,8 +930,9 @@ type enginesDownError struct {
 	// that can be a refusal too (see degoogEmpty and OpenSERPClient.Search).
 	silent []string
 	// unsearched is set when the engines are known to have told nothing of
-	// whether the pages asked for exist: OpenSERP says which of them refused,
-	// and here none gave an empty answer, or one had links it could not read.
+	// whether the pages asked for exist: degoog and OpenSERP say which of them
+	// refused, and here none gave an empty answer, or one of OpenSERP's had
+	// links it could not read.
 	unsearched bool
 	public     bool // the instance is a public one, not the reader's own
 }
