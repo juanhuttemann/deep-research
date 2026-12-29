@@ -185,7 +185,7 @@ func TestDoctorDoesNotLoadOllamaCloudModels(t *testing.T) {
 		cfg, asked := modelServer(t, ollamaRoutes(4096, ""))
 		cfg.OpenAIModel = model
 		c, ok := contextLine(t, cfg)
-		if ok || slices.ContainsFunc(asked(), func(s string) bool { return strings.HasPrefix(s, "POST ") }) {
+		if ok || slices.ContainsFunc(asked(), func(s string) bool { return strings.HasPrefix(s, "POST /api/") }) {
 			t.Errorf("%s: %+v, %v after %q", model, c, ok, asked())
 		}
 	}
@@ -416,7 +416,7 @@ func TestDoctorAsksALlamaCppRouterForTheModel(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			want := []string{"GET /v1/models", "GET /props", "GET /props"}
+			want := []string{"GET /v1/models", "POST /v1/chat/completions", "GET /props", "GET /props"}
 			if ok {
 				want = append(want, "GET /v1/models") // for the model's maximum
 			}
@@ -475,7 +475,7 @@ func TestDoctorContextIsSilentWhenUnknown(t *testing.T) {
 	}
 	// Login's check never loads a model.
 	login, asked := modelServer(t, ollamaRoutes(4096, ""))
-	if c := CheckModel(context.Background(), login); !c.OK || len(asked()) != 1 {
+	if c := CheckModel(context.Background(), login); !c.OK || !slices.Equal(asked(), listAndKey) {
 		t.Errorf("CheckModel = %+v after %q", c, asked())
 	}
 }

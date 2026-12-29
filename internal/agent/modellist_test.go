@@ -7,6 +7,10 @@ import (
 	"testing"
 )
 
+// listAndKey is what the check asks a server used without a key: the list, and
+// a request that generates nothing.
+var listAndKey = []string{"GET /v1/models", "POST /v1/chat/completions {}"}
+
 // Doctor said a model "answers" when its server had only listed others, and
 // login saved it: the first call of a run was then the one to fail.
 func TestUnlistedModelFailsOnALocalServer(t *testing.T) {
@@ -30,8 +34,8 @@ func TestUnlistedModelFailsOnALocalServer(t *testing.T) {
 	}
 }
 
-// Servers name one model several ways, and the check costs one GET of the
-// list for any of them.
+// Servers name one model several ways, and the check asks the same two
+// requests for any of them.
 func TestListedModelPassesUnderItsOtherNames(t *testing.T) {
 	for name, tc := range map[string]struct{ model, list string }{
 		"as listed":             {"qwen", `{"id":"other"},{"id":"qwen"}`},
@@ -42,7 +46,7 @@ func TestListedModelPassesUnderItsOtherNames(t *testing.T) {
 	} {
 		cfg, asked := modelServer(t, map[string]string{"GET /v1/models": `{"data":[` + tc.list + `]}`})
 		cfg.OpenAIModel = tc.model
-		if c := CheckModel(context.Background(), cfg); !c.OK || c.Detail != tc.model+" via 127.0.0.1 answers" || len(asked()) != 1 {
+		if c := CheckModel(context.Background(), cfg); !c.OK || c.Detail != "127.0.0.1 lists "+tc.model+"; "+needUnverified || !slices.Equal(asked(), listAndKey) {
 			t.Errorf("%s: check = %+v after %q", name, c, asked())
 		}
 	}
@@ -69,12 +73,15 @@ func TestUnlistedModelPassesWhereTheListDoesNotSettleIt(t *testing.T) {
 		}
 		cfg, asked := modelServer(t, routes)
 		cfg.OpenAIModel, cfg.Harness = tc.model, tc.harness
-		want := "127.0.0.1 answers, but does not list " + tc.model + "; only the endpoint and key were checked"
+		want, requests := "127.0.0.1 answers, but does not list "+tc.model+"; only the endpoint was checked; "+needUnverified, listAndKey
+		if tc.harness != "" {
+			want, requests = "127.0.0.1 answers, but does not list "+tc.model+"; only the endpoint and key were checked", listAndKey[:1]
+		}
 		if c := CheckModel(context.Background(), cfg); !c.OK || c.Warn || c.Detail != want {
 			t.Errorf("%s: check = %+v, want %q", name, c, want)
 		}
-		if tc.lmStudio == "" && len(asked()) != 1 {
-			t.Errorf("%s: asked %q, want the list alone", name, asked())
+		if tc.lmStudio == "" && !slices.Equal(asked(), requests) {
+			t.Errorf("%s: asked %q, want %q", name, asked(), requests)
 		}
 	}
 }

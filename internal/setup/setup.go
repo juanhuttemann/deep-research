@@ -34,9 +34,10 @@ type Options struct {
 	// ("openai", "claude") goes to; ok is false when there is no such key.
 	// OPENAI_API_KEY set for OpenRouter is no key for DeepSeek.
 	EnvEndpoint func(transport string) (baseURL string, ok bool)
-	// Check validates a selection and key for free; nil skips it. An
-	// error that wraps ErrModelMissing cannot be saved over.
-	Check func(ctx context.Context, sel auth.Selection, key string) error
+	// Check validates a selection and key for free; nil skips it. note is
+	// what a check that passed could not prove, or "". An error that wraps
+	// ErrModelMissing cannot be saved over.
+	Check func(ctx context.Context, sel auth.Selection, key string) (note string, err error)
 	// ListModels lists the models of a local server (catalog.Provider.Local).
 	// sel has no model yet; key is empty when none was typed, and a stored or
 	// environment one then applies, as in Check.
@@ -61,11 +62,12 @@ var ErrModelMissing = errors.New("model not on the server")
 // Result is what the user picked. Key is empty when no new key was entered
 // (a stored or environment one is used, or the provider needs none: Ollama
 // then runs on NoKey). Keep is
-// the Keep row: nothing changes, and Selection is empty.
+// the Keep row: nothing changes, and Selection is empty. Note is Check's.
 type Result struct {
 	Selection auth.Selection
 	Key       string
 	Keep      bool
+	Note      string
 }
 
 type step int
@@ -111,6 +113,7 @@ type Model struct {
 	list     list
 	input    textinput.Model
 	checkErr error
+	note     string // what the check that passed could not prove
 	quit     bool
 	keep     bool
 	// width is the terminal's, from its size message; 0 until one comes,
@@ -242,7 +245,7 @@ func (m Model) Result() (Result, bool) {
 	if m.keep {
 		return Result{Keep: true}, true
 	}
-	return Result{Selection: m.selection(), Key: m.key}, true
+	return Result{Selection: m.selection(), Key: m.key, Note: m.note}, true
 }
 
 func (m Model) selection() auth.Selection {
@@ -489,7 +492,10 @@ func tokens(n int) string {
 // price is dollars per million tokens to three significant digits.
 func price(v float64) string { return fmt.Sprintf("%.3g", v) }
 
-type checkedMsg struct{ err error }
+type checkedMsg struct {
+	note string
+	err  error
+}
 
 // check validates the pick, for free, before anything is saved.
 func (m Model) check() (tea.Model, tea.Cmd) {
@@ -499,10 +505,14 @@ func (m Model) check() (tea.Model, tea.Cmd) {
 	}
 	m.step = stepCheck
 	check, sel, key := m.opts.Check, m.selection(), m.key
-	return m, func() tea.Msg { return checkedMsg{err: check(context.Background(), sel, key)} }
+	return m, func() tea.Msg {
+		note, err := check(context.Background(), sel, key)
+		return checkedMsg{note: note, err: err}
+	}
 }
 
 func (m Model) checked(msg checkedMsg) (tea.Model, tea.Cmd) {
+	m.note = msg.note
 	if msg.err != nil {
 		m.step, m.checkErr = stepCheckFailed, msg.err
 		return m, nil

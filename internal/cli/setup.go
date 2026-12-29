@@ -212,7 +212,7 @@ func pickerOptions(st loginState, prev setup.Result) setup.Options {
 		base, key := st.env.FallbackKey(transport)
 		return base, key != ""
 	}
-	opts.Check = func(ctx context.Context, sel auth.Selection, key string) error {
+	opts.Check = func(ctx context.Context, sel auth.Selection, key string) (string, error) {
 		return checkSelection(ctx, st, sel, key)
 	}
 	opts.ListModels = modelLister(st)
@@ -831,6 +831,9 @@ func setupDone(out io.Writer, st loginState, d setupDraft) {
 	}
 	fmt.Fprintln(out, "\nA run now uses:")
 	fmt.Fprintf(out, "  %-8s %s%s\n", "model", modelLabel(s), unkeyed)
+	if d.model.Note != "" {
+		fmt.Fprintf(out, "  %-8s note: %s\n", "", d.model.Note)
+	}
 	fmt.Fprintf(out, "  %-8s %s\n", "search", s.Search)
 	fmt.Fprintf(out, "  %-8s %s\n", "pages", s.Pages)
 	if localDocker(d.services) {

@@ -218,7 +218,10 @@ func TestQuitChoosesNothing(t *testing.T) {
 func TestKeepRowKeepsTheModel(t *testing.T) {
 	checked := false
 	opts := Options{Providers: providers, Keep: "localhost · qwen"}
-	opts.Check = func(ctx context.Context, sel auth.Selection, key string) error { checked = true; return nil }
+	opts.Check = func(ctx context.Context, sel auth.Selection, key string) (string, error) {
+		checked = true
+		return "", nil
+	}
 	m := drive(t, New(opts), enterKey)
 	res, ok := m.Result()
 	if !ok || !res.Keep || res.Selection.Model != "" || checked {

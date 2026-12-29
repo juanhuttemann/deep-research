@@ -41,6 +41,9 @@ type Check struct {
 	// Missing is set when a local server's model list does not have the model:
 	// no run could use it, so setup does not offer to save it anyway.
 	Missing bool
+	// Unverified is what a passed model check could not prove about the key,
+	// "" when it did: login says it after saving.
+	Unverified string
 	// Down is a fallback engine that did not answer while an engine before or
 	// after it does: a warning for a run, which goes on without it, and a
 	// failure for setup, which was asked to add it.
@@ -264,7 +267,8 @@ func DiagnoseDomains(ctx context.Context, cfg Config, domains []string) []Check 
 
 // checkModel lists the provider's models with the key: it proves the host
 // answers and, on providers that check keys there, that the key is accepted.
-// OpenRouter lists models for anyone, so there the key endpoint is asked too.
+// OpenRouter lists models for anyone, so there the key endpoint is asked too;
+// other hosts may as well, which checkKey finds out.
 // The list also says whether a local server has the model (modelListed): a
 // server that only answered passed for a model it had never heard of.
 func checkModel(ctx context.Context, cfg Config) Check {
@@ -305,12 +309,29 @@ func checkModel(ctx context.Context, cfg Config) Check {
 		c.Detail, c.Fix = notListed(cfg.OpenAIModel, host, models), unlistedFix
 		return c
 	}
-	answer := fmt.Sprintf("%s via %s answers", cfg.OpenAIModel, host)
-	if !listed {
-		answer = fmt.Sprintf("%s answers, but does not list %s; only the endpoint and key were checked", host, cfg.OpenAIModel)
+	if host != "openrouter.ai" && cfg.harness() == "" {
+		unverified, err := checkKey(ctx, cfg, base, host)
+		if err != nil {
+			c.Detail = err.Error()
+			return c
+		}
+		c.Unverified = unverified
 	}
-	c.OK, c.Detail = true, answer+tier+keyFrom(cfg)
+	c.OK, c.Detail = true, modelAnswer(cfg.OpenAIModel, host, c.Unverified, listed)+tier+keyFrom(cfg)
 	return c
+}
+
+// modelAnswer is the line of a check that passed: no more than it proved.
+func modelAnswer(model, host, unverified string, listed bool) string {
+	switch {
+	case listed && unverified == "":
+		return fmt.Sprintf("%s via %s answers", model, host)
+	case listed:
+		return fmt.Sprintf("%s lists %s; %s", host, model, unverified)
+	case unverified == "":
+		return fmt.Sprintf("%s answers, but does not list %s; only the endpoint and key were checked", host, model)
+	}
+	return fmt.Sprintf("%s answers, but does not list %s; only the endpoint was checked; %s", host, model, unverified)
 }
 
 // checkClaude reports the transport a run on provider claude would use: the
@@ -507,8 +528,8 @@ func excuseFallbacks(checks []Check, errs []error, engines []tools.Searcher) {
 func CheckScraper(ctx context.Context, cfg Config) Check { return checkScraper(ctx, cfg) }
 
 // CheckModel is doctor's model check alone: free requests that prove the
-// endpoint answers, accepts the key and, on a local server, has the model. `drsh login` runs it on a
-// pasted key before saving it.
+// endpoint answers, does not refuse the key and, on a local server, has the
+// model. `drsh login` runs it on a pasted key before saving it.
 func CheckModel(ctx context.Context, cfg Config) Check { return checkModel(ctx, cfg) }
 
 // ListModels returns the model IDs an OpenAI-compatible endpoint serves, from

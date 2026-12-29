@@ -160,7 +160,11 @@ If Ollama listens on another host or port, add
 `--base-url http://<host>:<port>/v1` to that command, or choose **Custom
 endpoint** in the menus and enter the address.
 
-If Ollama sits behind a proxy that wants a key:
+After saving, a note says that whether a run needs a key was not verified. That
+is normal for an Ollama of your own, which needs none.
+
+If Ollama sits behind a proxy that wants a key, a login without one fails and
+says so, even where the proxy lets anyone list the models. To give the key:
 
 - at `http://localhost:11434/v1`, run `drsh login --new-key` and choose
   **Ollama**. It asks for the key.
@@ -194,13 +198,15 @@ drsh doctor
 Look for these lines:
 
 ```
-✓ model    qwen3.5:4b via localhost answers
+✓ model    localhost lists qwen3.5:4b; whether a run needs a key was not verified
 ✓ context  32768 tokens in Ollama
 ✓ scraper  direct scraped a page
 ```
 
 The `model` line shows `✗` if Ollama no longer has the model. It does not run
-the model.
+the model. Ollama itself needs no key, so its note about one is expected; if a
+proxy in front of Ollama refuses requests without a key, the line shows `✗` and
+says so.
 
 The `context` line loads the model, which can take up to a minute. If it starts
 with `!`, the context is too small for a fact-checked run: do what the line

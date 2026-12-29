@@ -20,6 +20,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - On Windows, the command printed to plan again from saved answers now works in cmd as well as PowerShell. When only PowerShell would pass your question on unchanged, as with one about `%PATH%`, the line says so.
 - On Windows, a search or page server that cannot be reached is reported without the system call's name (`connectex:`) in the reason.
 - `drsh` run from a checkout of its own source no longer warns that the repo's `config/config.yaml` is not read when the checkout has Windows line endings or is at another version than the installed `drsh`.
+- `drsh login`, `model`, `setup` and `doctor` now fail the model check when an OpenAI-compatible server lists its models to anyone but refuses your key, or needs one you did not give. When the check cannot tell, it passes and says that the key, or whether one is needed, was not verified.
 
 ## [0.92.0] - 2026-12-29
 

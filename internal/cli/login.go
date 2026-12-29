@@ -151,7 +151,7 @@ func pickAndSaveTo(cmd *cobra.Command, out, errOut io.Writer, opts setup.Options
 		base, key := st.env.FallbackKey(transport)
 		return base, key != ""
 	}
-	opts.Check = func(ctx context.Context, sel auth.Selection, key string) error {
+	opts.Check = func(ctx context.Context, sel auth.Selection, key string) (string, error) {
 		return checkSelection(ctx, st, sel, key)
 	}
 	opts.ListModels = modelLister(st)
@@ -171,25 +171,28 @@ func isTerminal(v any) bool {
 
 // checkSelection makes doctor's model check for sel, free requests with
 // the new key, or the one a run would use — stored, else the environment's
-// when it is for that endpoint.
-func checkSelection(ctx context.Context, st loginState, sel auth.Selection, key string) error {
-	key, err := requestKey(st, sel, key)
+// when it is for that endpoint. note is what a check that passed could not
+// prove about the key.
+func checkSelection(ctx context.Context, st loginState, sel auth.Selection, key string) (note string, err error) {
+	key, err = requestKey(st, sel, key)
 	if err != nil {
-		return err
+		return "", err
 	}
 	c := agent.CheckModel(ctx, selectionConfig(sel, key))
 	if c.Missing {
-		return missingModel{reason: c.Detail + "; " + c.Fix}
+		return "", missingModel{reason: c.Detail + "; " + c.Fix}
 	}
 	if !c.OK {
-		return errors.New(c.Detail)
+		return "", errors.New(c.Detail)
 	}
 	if sel.Provider == catalog.Ollama {
 		// The check above passes on any answer, and an Ollama with nothing
 		// pulled answers with an empty list: no model could run there.
-		_, err = listModels(ctx, sel, key)
+		if _, err = listModels(ctx, sel, key); err != nil {
+			return "", err
+		}
 	}
-	return err
+	return c.Unverified, nil
 }
 
 // missingModel is a check that found the server does not have the model. It
@@ -306,6 +309,9 @@ func save(out, errOut io.Writer, st loginState, res setup.Result) error {
 	if res.Key != "" {
 		fmt.Fprintf(out, "key stored in %s (readable only by you)\n", st.store.Path())
 	}
+	if res.Note != "" {
+		fmt.Fprintln(errOut, "note: "+res.Note)
+	}
 	warnOverrides(errOut, sel)
 	return nil
 }
@@ -372,10 +378,11 @@ func scriptedLogin(cmd *cobra.Command, providerID string) error {
 		return err
 	}
 	sel := auth.Selection{Provider: p.ID, Transport: p.Transport, BaseURL: strings.TrimRight(p.BaseURL, "/"), Model: model}
-	if err := checkSelection(ctx, st, sel, key); err != nil {
+	note, err := checkSelection(ctx, st, sel, key)
+	if err != nil {
 		return fmt.Errorf("check failed, nothing saved: %w", err)
 	}
-	return save(cmd.OutOrStdout(), cmd.ErrOrStderr(), st, setup.Result{Selection: sel, Key: key})
+	return save(cmd.OutOrStdout(), cmd.ErrOrStderr(), st, setup.Result{Selection: sel, Key: key, Note: note})
 }
 
 // checkBaseURLFlag refuses --base-url for a provider whose endpoint is the

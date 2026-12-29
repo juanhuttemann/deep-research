@@ -69,8 +69,11 @@ These work in PowerShell too. In cmd, leave out the `#` lines and replace
 `echo "" |` with `echo. |`: cmd would send the quotes as the key.
 
 The login and `drsh doctor` both check that the server lists the model, without
-running it. `drsh doctor` should show `✓ model … via localhost answers`. With Ollama,
-llama.cpp, or a model loaded in LM Studio, a [`context` line](usage.md#the-context-line)
+running it. `drsh doctor` should show `✓ model  localhost lists <model>; whether a
+run needs a key was not verified`, and the login ends with the same note. That is
+normal for a server that needs no key; one that refuses requests without a key
+[shows `✗`](usage.md#the-model-line). With Ollama, llama.cpp,
+or a model loaded in LM Studio, a [`context` line](usage.md#the-context-line)
 shows the context in use, and warns below 16,384 tokens. With LM Studio it also
 warns when parallel calls may share that context: set `concurrency: 1`. After
 changing the model or the server's settings, `drsh doctor --only model` checks

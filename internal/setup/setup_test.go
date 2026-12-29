@@ -136,9 +136,9 @@ func TestEscGoesBackAStep(t *testing.T) {
 // is asked for, shown only as asterisks.
 func TestModelThenMaskedKey(t *testing.T) {
 	var checkedKey string
-	m := New(Options{Providers: providers, Check: func(_ context.Context, _ auth.Selection, key string) error {
+	m := New(Options{Providers: providers, Check: func(_ context.Context, _ auth.Selection, key string) (string, error) {
 		checkedKey = key
-		return nil
+		return "the key was not verified", nil
 	}})
 	m = drive(t, m, steps(provider("deepseek"), typed("pro"), one(enterKey), typed("sk-ds-secret"))...)
 	if m.step != stepKey {
@@ -154,8 +154,8 @@ func TestModelThenMaskedKey(t *testing.T) {
 	m = drive(t, m, enterKey)
 	res, ok := m.Result()
 	want := auth.Selection{Provider: "deepseek", Transport: "openai", BaseURL: "https://api.deepseek.com/v1", Model: "deepseek-v4-pro"}
-	if !ok || res.Selection != want || res.Key != "sk-ds-secret" || checkedKey != "sk-ds-secret" {
-		t.Errorf("result = %+v key %q, ok %v, checked %q", res.Selection, res.Key, ok, checkedKey)
+	if !ok || res.Selection != want || res.Key != "sk-ds-secret" || res.Note != "the key was not verified" || checkedKey != "sk-ds-secret" {
+		t.Errorf("result = %+v key %q note %q, ok %v, checked %q", res.Selection, res.Key, res.Note, ok, checkedKey)
 	}
 }
 
@@ -305,7 +305,7 @@ func TestOllamaNotRunning(t *testing.T) {
 	refused := errors.New("connection refused")
 	m := New(Options{Providers: providers,
 		ListModels: func(context.Context, auth.Selection, string) ([]string, error) { lists++; return nil, refused },
-		Check:      func(context.Context, auth.Selection, string) error { return refused }})
+		Check:      func(context.Context, auth.Selection, string) (string, error) { return "", refused }})
 	m = drive(t, m, provider("ollama")...)
 	if m.step != stepModel || !strings.Contains(m.render(), "connection refused") {
 		t.Fatalf("step = %d, want the model step with the error:\n%s", m.step, m.render())
@@ -331,7 +331,7 @@ func TestMissingModelCannotBeSavedAnyway(t *testing.T) {
 	} {
 		m := New(Options{Providers: providers,
 			ListModels: func(context.Context, auth.Selection, string) ([]string, error) { return []string{"qwen"}, nil },
-			Check:      func(context.Context, auth.Selection, string) error { return tc.err }})
+			Check:      func(context.Context, auth.Selection, string) (string, error) { return "", tc.err }})
 		m = drive(t, m, steps(typed("custom"), one(enterKey), typed("http://gpu:8000/v1"), one(enterKey), one(enterKey),
 			typed("qwen-typo"), one(enterKey))...)
 		if m.step != stepCheckFailed || m.model != "qwen-typo" {
@@ -354,11 +354,11 @@ func TestMissingModelCannotBeSavedAnyway(t *testing.T) {
 
 func TestFailedCheckOffersRetry(t *testing.T) {
 	fail := true
-	m := New(Options{Providers: providers, Check: func(context.Context, auth.Selection, string) error {
+	m := New(Options{Providers: providers, Check: func(context.Context, auth.Selection, string) (string, error) {
 		if fail {
-			return errors.New("401 Unauthorized")
+			return "", errors.New("401 Unauthorized")
 		}
-		return nil
+		return "", nil
 	}})
 	m = drive(t, m, steps(provider("openrouter"), typed("glm"), one(enterKey), typed("bad"), one(enterKey))...)
 	if m.step != stepCheckFailed || !strings.Contains(m.render(), "401") {
@@ -424,9 +424,9 @@ func TestListFilterAndScroll(t *testing.T) {
 // the first must not be checked against, or saved for, the second.
 func TestKeyDoesNotFollowToAnotherProvider(t *testing.T) {
 	var checked []string
-	m := New(Options{Providers: providers, Check: func(_ context.Context, sel auth.Selection, key string) error {
+	m := New(Options{Providers: providers, Check: func(_ context.Context, sel auth.Selection, key string) (string, error) {
 		checked = append(checked, sel.Provider+"="+key)
-		return errors.New("401 Unauthorized")
+		return "", errors.New("401 Unauthorized")
 	}})
 	m = drive(t, m, steps(provider("openrouter"), typed("glm"), one(enterKey), typed("sk-or"), one(enterKey), typed("m"),
 		one(tea.KeyPressMsg{Code: tea.KeyEscape}), provider("deepseek"), typed("pro"), one(enterKey))...)
@@ -548,7 +548,7 @@ func TestModelScreensFit80Columns(t *testing.T) {
 		ListModels: func(context.Context, auth.Selection, string) ([]string, error) {
 			return []string{longModel, "small"}, nil
 		},
-		Check: func(context.Context, auth.Selection, string) error { return fail }}
+		Check: func(context.Context, auth.Selection, string) (string, error) { return "", fail }}
 	m = drive(t, New(custom), steps(one(size), typed("custom endpoint"), one(enterKey))...)
 	fits(t, "base URL", m.render(), width, "custom endpoint")
 	m = drive(t, m, steps(typed(longURL), one(enterKey))...)

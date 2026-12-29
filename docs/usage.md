@@ -1251,7 +1251,8 @@ drsh logout exa         # or a search service's
 
 Pick a provider, then a model (type to filter, Esc to go back, "other model
 ID…" for an unlisted one). A missing key is asked for, and a free check of the
-key and [the model](#the-model-line) comes before saving. "Ollama" lists the models of the Ollama at
+key and [the model](#the-model-line) comes before saving. If it could not
+verify the key, a `note:` says so. "Ollama" lists the models of the Ollama at
 `http://localhost:11434/v1` and needs no key; a key already stored or set for
 that address is used. "Custom endpoint" takes a base URL and lists its
 `/models`. `logout` alone removes the only key or lists them.
@@ -1384,15 +1385,28 @@ too. It ends with `ready to run`, or exits non-zero.
 
 ### The `model` line
 
-Doctor, `setup`, `login` and `model` read the endpoint's `/models` list, which
-spends no tokens and does not run the model:
+Doctor, `setup`, `login` and `model` read the endpoint's `/models` list. Some
+servers show that list to anyone, so drsh also asks for it without your key. If
+that works too, or you gave no key, it sends an empty request (`{}`) to
+`/chat/completions`, which names no model and has no messages, to see whether
+the key is refused. None of this spends tokens or runs the model. OpenRouter's
+key is checked at its own `/key` instead.
 
-- `<model> via <host> answers`: the endpoint lists the model.
+- `<model> via <host> answers`: the endpoint lists the model and checked the key.
+- `<host> lists <model>; the key was not verified`, or without a key `whether a
+  run needs a key was not verified`: the list does not depend on the key, and
+  the empty request was not refused for it. Many local servers that need no key
+  read this way. The setup passes, and `login`, `model` and `setup` say the same
+  after saving.
+- `✗ <host> lists its models to anyone but refused the key`, or `needs a key`:
+  the empty request got a 401 or 403, as a run would. A scripted login saves
+  nothing; the menus offer another key, or saving anyway.
 - `<host> answers, but does not list <model>; only the endpoint and key were
   checked`: the list does not settle it. Hosted providers can take names they
   do not list, and so can some local servers: one whose list is empty or has a
   wildcard, a llama.cpp server with one model, Ollama for its cloud models, and
-  LM Studio for a model's key.
+  LM Studio for a model's key. When the key was not checked either, the line
+  says `only the endpoint was checked` and which of the two notes above applies.
 - `✗ <model> is not in the model list of <host>`: a server on this machine or a
   local network (as for the [`context` line](#the-context-line)) lists other
   models only. Pull or load the model, or pick another with `drsh model`. Nothing

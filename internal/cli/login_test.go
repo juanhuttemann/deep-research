@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -206,10 +207,10 @@ func TestPickerCheckMarksAMissingModel(t *testing.T) {
 	}
 	check := pickerOptions(st, setup.Result{}).Check
 	sel := auth.Selection{Provider: "custom", Transport: "openai", BaseURL: base, Model: "missing-model"}
-	if err := check(context.Background(), sel, "sk-good"); !errors.Is(err, setup.ErrModelMissing) {
+	if _, err := check(context.Background(), sel, "sk-good"); !errors.Is(err, setup.ErrModelMissing) {
 		t.Errorf("missing model: err = %v", err)
 	}
-	if err := check(context.Background(), sel, "sk-bad"); err == nil || errors.Is(err, setup.ErrModelMissing) {
+	if _, err := check(context.Background(), sel, "sk-bad"); err == nil || errors.Is(err, setup.ErrModelMissing) {
 		t.Errorf("rejected key: err = %v", err)
 	}
 }
@@ -222,7 +223,11 @@ func TestDoctorAfterTheModelIsRemoved(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/completions"):
-			t.Errorf("asked %s, want no completion", r.URL.Path)
+			// The key's check, which names no model and so runs none.
+			if body, _ := io.ReadAll(r.Body); string(body) != "{}" {
+				t.Errorf("asked %s for %s, want no completion", r.URL.Path, body)
+			}
+			w.WriteHeader(http.StatusBadRequest)
 		case r.URL.Path != "/v1/models":
 			http.NotFound(w, r)
 		case removed.Load():
@@ -247,7 +252,7 @@ func TestDoctorAfterTheModelIsRemoved(t *testing.T) {
 		err := cmd.Execute()
 		return out.String(), err
 	}
-	if out, err := doctor(); err != nil || !strings.Contains(out, "✓ model    qwen via 127.0.0.1 answers") {
+	if out, err := doctor(); err != nil || !strings.Contains(out, "✓ model    127.0.0.1 lists qwen; whether a run needs a key was not verified") {
 		t.Errorf("listed: err = %v\n%s", err, out)
 	}
 	removed.Store(true)
@@ -595,5 +600,113 @@ func TestSetupMarksAKeylessOllama(t *testing.T) {
 				t.Errorf("saved %+v, want keyless %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// publicList serves its models to anyone and completions only with key, as a
+// proxy in front of a model server can; with no key it takes any request.
+func publicList(t *testing.T, key string) (base string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+		case key != "" && r.Header.Get("Authorization") != "Bearer "+key:
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/v1"
+}
+
+// TestLoginWithAPublicModelList: a server that lists its models to anyone
+// passed the check with a wrong key, which login stored, and with none.
+func TestLoginWithAPublicModelList(t *testing.T) {
+	for _, tc := range []struct{ name, provider, serverKey, typed, want string }{
+		{"wrong key", "custom", "sk-good", "sk-bad", "refused the key"},
+		{"empty key", "custom", "sk-good", "\n", "needs a key"},
+		{"right key", "custom", "sk-good", "sk-good", "note: the key was not verified\n"},
+		{"keyless custom", "custom", "", "\n", "note: whether a run needs a key was not verified\n"},
+		{"keyless Ollama", "ollama", "", "", "note: whether a run needs a key was not verified\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := loginEnv(t, "")
+			args := []string{"login", "--provider", tc.provider, "--base-url", publicList(t, tc.serverKey), "--model", "qwen"}
+			if tc.typed != "" {
+				args = append(args, "--key-stdin")
+			}
+			out, err := runLoginCLI(t, tc.typed, args...)
+			saves := strings.HasPrefix(tc.want, "note: ")
+			if (err == nil) != saves || !strings.Contains(out+fmt.Sprint(err), tc.want) {
+				t.Errorf("err = %v, want %q in:\n%s", err, tc.want, out)
+			}
+			for _, f := range []string{auth.AuthFile, auth.ModelFile} {
+				if _, statErr := os.Stat(filepath.Join(dir, f)); !saves && statErr == nil {
+					t.Errorf("%s was written by a failed login", f)
+				}
+			}
+		})
+	}
+}
+
+// TestLoggedOutOllamaProxyIsNotKeyless: after `drsh logout ollama`, a login
+// without a key passed at a proxy with a public list and marked the model
+// keyless, so the serve page went on offering it. With the proxy gone, the
+// same command makes the address keyless.
+func TestLoggedOutOllamaProxyIsNotKeyless(t *testing.T) {
+	dir, _ := loginEnv(t, "")
+	var open atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+		case !open.Load() && r.Header.Get("Authorization") != "Bearer sk-proxy":
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	login := []string{"login", "--provider", "ollama", "--base-url", srv.URL + "/v1", "--model", "qwen"}
+	if out, err := runLoginCLI(t, "sk-proxy", append(login, "--key-stdin")...); err != nil {
+		t.Fatalf("login with the key: %v\n%s", err, out)
+	}
+	if out, err := runLoginCLI(t, "", "logout", "ollama"); err != nil {
+		t.Fatalf("logout: %v\n%s", err, out)
+	}
+	if _, err := runLoginCLI(t, "", login...); err == nil || !strings.Contains(err.Error(), "needs a key") {
+		t.Errorf("login without the key: err = %v", err)
+	}
+	if sel, _, _ := auth.LoadSelection(dir); sel.Keyless {
+		t.Errorf("saved %+v as keyless", sel)
+	}
+	open.Store(true)
+	if out, err := runLoginCLI(t, "", login...); err != nil {
+		t.Fatalf("login with the proxy gone: %v\n%s", err, out)
+	}
+	if sel, _, _ := auth.LoadSelection(dir); !sel.Keyless {
+		t.Errorf("saved %+v, want it keyless", sel)
+	}
+}
+
+// TestSetupSaysTheKeyWasNotVerified: setup saves on its own path, and must
+// pass the check's note on as login does.
+func TestSetupSaysTheKeyWasNotVerified(t *testing.T) {
+	loginEnv(t, "")
+	st, err := loadLoginState(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel := auth.Selection{Provider: "custom", Transport: "openai", BaseURL: publicList(t, "sk-good"), Model: "qwen"}
+	note, err := pickerOptions(st, setup.Result{}).Check(context.Background(), sel, "sk-good")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	d := setupDraft{model: setup.Result{Selection: sel, Key: "sk-good", Note: note}, asked: sections{model: true}}
+	if err := saveSetup(&out, st, d); err != nil || !strings.Contains(out.String(), "note: the key was not verified\n") {
+		t.Errorf("err = %v:\n%s", err, out.String())
 	}
 }

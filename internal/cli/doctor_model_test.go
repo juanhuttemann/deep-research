@@ -25,8 +25,9 @@ func lmStudio(t *testing.T, size int) (url string, asked func() []string) {
 	var mu sync.Mutex
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
-		paths = append(paths, r.Method+" "+r.URL.Path)
+		paths = append(paths, strings.TrimSpace(r.Method+" "+r.URL.Path+" "+string(body)))
 		mu.Unlock()
 		switch r.URL.Path {
 		case "/v1/models":
@@ -81,13 +82,14 @@ func TestDoctorOnlyModelChecksTheModelAlone(t *testing.T) {
 	if err != nil {
 		t.Errorf("err = %v", err)
 	}
-	if !strings.HasPrefix(got, "✓ model    test via 127.0.0.1 answers") ||
+	if !strings.HasPrefix(got, "✓ model    127.0.0.1 lists test; the key was not verified") ||
 		!strings.Contains(got, "\n! context  4096 tokens in LM Studio: too small") ||
 		!strings.Contains(got, "drsh's concurrency is 3") || strings.Count(got, "\n") != 3 {
 		t.Errorf("printed:\n%s", got)
 	}
 	for _, a := range asked() {
-		if !strings.HasPrefix(a, "GET ") {
+		// The empty POST checks the key: it names no model.
+		if !strings.HasPrefix(a, "GET ") && a != "POST /v1/chat/completions {}" {
 			t.Errorf("the model server got %s: no check here may run the model", a)
 		}
 	}
