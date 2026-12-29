@@ -2426,3 +2426,82 @@ func TestWithoutSecretsTakesOutAKeyCutShort(t *testing.T) {
 		t.Errorf("a cut path of digits: %q", got)
 	}
 }
+
+// cmapTestPDF is a one-page PDF whose only font maps two-byte codes to text
+// through the given ToUnicode program, and whose page shows codes 1 to 4.
+func cmapTestPDF(t *testing.T, cmap string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	buf.WriteString("%PDF-1.4\n")
+	var offsets []int
+	for i, body := range []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 6 0 R >>",
+		"<< /Type /Font /Subtype /Type0 /BaseFont /Invented /Encoding /Identity-H /ToUnicode 5 0 R >>",
+		pdfStreamObj(t, cmap, true),
+		pdfStreamObj(t, "BT /F1 12 Tf 72 720 Td <0001000200030004> Tj ET", true),
+	} {
+		offsets = append(offsets, buf.Len())
+		fmt.Fprintf(&buf, "%d 0 obj\n%s\nendobj\n", i+1, body)
+	}
+	xref := buf.Len()
+	fmt.Fprintf(&buf, "xref\n0 %d\n0000000000 65535 f \n", len(offsets)+1)
+	for _, off := range offsets {
+		fmt.Fprintf(&buf, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets)+1, xref)
+	return buf.Bytes()
+}
+
+// The built-in reader did not know dup, which the usual CIDSystemInfo preamble
+// of a character map uses, and gave up on the whole PDF with "def of non-name".
+// Other dictionary operators it could not follow lost the document the same way.
+func TestDirectPDFReadsCharacterMapDictionaries(t *testing.T) {
+	const mapping = `1 begincodespacerange <0001> <0004> endcodespacerange
+2 beginbfchar <0001> <0054> <0002> <0061> endbfchar
+1 beginbfrange <0003> <0004> <0072> endbfrange
+`
+	for name, cmap := range map[string]string{
+		"dup": `/CIDInit /ProcSet findresource begin
+12 dict begin
+begincmap
+/CIDSystemInfo 3 dict dup begin
+  /Registry (invented) def
+  /Ordering (Invented-UCMap) def
+  /Supplement 0 def
+end def
+/CMapName /Invented-UCMap def
+/CMapType 2 def
+` + mapping + `endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+`,
+		"def of a non-name":  "1 dict begin (key) 1 def\n" + mapping + "end",
+		"def without a dict": "/Key 1 def\n" + mapping,
+		"begin of a number":  "1 dict begin 7 begin /Key 1 def end /Key 2 def end\n" + mapping,
+		"end without begin":  "end currentdict pop\n" + mapping,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, text, err := DefaultDirectPDF().Parse(context.Background(), cmapTestPDF(t, cmap))
+			if err != nil || text != "Tars" {
+				t.Fatalf("text = %q, err = %v, want %q", text, err, "Tars")
+			}
+		})
+	}
+}
+
+// Skipping what a character map gets wrong must not skip the limits.
+func TestDirectPDFCharacterMapKeepsItsLimits(t *testing.T) {
+	for want, cmap := range map[string]string{
+		"dict stack overflow":        strings.Repeat("7 begin ", 65),
+		"interpreter stack overflow": "1 " + strings.Repeat("dup ", 65536),
+		"interpreter op limit":       strings.Repeat("end ", 500_000),
+	} {
+		_, _, err := DefaultDirectPDF().Parse(context.Background(), cmapTestPDF(t, cmap))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		}
+	}
+}

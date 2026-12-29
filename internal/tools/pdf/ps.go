@@ -91,6 +91,11 @@ func pushFromDicts(kw keyword, stk *stack, dicts []dict) bool {
 	return false
 }
 
+// handleBuiltinPSOp runs the dictionary operators. One whose operands do not
+// fit is skipped rather than aborting: a font's character map can use
+// PostScript this interpreter does not know, and an abort here would lose the
+// whole document over a dictionary no text depends on. Safety limits still
+// abort.
 func handleBuiltinPSOp(kw keyword, stk *stack, dicts []dict) (bool, []dict) {
 	switch kw {
 	case "dict":
@@ -98,33 +103,31 @@ func handleBuiltinPSOp(kw keyword, stk *stack, dicts []dict) (bool, []dict) {
 		stk.push(newDictValue())
 	case "currentdict":
 		if len(dicts) == 0 {
-			abortf("no current dictionary")
+			stk.push(newDictValue())
+			break
 		}
 		stk.push(Value{data: dicts[len(dicts)-1]})
 	case "begin":
-		d := stk.pop()
-		if d.Kind() != Dict {
-			abortf("cannot begin non-dict")
+		d, ok := stk.pop().data.(dict)
+		if !ok {
+			// Open an empty one, so the matching end closes it and not an
+			// outer dictionary.
+			d = make(dict)
 		}
 		if len(dicts) >= maxDictDepth {
 			abortf("dict stack overflow")
 		}
-		dicts = append(dicts, d.data.(dict))
+		dicts = append(dicts, d)
 	case "end":
-		if len(dicts) == 0 {
-			abortf("mismatched begin/end")
+		if len(dicts) > 0 {
+			dicts = dicts[:len(dicts)-1]
 		}
-		dicts = dicts[:len(dicts)-1]
 	case "def":
-		if len(dicts) == 0 {
-			abortf("def without open dict")
-		}
 		val := stk.pop()
 		key, ok := stk.pop().data.(name)
-		if !ok {
-			abortf("def of non-name")
+		if ok && len(dicts) > 0 {
+			dicts[len(dicts)-1][key] = val.data
 		}
-		dicts[len(dicts)-1][key] = val.data
 	case "pop":
 		stk.pop()
 	default:

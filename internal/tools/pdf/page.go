@@ -305,6 +305,12 @@ type cmapState struct {
 
 func (st *cmapState) step(stk *stack, op string) {
 	switch op {
+	case "dup":
+		// "/CIDSystemInfo 3 dict dup begin … end def" needs the copy: without
+		// it the def finds no dictionary to store.
+		v := stk.pop()
+		stk.push(v)
+		stk.push(v)
 	case "findresource":
 		stk.pop()
 		stk.pop()
