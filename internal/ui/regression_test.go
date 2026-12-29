@@ -9506,6 +9506,29 @@ func TestLocateDropsScraperNewlineBeforeClosingQuoteAfterLink(t *testing.T) {
 	}
 }
 
+// Scrapers sometimes leave a space between a Markdown link and a following
+// opening parenthesis ("[Section 6](url) (1)"), which rejected verbatim quotes
+// written as "Section 6(1)".
+func TestLocateDropsScraperSpaceBetweenLinkAndOpenParen(t *testing.T) {
+	page := "Rules under [Section 6](https://example.test/s6) (1) and [Schedule III](https://example.test/s3) ; see also [Northbridge](https://example.test/nb) (NB) and ![chart](https://example.test/c.png) (fig 1)."
+	p := newPageText(page)
+	if !p.locate("Rules under Section 6(1) and Schedule III;") {
+		t.Error("verbatim quote without space between linked section and (1) was rejected")
+	}
+	// Normal prose with a space before "(" after a link still matches.
+	if !p.locate("see also Northbridge (NB)") {
+		t.Error("control: normal prose with space before '(' after a link no longer matches")
+	}
+	// Markdown image alt text must never glue onto a following "(".
+	if p.locate("chart(fig 1)") {
+		t.Error("control: image alt text was glued onto following '('")
+	}
+	// Wrong clause number must still be rejected.
+	if p.locate("Rules under Section 6(2) and Schedule III;") {
+		t.Error("control: wrong clause number was wrongly accepted")
+	}
+}
+
 // Item 11 (Option A, Q4 k2): when a blocked conclusion was replaced by an
 // approved revision, checkedSummarizePrompt omitted the blocked original so the
 // summarizer never learned which unsupported phrasing was removed and repeated

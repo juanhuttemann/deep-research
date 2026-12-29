@@ -542,12 +542,39 @@ func (p *pageText) visibleForm() textForm {
 func (p *pageText) joinedForms() []textForm {
 	if !p.hasJoined {
 		// Decoded first: the hyphen can be an entity ("&shy;").
-		for _, j := range hyphenJoins(placed{s: p.text}.decoded().s) {
+		decoded := placed{s: p.text}.decoded().s
+		for _, j := range hyphenJoins(decoded) {
 			p.joined = append(p.joined, decodedForm(j))
+		}
+		if lp := linkParenJoin(decoded); lp != "" {
+			p.joined = append(p.joined, decodedForm(lp))
+			for _, j := range hyphenJoins(lp) {
+				p.joined = append(p.joined, decodedForm(j))
+			}
 		}
 		p.hasJoined = true
 	}
 	return p.joined
+}
+
+// linkParenJoin drops whitespace between a non-image Markdown link and a
+// following opening parenthesis ("... [Section 6](url) (1)" -> "[Section 6](url)(1)").
+// Scrapers sometimes insert a space after </a> before "(1)" or "(a)"; keeping
+// this as a joinedForms fallback lets visibleForm preserve the space for normal
+// prose ("[Org](url) (Full Name)") while verbatim quotes without the space
+// still locate.
+func linkParenJoin(s string) string {
+	var edits []edit
+	for _, m := range mdLinkParen.FindAllStringSubmatchIndex(s, -1) {
+		if s[m[0]] == '!' {
+			continue
+		}
+		edits = append(edits, edit{from: m[4], to: m[5]})
+	}
+	if len(edits) == 0 {
+		return ""
+	}
+	return placed{s: s}.edited(edits).s
 }
 
 // hyphenJoins is s with its line-end hyphens joined both ways, those kept
@@ -570,6 +597,7 @@ var (
 	// a closing quotation mark, or an emphasis marker; linkBreaks decides
 	// whether that whitespace is the scraper's line break, to drop.
 	mdLinkBreak = regexp.MustCompile(mdLink.String() + `([\s` + codedSpaces + `]+)([,.;:!?)\x{201d}\x{2019}\x{00bb}"']|[_*]+)`)
+	mdLinkParen = regexp.MustCompile(mdLink.String() + `([\s` + codedSpaces + `]+)\(`)
 	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
 	// A numbered citation marker ("[43]") sits inside the sentence it cites,
 	// and a quote of that sentence leaves it out.

@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Fact-check quote verification now matches verbatim passages like `Section 6(1)` when a scraped page puts whitespace between a Markdown link and an opening parenthesis (`[Section 6](url) (1)`), while keeping normal spaced parentheticals intact.
 - Trimmed and restructured `docs/fact-checking.md` for readability, and updated its zero-claim `Answer` and `low`-confidence rules to match current behaviour.
 
 ## [0.93.0] - 2026-12-29
