@@ -313,6 +313,41 @@ func TestScriptedOllamaBaseURL(t *testing.T) {
 	}
 }
 
+// TestScriptedBaseURLFixedEndpoint: a provider of the catalog refuses
+// --base-url before any request, the catalog's own included. It was dropped
+// silently, and the key went to the provider instead of the proxy named.
+func TestScriptedBaseURLFixedEndpoint(t *testing.T) {
+	for _, id := range []string{catalog.OpenRouterID, catalog.AnthropicID, catalog.ClaudeSubscription} {
+		t.Run(id, func(t *testing.T) {
+			dir, _ := loginEnv(t, "sk-good")
+			var requests, loads atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests.Add(1)
+				_, _ = w.Write([]byte(`{"data":[{"id":"qwen"}]}`))
+			}))
+			t.Cleanup(srv.Close)
+			loadCatalog = func(context.Context) []catalog.Provider {
+				loads.Add(1)
+				ps := catalog.Embedded()
+				for i := range ps {
+					ps[i].BaseURL = srv.URL
+				}
+				return ps
+			}
+			out, err := runLoginCLI(t, "sk-good\n", "login", "--provider", id, "--base-url", srv.URL+"/v1", "--model", "qwen", "--key-stdin")
+			if err == nil || !strings.Contains(err.Error(), "--base-url") || !strings.Contains(err.Error(), "--provider custom") {
+				t.Errorf("err = %v, want --base-url refused naming --provider custom\n%s", err, out)
+			}
+			if requests.Load() != 0 || loads.Load() != 0 {
+				t.Errorf("%d requests and %d catalog loads before refusing, want none", requests.Load(), loads.Load())
+			}
+			if files, _ := os.ReadDir(dir); len(files) != 0 {
+				t.Errorf("saved %v, want nothing", files)
+			}
+		})
+	}
+}
+
 // TestScriptedOllamaKey: --key-stdin gives a proxy's key, or none when it
 // is empty; without it a key already there for the address is used, whoever
 // it was stored for, and never replaced by "none".

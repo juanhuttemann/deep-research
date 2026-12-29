@@ -39,7 +39,7 @@ func loginCmd() *cobra.Command {
 	cmd.Flags().Bool("new-key", false, "ask for the key even when one is stored for the provider")
 	cmd.Flags().String("provider", "", "provider ID, for a scripted login (with --model, and --key-stdin to give a key)")
 	cmd.Flags().String("model", "", "model ID, for a scripted login")
-	cmd.Flags().String("base-url", "", "endpoint of the custom provider, or of ollama when not on localhost:11434, for a scripted login")
+	cmd.Flags().String("base-url", "", "endpoint of the custom provider, or of ollama when not on localhost:11434, for a scripted login; refused for any other")
 	cmd.Flags().Bool("key-stdin", false, "read the key from stdin instead of asking for it")
 	return cmd
 }
@@ -345,6 +345,10 @@ func scriptedLogin(cmd *cobra.Command, providerID string) error {
 	if model == "" {
 		return errors.New("login --provider needs --model")
 	}
+	base, _ := cmd.Flags().GetString("base-url")
+	if err := checkBaseURLFlag(providerID, base); err != nil {
+		return err
+	}
 	ctx := cmd.Context()
 	if ctx == nil {
 		ctx = context.Background()
@@ -357,7 +361,7 @@ func scriptedLogin(cmd *cobra.Command, providerID string) error {
 	if !ok {
 		return fmt.Errorf("unknown provider %q; known: %s", providerID, providerIDs(st.providers))
 	}
-	if base, _ := cmd.Flags().GetString("base-url"); p.Local && base != "" {
+	if base != "" {
 		p.BaseURL = base
 	}
 	if p.BaseURL == "" {
@@ -372,6 +376,18 @@ func scriptedLogin(cmd *cobra.Command, providerID string) error {
 		return fmt.Errorf("check failed, nothing saved: %w", err)
 	}
 	return save(cmd.OutOrStdout(), cmd.ErrOrStderr(), st, setup.Result{Selection: sel, Key: key})
+}
+
+// checkBaseURLFlag refuses --base-url for a provider whose endpoint is the
+// catalog's: ignored, it would send the key somewhere the user did not name.
+// The local entries are built in, so the embedded catalog is enough and
+// nothing is fetched before refusing.
+func checkBaseURLFlag(providerID, base string) error {
+	if p, _ := catalog.Find(catalog.Embedded(), providerID); base == "" || p.Local {
+		return nil
+	}
+	return fmt.Errorf("--base-url does not apply to --provider %s, nothing saved; for an OpenAI-compatible"+
+		" endpoint at another address use --provider %s (%s takes it too)", providerID, catalog.Custom, catalog.Ollama)
 }
 
 // scriptedKey is the key on stdin, or with no --key-stdin none: the stored or

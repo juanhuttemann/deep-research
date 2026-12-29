@@ -13,6 +13,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh doctor` and a run's own errors no longer show a password or key that is part of the SearXNG or Firecrawl address. The host, port and what went wrong are still shown.
 - The built-in PDF reader now reads PDFs it used to give up on with `def of non-name` or a similar error, such as RFC 9110's.
 - When the image check cannot reach the endpoint, or is stopped by a rejected key, spent credits or a rate limit, the error and `drsh doctor` now say what to fix instead of suggesting another model.
+- `drsh login --base-url` with a provider other than `custom` or `ollama` is now an error that names `--provider custom`. It was ignored, and the key went to the provider's own endpoint.
 
 ## [0.92.0] - 2026-12-29
 

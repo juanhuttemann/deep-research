@@ -1267,7 +1267,7 @@ echo "" | drsh login --provider custom --base-url http://localhost:8000/v1 --mod
 | `--new-key` | ask for the key even when one is stored |
 | `--provider` | provider ID (`ollama` for a local Ollama, `custom` for your own endpoint) |
 | `--model` | model ID |
-| `--base-url` | endpoint for `--provider custom`, or for `ollama` when it is not at `http://localhost:11434/v1` |
+| `--base-url` | endpoint for `--provider custom`, or for `ollama` when it is not at `http://localhost:11434/v1`; refused for any other provider, whose endpoint is fixed |
 | `--key-stdin` | read the key from stdin; without it the stored or environment key is used, and `ollama` needs none |
 
 Where the files go: [configuration.md](configuration.md#stored-keys-drsh-login).
