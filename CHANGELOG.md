@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Trimmed and restructured `docs/fact-checking.md` for readability, and updated its zero-claim `Answer` and `low`-confidence rules to match current behaviour.
+
 ## [0.93.0] - 2026-12-29
 
 - `drsh setup` and `drsh login` now include NVIDIA NIM (`nvidia`) and Google AI Studio (`google-ai-studio`) as built-in OpenAI-compatible providers.
