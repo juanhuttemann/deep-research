@@ -124,6 +124,12 @@ func TestExampleMetadataFitsASearchResult(t *testing.T) {
 	if n := len([]rune(defaultTrialDesc)); n > 155 {
 		t.Errorf("%s: description is %d characters", defaultTrialURL, n)
 	}
+	if n := len([]rune(crossModelHeadTitle)); n > 60 {
+		t.Errorf("%s: title is %d characters", crossModelURL, n)
+	}
+	if n := len([]rune(crossModelDesc)); n > 155 {
+		t.Errorf("%s: description is %d characters", crossModelURL, n)
+	}
 }
 
 func TestReleaseVersionPrefersTheWorkflows(t *testing.T) {
@@ -594,6 +600,26 @@ func TestDefaultTrialRunsAreStrippedAndValid(t *testing.T) {
 	}
 	if doc["url"] != origin+defaultTrialURL {
 		t.Errorf("JSON-LD url = %v, want %s", doc["url"], origin+defaultTrialURL)
+	}
+}
+
+func TestCrossModelEvalLoadsAndValidates(t *testing.T) {
+	t.Chdir("../..")
+	res, items, tot, err := loadCrossModelEval()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.DrshVersion != "0.93.0" || len(res.Runs) != 20 || tot.complete != 18 || len(items) != 144 {
+		t.Fatalf("unexpected cross-model eval summary: version=%s runs=%d complete=%d sample=%d",
+			res.DrshVersion, len(res.Runs), tot.complete, len(items))
+	}
+	ld := strings.TrimSuffix(strings.TrimPrefix(crossModelJSONLD(), `<script type="application/ld+json">`), "</script>\n")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(ld), &doc); err != nil {
+		t.Fatalf("invalid JSON-LD: %v", err)
+	}
+	if doc["url"] != origin+crossModelURL {
+		t.Errorf("JSON-LD url = %v, want %s", doc["url"], origin+crossModelURL)
 	}
 }
 

@@ -138,6 +138,9 @@ func build() error {
 	if err := buildDefaultTrial(home); err != nil {
 		return err
 	}
+	if err := buildCrossModelEval(home); err != nil {
+		return err
+	}
 	if err := buildNotFound(home); err != nil {
 		return err
 	}
@@ -185,6 +188,8 @@ func metadata() error {
 	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", evalTestTitle, origin, evalTestMDURL, evalTestDesc)
 	add(defaultTrialURL, "site/eval/default-trial")
 	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", defaultTrialTitle, origin, defaultTrialMDURL, defaultTrialDesc)
+	add(crossModelURL, "site/eval/fact-check-results")
+	fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", crossModelTitle, origin, crossModelMDURL, crossModelDesc)
 	for _, e := range examples {
 		add(e.url(), e.source())
 		fmt.Fprintf(&llms, "- [%s](%s%s): %s\n", e.title, origin, e.mdURL(), e.summary)
@@ -290,6 +295,7 @@ func document(home, url, head, body string) string {
 	}
 	item(evalTestURL, evalTestNavLabel)
 	item(defaultTrialURL, defaultTrialNavLabel)
+	item(crossModelURL, crossModelNavLabel)
 	for _, e := range examples {
 		item(e.url(), e.navLabel)
 	}

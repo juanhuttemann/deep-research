@@ -142,8 +142,9 @@ drsh audit "reports/example-run/example-run.json"
   [results](evaluation.md#results-fact-checker-replay-30-frozen-cases)), the
   checker scored 0/51 false accepts and 0/162 false rejects, but live runs
   exposed false alarms the small dev set did not show
-  ([20-run fact-check test](https://drsh.app/examples/fact-check-test/); see
-  also the [10-run default-setup trial](https://drsh.app/examples/default-setup-trial/)
+  ([v0.87.0 20-run test](https://drsh.app/examples/fact-check-test/); see also
+  the [v0.93.0 20-question cross-model eval](https://drsh.app/examples/cross-model-eval/)
+  and the [10-run default-setup trial](https://drsh.app/examples/default-setup-trial/)
   on `openrouter/free`).
 - **Evidence boundaries and prose outside `Answer`.** Retained search snippets
   (`snippet only`) can back `supported` claims when a scrape fails, whereas

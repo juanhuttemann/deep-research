@@ -171,7 +171,7 @@ page text, to `site/eval/fact-check-results` (`-out` changes it).
 - **Measured:** `drsh 0.93.0`, `deepseek/deepseek-v4.1-flash-1214` (default effort), self-hosted SearXNG + Firecrawl
 - **Reviewer:** `google/gemini-4-neon` (`reasoning_effort: medium`, seed `222`)
 - **Date & spend:** 2026-12-29, `$7.22` total (`$0.35` across 20 drsh runs + `$1.66` labelled calibration + `$5.21` sample review)
-- **Raw data:** [results.json](https://drsh.app/eval/fact-check-results/results.json), [sample.json](https://drsh.app/eval/fact-check-results/sample.json), [labelled.json](https://drsh.app/eval/fact-check-results/labelled.json) (repo copies in `site/eval/fact-check-results/`, no full page text)
+- **Raw data & full report:** [v0.93.0 cross-model eval page](https://drsh.app/examples/cross-model-eval/), [results.json](https://drsh.app/eval/fact-check-results/results.json), [sample.json](https://drsh.app/eval/fact-check-results/sample.json), [labelled.json](https://drsh.app/eval/fact-check-results/labelled.json) (repo copies in `site/eval/fact-check-results/`, no full page text)
 - **Run outcomes:** 18/20 complete (all 18 served 100% by `deepseek/deepseek-v4.1-flash-1214`, 276 kept claims, 11 dropped claims, 2 computed claims, 0 unchecked); 2 `no_report` (`q09`, `q16`, local SearXNG upstream engine rate limits).
 
 **Live sample disagreement with `google/gemini-4-neon` (144 items):**

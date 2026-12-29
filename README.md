@@ -157,7 +157,13 @@ On the 30-case frozen checker replay (`deepseek/deepseek-v4.1-flash-1214`,
 0/51 unsupported claims were wrongly accepted and 0/162 supported claims were
 wrongly rejected, but that small dev set is not general accuracy: live runs had
 false alarms it did not show
-([20-run fact-check test](https://drsh.app/examples/fact-check-test/)). In a
+([v0.87.0 20-run test](https://drsh.app/examples/fact-check-test/)). In a
+20-question cross-model evaluation on `drsh 0.93.0` (`deepseek/deepseek-v4.1-flash-1214`
+reviewed by `google/gemini-4-neon`, 18/20 complete), the reviewer disagreed on
+1/99 kept claims (1.0%) and 0/3 blocked statements (0.0%), while 40.0%
+approved-statement disagreement matched its 40.0% calibration baseline on
+human-labelled cases
+([full results and JSONs](https://drsh.app/examples/cross-model-eval/)). In a
 10-run clean default-setup trial on `drsh 0.93.0` (`openrouter/free` + public
 web search, `--mode standard`), 10/10 runs completed in 3.9–15.5 minutes
 (140 citations, 64/64 claims supported;
