@@ -10,14 +10,14 @@
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { type AgentToolResult, type ExtensionAPI, type ExtensionContext, ExtensionEditorComponent, type Theme } from "@earendil-works/pi-coding-agent";
 import { Box, CancellableLoader, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 import { Type, type TSchema } from "typebox";
 import { auditArgs, auditClaims, auditSources, auditText, auditUsage, parseAudit, type AuditFilter } from "./audit.ts";
-import { Refs, kbArgs, listLimit, listText, parseList, parseSearch, readKB, rereadPositions, rereadTargets, shownPages, searchText, showText, runModes, runConfidences, runStates, type KBList, type KBRequest, type ListResult, type RunState, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
+import { Refs, kbArgs, listLimit, listText, parseList, parseSearch, readKB, rereadPositions, rereadTargets, shownPages, searchText, unreadNote, showText, runModes, runConfidences, runStates, type KBList, type KBRequest, type ListResult, type RunState, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
 import { capList, capsFromParams, capValue, capWords, parseCaps, raisesCap, readCap, setCaps, unpricedCap, type Caps } from "./caps.ts";
@@ -27,7 +27,7 @@ import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, ru
 import type { Question } from "./events.ts";
 import { perTopic, planLines, planRows, planView, subTopicNames, tooMany, withSubTopics, type Plan } from "./plan.ts";
 import { outcomeLines, progressLines, type ResearchDetails, statusLabel, tickMs } from "./render.ts";
-import { declined, ownUsage, research, runInFolder, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
+import { declined, ownUsage, readJSON, research, runInFolder, settingUpSearch, stoppedRows, stoppedRuns, type Hooks, type Refined, type Request, type Result, type RunRecord } from "./research.ts";
 import { checkShape, parseReshapeArgs, reshape, reshapeSettings, reshapeUsage, runShape, savedReports, shapeChanges, withShape, type ReportPurpose } from "./reshape.ts";
 import { runPlain } from "./runner.ts";
 import { accept, changeEngine, configuredSearxng, doctorText, hasHosted, hasSearchOnly, neverAgain, offerText, parseSearchFallback, parseSearchSource, parseVersion, publicSearxng, refusedEngines, refusedNotice, refusedQuestion, runAnyway, searchProblem, setupPrompt, sourceProblem } from "./services.ts";
@@ -2813,15 +2813,62 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 	}
 
+	// sessionRuns are this branch's complete runs, newest first. A reshaped
+	// report is left out: kb search refuses it, as a copy of its run.
+	function sessionRuns(ctx: ExtensionContext): string[] {
+		return ctx.sessionManager
+			.getBranch()
+			.flatMap((e) => (e.type === "custom" && e.customType === runEntry ? [(e as { data?: RunRecord }).data] : []))
+			.flatMap((r) => (r?.json && r.status === "complete" && !r.reshaped ? [r.json] : []))
+			.reverse();
+	}
+
+	// underRoot is path as kb search takes it with --reports=root: spelled
+	// under root, whatever symlink either was reached by. undefined for a file
+	// outside root, or deeper than drsh looks for runs.
+	function underRoot(root: string, path: string): string | undefined {
+		const rel = relative(canonical(root), canonical(path));
+		const parts = rel.split(sep);
+		// Between Windows drives, relative gives an absolute path.
+		const found = !isAbsolute(rel) && parts[0] !== ".." && (parts.length <= 2 || (parts.length === 3 && parts[2] === `${parts[1]}.json`));
+		return found ? join(root, rel) : undefined;
+	}
+
+	// ownRun says that path is a whole run, not a report reshaped from one. The
+	// file is read to its end: kb list reads only its head, and a truncated run
+	// would stop the search. kb list leaves out a reshaped report, except one
+	// written for a run whose own report failed.
+	async function ownRun(path: string): Promise<boolean> {
+		const run = (await readJSON(path)) as { reshaped_from?: unknown } | null | undefined;
+		return Boolean(run) && !run?.reshaped_from;
+	}
+
+	// latestRun is the run --latest searches: the session's own (session,
+	// newest first) before the newest saved under root.
+	async function latestRun(root: string, session: string[], signal?: AbortSignal): Promise<string> {
+		for (const path of session) {
+			const run = underRoot(root, path);
+			if (run && (await ownRun(run))) return run;
+		}
+		const res = readKB<ListResult>(await runOffline(kbArgs({ action: "list", state: "complete", limit: listLimit }, root), signal), "list");
+		for (const r of res.runs) {
+			const run = join(root, r.path);
+			if (await ownRun(run)) return run;
+		}
+		const note = unreadNote(res);
+		throw new Error(`there is no finished run to search in ${root}${note ? `; ${note}` : ""}`);
+	}
+
 	// kb runs drsh kb on the runs under root (Pi's own by
 	// default). It needs neither settings nor a model: it is registered at
 	// load, and works while the rest waits on a drsh that cannot start runs.
-	async function kb(r: KBRequest, root: string | undefined, signal?: AbortSignal): Promise<string> {
+	async function kb(ctx: ExtensionContext, r: KBRequest, root: string | undefined, signal?: AbortSignal): Promise<string> {
 		if (signal?.aborted) throw new Error("research_kb was cancelled");
 		const names = refs;
 		// A search ends the last one's offer as it begins, failed or not.
 		const gen = r.action === "search" ? endOffer() : 0;
 		const turn = userTurn;
+		if (r.action === "search" && r.latest) r = { ...r, run: await latestRun(root || reportsRoot(), sessionRuns(ctx), signal) };
 		const res = await runOffline(kbArgs(r, root || reportsRoot()), signal);
 		// readKB checks the shape the formatters walk; a field of the
 		// wrong type below that is still drsh's answer gone wrong, not a crash.
@@ -2857,16 +2904,17 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		name: "research_kb",
 		label: "Search saved research",
 		description:
-			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query, or lists and searches one saved run when run is given; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs; when it was not, it lists past runs worded differently whose questions look related, for you to judge; action list lists the saved runs themselves, newest first, each with the .json path that research_ask, research_reshape, and action search (as run) take, or, for a stopped one, deep_research as resume. Saved text is what the page said at the run date: for current evidence, start a new deep_research run, with the ids of the pages the user picks as revisit to read them again.",
+			"Search the sources earlier deep_research runs saved, offline (no new search, no model): which pages they read, what text they kept, and the fact-check's quotes and verdicts. action search finds pages by query, or lists and searches one saved run when run or latest is given; action show gives one capture by the id a search printed; action check says whether this same question was researched before, and lists those runs; when it was not, it lists past runs worded differently whose questions look related, for you to judge; action list lists the saved runs themselves, newest first, each with the .json path that research_ask, research_reshape, and action search (as run) take, or, for a stopped one, deep_research as resume. Saved text is what the page said at the run date: for current evidence, start a new deep_research run, with the ids of the pages the user picks as revisit to read them again.",
 		promptSnippet: "Look up what earlier research runs found (offline, saved sources and verdicts)",
 		parameters: Type.Object({
 			action: StringEnum(["search", "show", "check", "list"] as const, {
 				description: "search: find saved sources; show: one capture by id; check: earlier runs of this same question, or related runs worded differently when there are none; list: the saved runs, newest first, whatever they are about.",
 			}),
-			query: Type.Optional(Type.String({ description: "For search: the words to look for (optional when run is given). For check: the question, as it would be asked. For list: words that must all appear in the title or question." })),
+			query: Type.Optional(Type.String({ description: "For search: the words to look for (optional when run or latest is given). For check: the question, as it would be asked. For list: words that must all appear in the title or question." })),
 			run: Type.Optional(Type.String({ description: "For search: a finished run folder or its .json path under reports to list all its captures in citation order, or search only inside it." })),
+			latest: Type.Optional(Type.Boolean({ description: "For search: true for the latest finished run in place of run: this session's last one, or else the newest saved." })),
 			id: Type.Optional(Type.String({ description: "For show: a capture's id as a search gave it (r1, r2, …)." })),
-			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: listLimit, description: "For search: most pages to list (default 10, or 100 when run is given without a query). For list: most runs (default 20)." })),
+			limit: Type.Optional(Type.Integer({ minimum: 1, maximum: listLimit, description: "For search: most pages to list (default 10, or 100 when run or latest is given without a query). For list: most runs (default 20)." })),
 			state: Type.Optional(StringEnum(runStates, { description: "For list: only runs in this state. failed: saved with an error, its report incomplete; stopped: interrupted before its report." })),
 			model: Type.Optional(Type.String({ description: "For list: only runs whose saved model name contains this text, ignoring case." })),
 			mode: Type.Optional(StringEnum(runModes, { description: "For list: only runs of this depth." })),
@@ -2879,7 +2927,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			full_text: Type.Optional(Type.Boolean({ description: "For search: true for only sources saved with the page's text, not just a search snippet." })),
 			reports: Type.Optional(Type.String({ description: "Folder the runs were saved under. Default: this extension's runs (DEEP_RESEARCH_PI_RUNS)." })),
 		}),
-		async execute(_id, params, signal) {
+		async execute(_id, params, signal, _onUpdate, ctx) {
 			let r: KBRequest;
 			if (params.action === "show") {
 				if (!params.id) throw new Error("show needs the id of a capture from a search");
@@ -2896,15 +2944,16 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			} else {
 				const run = params.run?.trim();
 				if (params.run !== undefined && !run) throw new Error("search run needs a run folder or .json path");
-				if (!params.query?.trim() && !run) throw new Error("search needs a query or run");
-				r = { action: "search", query: params.query ?? "", run, limit: params.limit, domains: params.domains, cited: params.cited, full_text: params.full_text };
+				if (run && params.latest) throw new Error("search takes either latest or run, not both");
+				if (!params.query?.trim() && !run && !params.latest) throw new Error("search needs a query or run, or latest");
+				r = { action: "search", query: params.query ?? "", run, latest: params.latest, limit: params.limit, domains: params.domains, cited: params.cited, full_text: params.full_text };
 			}
-			const text = await kb(r, params.reports, signal);
+			const text = await kb(ctx, r, params.reports, signal);
 			return { content: [{ type: "text", text }], details: { action: r.action, reports: params.reports || reportsRoot() } };
 		},
 	});
 
-	const kbUsage = "/research-kb [--run PATH] [--domains LIST] [--cited] [--full-text] [query], /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N] [--query TEXT or -q TEXT] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]";
+	const kbUsage = "/research-kb [--run PATH | --latest] [--domains LIST] [--cited] [--full-text] [query], /research-kb show <id>, /research-kb check <question>, or /research-kb list [--state complete|failed|stopped] [--limit N] [--query TEXT or -q TEXT] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]";
 	pi.registerCommand("research-kb", {
 		description: kbUsage,
 		handler: async (args, ctx) => {
@@ -2923,7 +2972,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 				return;
 			}
 			try {
-				pi.sendMessage({ customType: "deep-research-kb", content: await kb(r, undefined), display: true });
+				pi.sendMessage({ customType: "deep-research-kb", content: await kb(ctx, r, undefined), display: true });
 			} catch (err) {
 				ctx.ui.notify((err as Error).message, "error");
 			}

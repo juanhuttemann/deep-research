@@ -604,6 +604,54 @@ drshTest("drsh lists and searches a single saved run with --run", async () => {
 	assert.match(searchText(explicitFound, undefined, explicitReq), /Reached the 5-source limit; more captures may exist in this run/);
 });
 
+drshTest("research_kb latest picks a run drsh accepts", async () => {
+	const { default: extension } = await import("../src/index.ts?kb-latest" as string);
+	const reports = tempDir("drsh-reports-");
+	const save = (dir: string, day: number, more: object = {}) => {
+		mkdirSync(join(reports, dir));
+		const url = `https://${dir}.example.com/fjord`;
+		const run = { version: "1", question: `What of ${dir}?`, timestamp: `2026-03-0${day}T10:00:00Z`, report: "Text [1].", ...more, citations: [{ url, title: `Page of ${dir}`, status: "ok", cited: true }], pages: { [url]: "A glacier carves a fjord." } };
+		writeFileSync(join(reports, dir, "r.json"), JSON.stringify(run));
+	};
+	const tools = new Map<string, any>();
+	const nothing = () => {};
+	const entries: object[] = [];
+	const env: NodeJS.ProcessEnv = { ...isolated(), DRSH_BIN: drsh, DEEP_RESEARCH_PI_RUNS: reports };
+	const was = { ...process.env };
+	Object.assign(process.env, env);
+	try {
+		extension({
+			getThinkingLevel: () => "high", registerTool: (t: any) => tools.set(t.name, t), on: nothing,
+			registerCommand: nothing, registerMessageRenderer: nothing, appendEntry: nothing, sendMessage: nothing,
+		});
+		const ctx = { hasUI: false, sessionManager: { getBranch: () => entries } };
+		const latest = async (more: object = {}) => (await tools.get("research_kb").execute("1", { action: "search", latest: true, ...more }, undefined, undefined, ctx)).content[0].text as string;
+		await assert.rejects(latest(), /no finished run to search in/);
+		await assert.rejects(latest({ reports: join(reports, "missing") }), /no finished run to search in/);
+		// A failed run and the report reshaped from it, which kb list gives as
+		// complete, leave nothing to pick.
+		save("failed", 4, { error: "the report call failed" });
+		save("replacement", 6, { reshaped_from: { run: "failed/r.json", failed: true } });
+		const listed = await tools.get("research_kb").execute("1", { action: "list", state: "complete" }, undefined, undefined, ctx);
+		assert.match(listed.content[0].text, /What of replacement\?/);
+		await assert.rejects(latest(), /no finished run to search in/);
+		save("old", 1);
+		save("instant", 2, { instant: true, depth: "instant" });
+		save("copy", 3, { reshaped_from: { run: "old/r.json" } });
+		// Its head reads as a finished run; the search would refuse the file.
+		save("cut", 5);
+		const cut = join(reports, "cut", "r.json");
+		writeFileSync(cut, readFileSync(cut, "utf8").slice(0, -20));
+		assert.match(await latest(), /Page of instant/);
+		entries.push({ type: "custom", customType: "deep-research-run", data: { question: "q", json: join(reports, "old", "r.json"), status: "complete" } });
+		assert.match(await latest(), /Page of old/);
+		assert.match(await latest({ query: "glacier" }), /Page of old/);
+	} finally {
+		for (const k of Object.keys(env)) if (!(k in was)) delete process.env[k];
+		Object.assign(process.env, was);
+	}
+});
+
 drshTest("drsh lists saved runs by the filters and limit the extension passes, at paths that open", async () => {
 	const reports = tempDir("drsh-reports-");
 	const save = (dir: string, name: string, run: object) => {

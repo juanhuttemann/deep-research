@@ -105,7 +105,7 @@ fact-checked. The depth's help says what a run does at each depth.
 | `/research-reshape [flags] [run-folder | run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
-| `/research-kb [flags] [query]` | Searches what earlier runs saved ([filters](#earlier-research)), or lists and searches one run with `--run`. Also `show <id>`, `check <question>` and [`list`](#earlier-research). |
+| `/research-kb [flags] [query]` | Searches what earlier runs saved ([filters](#earlier-research)), or lists and searches one run with `--run` or `--latest`. Also `show <id>`, `check <question>` and [`list`](#earlier-research). |
 | `/research-audit [flags] [run-folder | run.json]` | Shows a finished run's fact-check: the session's last one, or one you pick from a list ([below](#auditing-a-report)). |
 | `/research-doctor` | Checks the model, search and the scraper. |
 
@@ -298,6 +298,10 @@ for `/research-reshape`, `/research-watch` and `/research-audit`.
   `research_kb`), or add a query and
   filters to search only inside it. Quote paths with spaces, as in
   `/research-kb --run "saved runs/ice.json"`. Needs drsh 0.86.0 or newer.
+  In place of a path, `--latest` (or `latest: true`) takes this session's last
+  finished run, or the newest saved one when it has none, as in
+  `/research-kb --latest --cited glacier`. Failed runs and reshaped reports are
+  passed over.
 - **List the runs themselves** ("what have I researched lately?"), from any
   session, with their dates, states and files, to ask about, reshape or resume
   one. `/research-kb list` takes `--state complete|failed|stopped` and

@@ -19,7 +19,9 @@ export type KBFilter = { domains?: string[]; cited?: boolean; full_text?: boolea
 const searchDefault = 10;
 export const searchMaxLimit = 100;
 
-export type KBSearch = { action: "search"; query?: string; run?: string; limit?: number } & KBFilter;
+// latest asks for the newest run in place of run: the extension puts its path
+// in run before the search (index.ts), so drsh never sees it.
+export type KBSearch = { action: "search"; query?: string; run?: string; latest?: boolean; limit?: number } & KBFilter;
 
 // runStates are the states drsh saves a run in: finished, saved with an
 // error, or stopped before its report (a checkpoint, resumable).
@@ -84,11 +86,11 @@ export function noList(r: PlainResult): boolean {
 	return r.code !== 0 && r.stdout.trim() === "" && /unknown flag: --(state|limit)\b|unknown command "(kb|list)"/.test(r.stderr);
 }
 
-const searchOptions = "the options are --run, --domains, --cited and --full-text, before the query (-- ends them)";
+const searchOptions = "the options are --run, --latest, --domains, --cited and --full-text, before the query (-- ends them)";
 
 // parseSearch reads `/research-kb --run path --domains a,b --cited --full-text words`.
 // Options come first; from the first other word, or past a "--", the text
-// is the query as typed. Query may be omitted when --run is given.
+// is the query as typed. Query may be omitted when --run or --latest is given.
 export function parseSearch(input: string): KBSearch {
 	const r: KBSearch = { action: "search", query: "" };
 	let rest = input.trim();
@@ -133,15 +135,16 @@ export function parseSearch(input: string): KBSearch {
 			const sites = list.split(",").map((d) => d.trim()).filter(Boolean);
 			if (!sites.length) throw new Error("--domains needs one or more sites, comma-separated: --domains go.dev,github.com");
 			r.domains = [...(r.domains ?? []), ...sites];
-		} else if (name === "--cited" || name === "--full-text") {
+		} else if (name === "--cited" || name === "--full-text" || name === "--latest") {
 			const on = value === undefined ? "true" : parseBool(value);
 			if (!on) throw new Error(`${name}: ${JSON.stringify(value)} is not true or false`);
-			r[name === "--cited" ? "cited" : "full_text"] = on === "true";
+			r[name === "--cited" ? "cited" : name === "--latest" ? "latest" : "full_text"] = on === "true";
 		} else {
 			throw new Error(`unknown option ${name}; ${searchOptions}`);
 		}
 	}
-	if (!rest && !r.run) throw new Error("the search needs words to look for, after its options");
+	if (r.latest && r.run) throw new Error("use either --latest or --run, not both");
+	if (!rest && !r.run && !r.latest) throw new Error("the search needs words to look for, after its options");
 	r.query = rest;
 	return r;
 }

@@ -114,8 +114,15 @@ test("the command's search takes its options before the query", () => {
 	assert.deepEqual(parseSearch('--run "/runs/my run/ice.json" glacier valley'), search({ query: "glacier valley", run: "/runs/my run/ice.json" }));
 	assert.deepEqual(parseSearch("--cited --run='/runs/my run/ice.json' --full-text"), search({ query: "", run: "/runs/my run/ice.json", cited: true, full_text: true }));
 	assert.deepEqual(parseSearch("--run=/runs/ice -- --cited"), search({ query: "--cited", run: "/runs/ice" }));
+	assert.deepEqual(parseSearch("--latest"), search({ query: "", latest: true }));
+	assert.deepEqual(parseSearch("--cited --latest --domains ice.example glacier"), search({ query: "glacier", latest: true, cited: true, domains: ["ice.example"] }));
+	assert.deepEqual(parseSearch("--latest=false --run /runs/ice"), search({ query: "", run: "/runs/ice", latest: false }));
 	for (const [input, want] of [
-		["--citd fjord", /unknown option --citd; the options are --run, --domains, --cited and --full-text/],
+		["--latest --run /runs/ice", /either --latest or --run, not both/],
+		["--run=/runs/ice --latest glacier", /either --latest or --run, not both/],
+		["--latest=false", /needs words to look for/],
+		["--latest=maybe", /--latest: "maybe" is not true or false/],
+		["--citd fjord", /unknown option --citd; the options are --run, --latest, --domains, --cited and --full-text/],
 		["--cited=maybe fjord", /--cited: "maybe" is not true or false/],
 		["--domains --cited fjord", /--domains needs one or more sites/],
 		["--domains= fjord", /--domains needs one or more sites/],

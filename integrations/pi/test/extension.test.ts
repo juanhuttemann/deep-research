@@ -2445,6 +2445,94 @@ test("research_kb and /research-kb narrow a search with drsh's filters", async (
 	assert.equal(sent.length, 1);
 });
 
+test("--latest searches the session's last finished run, else the newest saved one", async () => {
+	const root = tempDir("kb-latest-");
+	const other = tempDir("kb-latest-other-");
+	const log = join(tempDir("kb-latest-log-"), "log");
+	const save = (dir: string, name: string, day: number, more: object = {}) => {
+		const path = join(dir, name, "r.json");
+		mkdirSync(join(dir, name));
+		writeFileSync(path, JSON.stringify({ question: `Q ${name}?`, timestamp: `2026-03-0${day}T10:00:00Z`, report: "x", ...more }));
+		return path;
+	};
+	const f = await load(fakeDrsh);
+	const sent = captureSent(f);
+	const tool = f.tools.get("research_kb")!;
+	const latest = (more: object = {}) => tool.execute("1", { action: "search", latest: true, ...more }, undefined, undefined, f.ctx);
+	const cmd = f.commands.get("research-kb")!.handler;
+	const searches = () => logged(log).filter((a) => a[0] === "kb" && a[1] === "search");
+	const picked = () => searches().at(-1)?.find((a) => a.startsWith("--run="))?.slice("--run=".length);
+	const record = (json: string, more: object = {}) => f.pi.appendEntry("deep-research-run", { question: "q", json, status: "complete", ...more });
+	await withEnv({ FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: root }, async () => {
+		// Nothing to search: said on both surfaces, with no search made.
+		save(root, "failed", 8, { error: "the fact-check failed" });
+		await assert.rejects(latest(), /no finished run to search in /);
+		await cmd("--latest glacier", f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /no finished run to search in /);
+		await withEnv({ FAKE_KB_UNREAD: "1" }, () => assert.rejects(latest(), /1 saved file could not be read/));
+		await assert.rejects(latest({ run: root }), /either latest or run, not both/);
+		await cmd(`--latest --run ${root}`, f.ctx);
+		assert.match(f.notes.at(-1) ?? "", /either --latest or --run, not both/);
+		assert.deepEqual(searches(), []);
+		assert.equal(sent.length, 0);
+
+		// No session run: the newest complete one saved, instant or not.
+		const old = save(root, "old", 1);
+		const older = save(root, "older", 2);
+		const newest = save(root, "newest", 5, { instant: true, depth: "instant" });
+		assert.match((await latest()).content[0].text, /^Saved sources from .*newest.r\.json \(in citation order/);
+		await cmd("--latest --domains ice.example --cited --full-text fjord", f.ctx);
+		assert.deepEqual(searches(), [
+			["kb", "search", `--reports=${root}`, "--json", `--run=${newest}`, "--limit=100"],
+			["kb", "search", `--reports=${root}`, "--json", `--run=${newest}`, "--domains=ice.example", "--cited", "--full-text", "--", "fjord"],
+		]);
+		assert.equal(sent.length, 1);
+
+		// The session's last run wins over a newer saved one; a reshaped
+		// report, a failed run and one outside the folder do not hide it.
+		const elsewhere = save(other, "elsewhere", 1);
+		const elsewhereNewer = save(other, "newer", 3);
+		record(old);
+		record(older);
+		record(newest, { reshaped: true });
+		record(join(root, "failed", "r.json"), { status: "failed" });
+		record(elsewhere);
+		await latest();
+		assert.equal(picked(), older);
+		// In another folder, only a session run inside it counts.
+		await latest({ reports: other });
+		assert.equal(picked(), elsewhere);
+		rmSync(elsewhere);
+		await latest({ reports: other });
+		assert.equal(picked(), elsewhereNewer);
+		// Gone or cut short, the session's run before it is next, then the
+		// saved list.
+		writeFileSync(older, '{"question":"Q');
+		await latest();
+		assert.equal(picked(), old);
+		rmSync(older);
+		rmSync(old);
+		await latest();
+		assert.equal(picked(), newest);
+	});
+});
+
+test("--latest finds the session's run through a linked runs folder", { skip: process.platform === "win32" }, async () => {
+	const real = tempDir("kb-latest-real-");
+	const link = join(tempDir("kb-latest-link-"), "runs");
+	symlinkSync(real, link);
+	const log = join(tempDir("kb-latest-log-"), "log");
+	mkdirSync(join(real, "a"));
+	writeFileSync(join(real, "a", "r.json"), JSON.stringify({ question: "q", report: "x" }));
+	const f = await load(fakeDrsh);
+	f.pi.appendEntry("deep-research-run", { question: "q", json: join(real, "a", "r.json"), status: "complete" });
+	await withEnv({ FAKE_LOG: log, DEEP_RESEARCH_PI_RUNS: link }, async () => {
+		await f.tools.get("research_kb")!.execute("1", { action: "search", latest: true }, undefined, undefined, f.ctx);
+	});
+	const calls = logged(log).filter((a) => a[0] === "kb");
+	assert.deepEqual(calls, [["kb", "search", `--reports=${link}`, "--json", `--run=${join(link, "a", "r.json")}`, "--limit=100"]]);
+});
+
 test("research_kb and /research-kb list or search a single run with --run", async () => {
 	const dir = tempDir("kb-run-");
 	const log = join(dir, "log");
