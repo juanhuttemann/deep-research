@@ -467,8 +467,12 @@ func modelfileContext(parameters string) int {
 // ollamaFix is how to raise Ollama's context. A num_ctx in the Modelfile wins
 // over the server's setting. The steps for goos are Ollama's own
 // (https://docs.ollama.com/faq), given only when Ollama is on this machine.
+// The macOS and Windows app puts its own Context length, once set, over the
+// variable, so there the variable alone may change nothing.
 func ollamaFix(goos, model string, here bool, numCtx int) string {
 	setting := fmt.Sprintf("OLLAMA_CONTEXT_LENGTH=%d", adviseContext)
+	app := fmt.Sprintf("in the Ollama app, open Settings and move Context length to %dk (the app restarts its server by itself);"+
+		" or, if you never moved it, ", adviseContext/1024)
 	switch {
 	case numCtx > 0:
 		return fmt.Sprintf("raise num_ctx, which the model's Modelfile sets to %d: put FROM %s and PARAMETER num_ctx %d in a Modelfile,"+
@@ -476,9 +480,9 @@ func ollamaFix(goos, model string, here bool, numCtx int) string {
 	case !here:
 		return "set " + setting + " for the Ollama server and restart it"
 	case goos == "darwin":
-		return fmt.Sprintf("run launchctl setenv OLLAMA_CONTEXT_LENGTH %d, then restart the Ollama app", adviseContext)
+		return app + fmt.Sprintf("run launchctl setenv OLLAMA_CONTEXT_LENGTH %d, then restart the Ollama app", adviseContext)
 	case goos == "windows":
-		return fmt.Sprintf("set the user environment variable OLLAMA_CONTEXT_LENGTH to %d, quit Ollama from the taskbar"+
+		return app + fmt.Sprintf("set the user environment variable OLLAMA_CONTEXT_LENGTH to %d, quit Ollama from the taskbar"+
 			" and start it again from the Start menu", adviseContext)
 	case goos == "linux":
 		return "run sudo systemctl edit ollama.service, add Environment=\"" + setting + "\" under [Service]," +

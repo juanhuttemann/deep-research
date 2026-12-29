@@ -513,6 +513,24 @@ func TestOllamaFixFitsTheSystem(t *testing.T) {
 			t.Errorf("%+v: %q", tc, got)
 		}
 	}
+	// The app's own setting replaces the variable, so it has to come first.
+	const slider = "move Context length to 32k"
+	for _, goos := range []string{"darwin", "windows"} {
+		got := ollamaFix(goos, "m", true, 0)
+		if at := strings.Index(got, slider); at < 0 || at > strings.Index(got, "OLLAMA_CONTEXT_LENGTH") {
+			t.Errorf("%s: the app's setting is not before the variable: %q", goos, got)
+		}
+		for name, other := range map[string]string{
+			"remote": ollamaFix(goos, "m", false, 0), "num_ctx": ollamaFix(goos, "m", true, 8192),
+		} {
+			if strings.Contains(other, slider) {
+				t.Errorf("%s, %s: names the app's setting: %q", goos, name, other)
+			}
+		}
+	}
+	if got := ollamaFix("linux", "m", true, 0); strings.Contains(got, slider) {
+		t.Errorf("linux: names the app's setting: %q", got)
+	}
 	if got := modelfileContext("stop    \"<|x|>\"\nnum_ctx                        8192\ntop_k 20"); got != 8192 {
 		t.Errorf("modelfileContext = %d", got)
 	}

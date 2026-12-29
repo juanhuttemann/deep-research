@@ -70,6 +70,10 @@ If Ollama already runs in the background, a second server cannot start on the
 same port. Set `OLLAMA_CONTEXT_LENGTH` for the running one and restart it
 ([Ollama's FAQ](https://docs.ollama.com/faq) says how on each system).
 
+With the Ollama app on macOS, open its **Settings** and move **Context length**
+to `32k` instead. The app restarts its server by itself. Once you have moved the
+slider, its value wins over the variable.
+
 ### On Windows
 
 Ollama usually runs already, from its icon in the taskbar, so `ollama serve`
