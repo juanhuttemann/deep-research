@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -42,11 +43,7 @@ func viewRun(cmd *cobra.Command, path string, noColor bool) error {
 	if err != nil {
 		return err
 	}
-	rev, err := activeRevision(path, m)
-	if err != nil {
-		// Said, as the original may not be the report the reader last saved.
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: the saved edits could not be read, so this is the original report: %v\n", err)
-	}
+	rev, _ := revisionToPrint(path, m, cmd.ErrOrStderr())
 	if rev == nil && strings.TrimSpace(m.Report) == "" {
 		if ui.CanReshape(m) == nil {
 			return fmt.Errorf("this run has no report; drsh reshape %s writes one from its saved findings", path)
@@ -59,6 +56,17 @@ func viewRun(cmd *cobra.Command, path string, noColor bool) error {
 		return fmt.Errorf("the report could not be written: %w", err)
 	}
 	return nil
+}
+
+// revisionToPrint is activeRevision for a report about to be printed. Edits
+// that cannot be read are said to errOut, as the original printed in their
+// place may not be the report the reader last saved.
+func revisionToPrint(path string, m *ui.Meta, errOut io.Writer) (*ui.Revision, error) {
+	rev, err := activeRevision(path, m)
+	if err != nil {
+		fmt.Fprintf(errOut, "warning: the saved edits could not be read, so this is the original report: %v\n", err)
+	}
+	return rev, err
 }
 
 // activeRevision is the saved edit in effect of the run m, at path, nil when

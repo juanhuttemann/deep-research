@@ -528,9 +528,12 @@ func (s *session) reopen(path string) {
 	turns := h.turns(m, s.cmd.ErrOrStderr())
 	out := s.cmd.OutOrStdout()
 	// The report in effect is the one shown: a saved edit, said to be one.
-	rev, _ := activeRevision(path, m)
+	rev, editsErr := revisionToPrint(path, m, s.cmd.ErrOrStderr())
 	fmt.Fprintf(out, "\n%s\n", ui.FormatMarkdown(out, savedReport(path, m, rev), s.noColor()))
-	s.open(h, m, turns)
+	if !s.open(h, m, turns) && editsErr != nil && s.home {
+		// The start screen comes back at once, over the warning above.
+		s.say("The report printed is the original: its saved edits could not be read")
+	}
 }
 
 // switchModel is /model. The next run, and the questions about the open

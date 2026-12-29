@@ -937,6 +937,10 @@ verdicts and quotes, the **Sources**, the **Revisited pages** when the run
 had any ([how each went](#revisiting-pages-from-earlier-runs)), and **Further
 searches**. It is plain text, one item per line, through a pipe.
 
+The audit covers the original report, and says so when a saved edit is in
+effect. If the saved edits can't be read, a warning on stderr says that
+instead. `/audit` does the same.
+
 `--claims` and `--sources` narrow those two sections, as the filters in
 `drsh serve`'s Audit do. The heading then says how many are listed
 (`CLAIMS (2 of 9)`), and claims keep their numbers. The counts at the top and

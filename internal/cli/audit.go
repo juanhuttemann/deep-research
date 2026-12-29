@@ -44,7 +44,7 @@ func auditCmd() *cobra.Command {
 				return err
 			}
 			noColor, _ := cmd.Flags().GetBool("no-color")
-			printAudit(cmd.OutOrStdout(), m, ui.AuditOptions{Edited: edited(path, m), Claims: claims, Sources: sources}, noColor)
+			printAudit(cmd.OutOrStdout(), m, ui.AuditOptions{Edited: edited(path, m, cmd.ErrOrStderr()), Claims: claims, Sources: sources}, noColor)
 			return nil
 		},
 	}
@@ -64,10 +64,14 @@ func printAudit(out io.Writer, m *ui.Meta, o ui.AuditOptions, noColor bool) {
 }
 
 // edited reports whether the run at path has a saved edit in effect: its
-// report is not the one the fact-check read.
-func edited(path string, m *ui.Meta) bool {
-	e, err := ui.LoadEdits(path, m)
-	return err == nil && e.Active() != nil
+// report is not the one the fact-check read. Edits that cannot be read are
+// said to errOut, as whether there is one is then not known.
+func edited(path string, m *ui.Meta, errOut io.Writer) bool {
+	rev, err := activeRevision(path, m)
+	if err != nil {
+		fmt.Fprintf(errOut, "warning: the saved edits could not be read; this audit covers the original report: %v\n", err)
+	}
+	return rev != nil
 }
 
 // audit is /audit: the open report's audit, always whole.
@@ -83,5 +87,5 @@ func (s *session) audit() {
 	}
 	out := s.cmd.OutOrStdout()
 	fmt.Fprintln(out)
-	printAudit(out, m, ui.AuditOptions{Edited: edited(s.run, m)}, s.noColor())
+	printAudit(out, m, ui.AuditOptions{Edited: edited(s.run, m, s.cmd.ErrOrStderr())}, s.noColor())
 }

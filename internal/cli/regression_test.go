@@ -3567,3 +3567,72 @@ func TestPlanAgainNamesTheShellItIsFor(t *testing.T) {
 		}
 	}
 }
+
+// Edits that could not be read were passed over by /resume and the audits:
+// the original was printed, or audited, as if it were the report in effect.
+// Each says so on stderr, and /resume in the start screen's note too, which
+// comes back over the report at once as its questions cannot open.
+func TestUnreadableEditsAreSaid(t *testing.T) {
+	const reopened = "warning: the saved edits could not be read, so this is the original report: "
+	const audited = "warning: the saved edits could not be read; this audit covers the original report: "
+	const noted = "The report printed is the original: its saved edits could not be read"
+	damage := func(t *testing.T, path string, _ *ui.Meta) {
+		if err := os.WriteFile(ui.EditsPath(path), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save := func(t *testing.T, path string, m *ui.Meta) {
+		if _, _, err := ui.SaveRevision(path, m, 0, "Matcha.", "swap"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		edits func(*testing.T, string, *ui.Meta)
+		warns bool
+	}{
+		{"unreadable", damage, true},
+		{"readable", save, false},
+		{"none", func(*testing.T, string, *ui.Meta) {}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path, m := writeAuditRun(t)
+			tc.edits(t, path, m)
+
+			// No chat opens without a key, so every case returns to the
+			// start screen: the note must not blame edits that were read.
+			s, out, errOut := auditSession(t)
+			s.home = true
+			s.reopen(path)
+			defer s.leave()
+			if got := strings.Contains(errOut.String(), reopened); got != tc.warns {
+				t.Errorf("/resume warned = %v, want %v; stderr %q", got, tc.warns, errOut)
+			}
+			if got := strings.Contains(s.note, noted); got != tc.warns {
+				t.Errorf("the start note names the original = %v, want %v: %q", got, tc.warns, s.note)
+			}
+			if tc.warns && (!strings.Contains(out.String(), "Green tea.") || !strings.Contains(s.note, "Questions about this report are unavailable")) {
+				t.Errorf("stdout %q, note %q, want the original report and why it takes no questions", out, s.note)
+			}
+
+			s, out, errOut = auditSession(t)
+			s.run = path
+			s.audit()
+			if got := strings.Contains(errOut.String(), audited); got != tc.warns || !strings.Contains(out.String(), "NOT ESTABLISHED (1)") {
+				t.Errorf("/audit warned = %v, want %v; stderr %q, stdout:\n%s", got, tc.warns, errOut, out)
+			}
+
+			cmd := New(func() (Deps, error) { return Deps{}, nil })
+			var cmdOut, cmdErr bytes.Buffer
+			cmd.SetOut(&cmdOut)
+			cmd.SetErr(&cmdErr)
+			cmd.SetArgs([]string{"audit", path})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(cmdErr.String(), audited); got != tc.warns || strings.Contains(cmdOut.String(), "warning") {
+				t.Errorf("drsh audit warned = %v, want %v; stderr %q, stdout:\n%s", got, tc.warns, &cmdErr, &cmdOut)
+			}
+		})
+	}
+}
