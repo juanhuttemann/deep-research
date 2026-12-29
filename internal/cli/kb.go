@@ -155,13 +155,16 @@ func kbSearchRun(cmd *cobra.Command, a kb.Base) (string, error) {
 	return file, nil
 }
 
+// errNoKBRun is latestKBRun finding no run, not failing to look.
+var errNoKBRun = errors.New("no finished runs to search")
+
 // latestKBRun is the newest finished run the knowledge base can search.
 // Reshaped reports and failed runs are finished runs too, but it refuses
 // them: a reshape would leave --latest failing.
 func latestKBRun(a kb.Base) (string, error) {
 	path, err := latestRun(a.Root, a.CheckRun)
 	if err == nil && path == "" {
-		err = fmt.Errorf("no finished runs to search in %q", a.Root)
+		err = fmt.Errorf("%w in %q", errNoKBRun, a.Root)
 	}
 	return path, err
 }
@@ -1083,6 +1086,11 @@ func webKBSearch(base kb.Base) web.KBSearchFunc {
 		if err != nil {
 			return nil, &web.StatusError{Code: http.StatusBadRequest, Err: err}
 		}
+		if asked.Latest {
+			if filter.Run, err = latestKBRun(base); err != nil {
+				return nil, kbWebError(err)
+			}
+		}
 		res, err := base.SearchFiltered(ctx, query, limit, filter)
 		if err != nil {
 			return nil, kbWebError(err)
@@ -1136,7 +1144,7 @@ func webKBCapture(base kb.Base) web.KBCaptureFunc {
 }
 
 // kbWebError gives kb's errors their HTTP status: what was asked is
-// malformed (400), the capture is not there (404), or it is there but
+// malformed (400), the capture or a run to search is not there (404), or it is there but
 // cannot be served as asked (409): its run file changed since it was found
 // (stale), or a short ID names more than one capture (ambiguous). Neither
 // 409 is the request's fault, nor the server's: searching again, or the
@@ -1145,6 +1153,9 @@ func kbWebError(err error) error {
 	var qerr *kb.QueryError
 	if errors.As(err, &qerr) {
 		return &web.StatusError{Code: http.StatusBadRequest, Err: err}
+	}
+	if errors.Is(err, errNoKBRun) {
+		return &web.StatusError{Code: http.StatusNotFound, Err: err}
 	}
 	var kerr *kb.Error
 	if !errors.As(err, &kerr) {

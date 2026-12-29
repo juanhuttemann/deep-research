@@ -216,6 +216,63 @@ func TestWebKBSearchFilters(t *testing.T) {
 	}
 }
 
+// latest=true searches the run `drsh kb search --latest` does, and lists it in
+// citation order with no query. Without it a query is still required.
+func TestWebKBSearchLatest(t *testing.T) {
+	const fjord, snow = "https://ice.example/fjord", "https://snow.example/x"
+	serve := func(root string) string {
+		s, closeRoot, err := web.NewDir(context.Background(), root, nil, web.Hooks{KBSearch: webKBSearch(webKBBase(root))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := httptest.NewServer(s.Handler())
+		t.Cleanup(func() { srv.Close(); _ = closeRoot() })
+		return srv.URL + "/api/kb/search"
+	}
+	root, _, _, _ := twoKBRuns(t)
+	url := serve(root)
+	for query, want := range map[string][]string{
+		"?latest=true":                      {fjord, snow},
+		"?latest=true&q=+":                  {fjord, snow},
+		"?latest=true&limit=1":              {fjord},
+		"?latest=true&cited=true":           {fjord},
+		"?latest=true&full_text=true":       {fjord},
+		"?latest=true&domains=snow.example": {snow},
+		"?latest=true&q=valley":             {fjord},
+		"?latest=true&q=glacier":            {snow, fjord},
+		"?latest=true&q=glacier&cited=true": {fjord},
+		"?latest=true&q=moss":               nil,
+		"?latest=false&q=moss":              {"https://moss.example/glacier"},
+	} {
+		var res kb.SearchResult
+		getJSON(t, url+query, &res)
+		var got []string
+		for _, g := range res.Results {
+			got = append(got, deref(g.Best.URL))
+			if strings.HasPrefix(query, "?latest=true") && g.Best.Run.Path != "ice/ice.json" {
+				t.Errorf("%q: source of %q, want ice/ice.json", query, g.Best.Run.Path)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: got %q, want %q", query, got, want)
+		}
+	}
+	for _, query := range []string{"", "?latest=false", "?cited=true", "?latest=maybe", "?latest=true&q=%3F%21", "?latest=true&domains=localhost"} {
+		assertHTTPStatus(t, url+query, http.StatusBadRequest)
+	}
+
+	// A folder with only a reshape has no run to search, as an empty one.
+	unusable := t.TempDir()
+	reshaped := sidecar()
+	reshaped.ReshapedFrom = &ui.ReshapeSource{Run: "ice"}
+	writeJSON(t, filepath.Join(unusable, "ice-2.json"), reshaped)
+	for _, dir := range []string{t.TempDir(), unusable} {
+		url := serve(dir)
+		assertHTTPStatus(t, url+"?latest=true", http.StatusNotFound)
+		assertHTTPStatus(t, url+"?latest=true&q=fjord", http.StatusNotFound)
+	}
+}
+
 func stageFirstKBResult(t *testing.T, s *session, query string) string {
 	t.Helper()
 	step := 0

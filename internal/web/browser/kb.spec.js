@@ -1,5 +1,5 @@
-// The Knowledge Base drawer's filters over saved sources: sites, cited and
-// full text, asked of the server. A deliberate difference from the terminal
+// The Knowledge Base drawer's filters over saved sources: sites, cited, full
+// text and the latest run, asked of the server. A deliberate difference from the terminal
 // (docs/surfaces.md), so it lives outside parity.spec.js. Hermetic: the page's
 // requests are answered here, with invented sources.
 import { test, expect } from "@playwright/test";
@@ -13,9 +13,10 @@ const dune = source("dune", "https://sand.example/dune", true, "search_snippet")
 
 // serve answers as the server does; st.asked are the searches' parameters,
 // st.hold keeps back the answer to the one it names until the test lets it go,
-// st.run is the run an opened source comes from.
+// st.run is the run an opened source comes from, st.limits the searches' limits,
+// st.noRun says there is no finished run. The latest run saved reef and dune.
 async function serve(page) {
-  const st = { asked: [], checks: [], hold: null, run: null };
+  const st = { asked: [], checks: [], hold: null, run: null, limits: [], noRun: false };
   await page.route("**/*", async route => {
     const u = new URL(route.request().url()), p = u.searchParams;
     if (u.host !== "drsh.test") return route.abort();
@@ -30,8 +31,14 @@ async function serve(page) {
     case "/api/kb/search": {
       const { q, limit, ...filters } = Object.fromEntries(p);
       st.asked.push(filters);
+      st.limits.push(limit);
       if (st.hold && st.hold.asked === JSON.stringify(filters)) await st.hold.until;
       if (filters.domains === "localhost") return route.fulfill({ status: 400, body: 'domains: "localhost": not a public site' });
+      if (!q && !filters.latest) return route.fulfill({ status: 400, body: "query q is required" });
+      if (filters.latest && st.noRun) return route.fulfill({ status: 404, body: 'no finished runs to search in "reports"' });
+      if (filters.latest) return route.fulfill({ json: { query: q, results: (!q || q === "life" ? [reef, dune] : [])
+        .filter(({ best: b }) => !filters.cited || b.cited)
+        .map(g => ({ ...g, best: { ...g.best, match: { coverage: q ? 1 : 0 } } })) } });
       if (q === "kelp reef fish tides") return route.fulfill({ json: { query: q, results: [
         { ...kelp, best: { ...kelp.best, match: { coverage: 1 } } },
         { ...reef, best: { ...reef.best, match: { coverage: 0.5, missing: ["fish", "tides"] } } },
@@ -134,6 +141,70 @@ test("a filter set with no query asks nothing and drops the old answers", async 
   await expect(page.locator("#kb-results")).toContainText("Search saved sources offline");
 });
 
+test("latest run lists its sources with no query, and searches only them", async ({ page }) => {
+  const st = await serve(page);
+  const latest = toggle(page, "latest run");
+  await expect(latest).toHaveAttribute("aria-pressed", "false");
+  await latest.click();
+  await expect(latest).toHaveAttribute("aria-pressed", "true");
+  await expect(titles(page)).toHaveText(["reef", "dune"]);
+  await expect(page.locator("#kb-status")).toHaveText("2 saved sources");
+  // The list matched no terms: its zero coverage is not a partial match.
+  await expect(page.locator("#kb-results")).not.toContainText("partial match");
+
+  // Staging and the preview work on a listed source.
+  await page.getByRole("checkbox", { name: "Stage dune for revisit" }).check();
+  await expect(page.locator("#revisit-chips .kb-chip")).toHaveText([/dune/]);
+  await page.locator("#kb-results .kb-hit").first().click();
+  await expect(page.locator("#kb-preview")).toContainText("No text was saved");
+
+  await toggle(page, "cited").click();
+  await expect(titles(page)).toHaveText(["dune"]);
+  await toggle(page, "cited").click();
+  await search(page, "life");
+  await expect(titles(page)).toHaveText(["reef", "dune"]);
+  await latest.click();
+  await expect(titles(page)).toHaveText(["kelp", "reef", "dune"]);
+  expect(st.asked).toEqual([{ latest: "true" }, { cited: "true", latest: "true" }, { latest: "true" }, { latest: "true" }, {}]);
+  expect(st.limits).toEqual(["100", "100", "100", "100", "20"]);
+
+  // Off with nothing typed: the hint again, and Enter asks for terms.
+  await page.locator("#kb-q").fill("");
+  await latest.click();
+  await expect(titles(page)).toHaveText(["reef", "dune"]);
+  await latest.click();
+  await expect(page.locator("#kb-results")).toContainText("Search saved sources offline");
+  await search(page, "");
+  await expect(page.locator("#kb-status")).toHaveText("Enter search terms.");
+  expect(st.asked).toHaveLength(6);
+});
+
+test("an empty latest run and a missing one say so", async ({ page }) => {
+  const st = await serve(page);
+  await toggle(page, "latest run").click();
+  await search(page, "basalt");
+  await expect(page.locator("#kb-results")).toHaveText("No saved sources in the latest run match “basalt”.");
+  await toggle(page, "cited").click();
+  await expect(page.locator("#kb-results")).toHaveText("No saved sources in the latest run match “basalt” (only cited).");
+  st.noRun = true;
+  await search(page, "");
+  await expect(page.locator("#kb-status")).toHaveText('no finished runs to search in "reports"');
+  await expect(page.locator("#kb-status")).toHaveClass(/err/);
+  await expect(page.locator("#kb-results")).toBeEmpty();
+});
+
+test("a latest run that saved nothing says so; prior runs ignores the button", async ({ page }) => {
+  const st = await serve(page);
+  await page.route(/\/api\/kb\/search/, route => route.fulfill({ json: { query: "", results: [] } }));
+  await toggle(page, "latest run").click();
+  await expect(page.locator("#kb-results")).toHaveText("No saved sources in the latest run.");
+  await page.locator('label[for="kb-mode-check"]').click();
+  await expect(toggle(page, "latest run")).toBeHidden();
+  await expect(page.locator("#kb-results")).toContainText("Check whether a question");
+  await search(page, "life");
+  await expect.poll(() => st.checks).toEqual(["limit=20&q=life"]);
+});
+
 test("an opened source links to the run it comes from", async ({ page }) => {
   const st = await serve(page);
   await search(page, "life");
@@ -179,4 +250,11 @@ test("the filters fit a narrow phone", async ({ page }) => {
   await serve(page);
   await expect(page.locator("#kb-filters")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  // Nor is a button cut off at the drawer's edge, or the sites box squeezed shut.
+  const right = await page.locator("#kb-panel").evaluate(e => e.getBoundingClientRect().right);
+  for (const name of ["cited", "full text", "latest run"]) {
+    const box = await toggle(page, name).boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(right);
+  }
+  expect((await sites(page).boundingBox()).width).toBeGreaterThan(80);
 });

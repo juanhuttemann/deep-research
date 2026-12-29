@@ -97,6 +97,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
           <input id="kb-domains" type="text" placeholder="any site" title="Only sources on these sites or their subdomains, comma-separated" aria-label="Only these sites" autocomplete="off" spellcheck="false">
           <button id="kb-cited" class="btn sm ghost" type="button" aria-pressed="false" title="Only sources their run's report cites">cited</button>
           <button id="kb-full-text" class="btn sm ghost" type="button" aria-pressed="false" title="Only sources saved with the page's text, not a search snippet">full text</button>
+          <button id="kb-latest" class="btn sm ghost" type="button" aria-pressed="false" title="Only the newest finished run's sources; leave the search empty to list them all">latest run</button>
         </span>
       </div>
       <p id="kb-status" class="kb-status" role="status"></p>

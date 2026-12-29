@@ -313,10 +313,12 @@ type KBFilter struct {
 	Domains  []string
 	Cited    bool
 	FullText bool
+	// Latest keeps the search to the newest finished run.
+	Latest bool
 }
 
 // KBSearchFunc searches the saved captures in the reports directory that pass
-// filter.
+// filter. An empty query, which only filter.Latest allows, lists the run's.
 type KBSearchFunc func(ctx context.Context, query string, limit int, filter KBFilter) (any, error)
 
 // KBShowFunc resolves one saved capture by full or short ID.
@@ -2275,7 +2277,10 @@ func parseKBFilter(q url.Values) (KBFilter, error) {
 	if f.Cited, err = boolParam(q, "cited"); err != nil {
 		return f, err
 	}
-	f.FullText, err = boolParam(q, "full_text")
+	if f.FullText, err = boolParam(q, "full_text"); err != nil {
+		return f, err
+	}
+	f.Latest, err = boolParam(q, "latest")
 	return f, err
 }
 
@@ -2302,11 +2307,6 @@ func (s *Server) kbSearch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "reports directory was moved or replaced; restart drsh serve", http.StatusConflict)
 		return
 	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if q == "" {
-		http.Error(w, "query q is required", http.StatusBadRequest)
-		return
-	}
 	limit, err := parseKBLimit(r.URL.Query().Get("limit"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -2315,6 +2315,11 @@ func (s *Server) kbSearch(w http.ResponseWriter, r *http.Request) {
 	filter, err := parseKBFilter(r.URL.Query())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" && !filter.Latest {
+		http.Error(w, "query q is required without latest=true", http.StatusBadRequest)
 		return
 	}
 	got, err := s.KBSearch(r.Context(), q, limit, filter)

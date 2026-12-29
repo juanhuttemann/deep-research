@@ -646,7 +646,10 @@ full report address and `opened` says whether the browser opened it.
   match. Its saved
   sources can be narrowed to some sites, to **cited** ones and to those with
   their **full text** (`domains=`, `cited=true`, `full_text=true`), with the
-  meaning of [`drsh kb search`](#kb)'s flags. Partial matches show the
+  meaning of [`drsh kb search`](#kb)'s flags. **latest run** (`latest=true`)
+  keeps them to the run [`drsh kb search --latest`](#kb) picks; with no search
+  terms it lists that run's sources in citation order, the first 100 on the
+  page. With no such run the endpoint answers 404. Partial matches show the
   percentage of query terms matched and the missing terms. An opened source links to the
   run it was saved in, when that run is one the page can open. Checked runs
   ask the clarifying questions, then open the plan for review like the

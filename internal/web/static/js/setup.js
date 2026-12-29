@@ -705,10 +705,13 @@ for (const r of document.querySelectorAll("input[name=kb-mode]")) {
     refreshKB();
   };
 }
+// kbLatest says whether saved sources are only the latest run's, which can be
+// listed with no search terms.
+function kbLatest() { return kbMode === "sources" && $("kb-latest").getAttribute("aria-pressed") === "true"; }
 // refreshKB asks again after the mode or a filter changed. With nothing to
 // ask, the list goes back to its hint: what it held answered something else.
 function refreshKB() {
-  if ($("kb-q").value.trim()) { runKBQuery(); return; }
+  if ($("kb-q").value.trim() || kbLatest()) { runKBQuery(); return; }
   kbSeq++; // an answer still on its way is of the old mode or filters
   setKBStatus("");
   $("kb-preview").hidden = true;
@@ -718,7 +721,7 @@ function refreshKB() {
     : "Search saved sources offline, inspect fact-check verdicts, and stage pages to revisit in your next run."));
 }
 const KB_SWITCHES = { cited: "kb-cited", full_text: "kb-full-text" };
-for (const id of Object.values(KB_SWITCHES)) $(id).onclick = () => {
+for (const id of [...Object.values(KB_SWITCHES), "kb-latest"]) $(id).onclick = () => {
   $(id).setAttribute("aria-pressed", String($(id).getAttribute("aria-pressed") !== "true"));
   refreshKB();
 };
@@ -756,34 +759,36 @@ function kbSourceSummary(h) {
 }
 
 async function runKBQuery() {
-  const q = $("kb-q").value.trim();
-  if (!q) { setKBStatus(kbMode === "check" ? "Enter a question to check." : "Enter search terms.", true); return; }
+  const q = $("kb-q").value.trim(), latest = kbLatest();
+  if (!q && !latest) { setKBStatus(kbMode === "check" ? "Enter a question to check." : "Enter search terms.", true); return; }
   const seq = ++kbSeq;
   setKBStatus(kbMode === "check" ? "Checking past runs…" : "Searching knowledge base…");
   $("kb-preview").hidden = true;
   $("kb-body").classList.remove("split");
   try {
     const filters = kbMode === "check" ? new URLSearchParams() : kbFilters();
-    const params = new URLSearchParams({ limit: "20", q, ...Object.fromEntries(filters) });
+    const params = new URLSearchParams({ limit: latest ? "100" : "20", q, ...Object.fromEntries(filters) });
+    if (latest) params.set("latest", "true");
     const r = await fetch((kbMode === "check" ? "/api/kb/check?" : "/api/kb/search?") + params);
     if (seq !== kbSeq) return;
     if (!r.ok) { setKBStatus((await r.text()).trim() || "status " + r.status, true); $("kb-results").replaceChildren(); return; }
     const data = await r.json();
     if (seq !== kbSeq) return;
     if (kbMode === "check") renderKBCheck(data);
-    else renderKBSearch(data, filters);
+    else renderKBSearch(data, filters, latest);
   } catch (err) {
     if (seq === kbSeq) setKBStatus(String(err.message || err), true);
   }
 }
 
-function renderKBSearch(data, filters) {
+function renderKBSearch(data, filters, latest) {
   const results = data.results || [];
   const list = $("kb-results");
   list.replaceChildren();
   if (!results.length) {
     setKBStatus("");
-    list.append(el("li", "empty", "No saved sources match \u201c" + (data.query || "") + "\u201d" + kbFilterNote(filters) + "."));
+    list.append(el("li", "empty", "No saved sources" + (latest ? " in the latest run" : "") +
+      (data.query ? " match \u201c" + data.query + "\u201d" : "") + kbFilterNote(filters) + "."));
     return;
   }
   setKBStatus(results.length + (results.length === 1 ? " saved source" : " saved sources") +
@@ -812,7 +817,8 @@ function renderKBSearch(data, filters) {
     const metaParts = [h.url ? domain(h.url) : "", kbDate(h.run && h.run.run_date), kbSourceSummary(h), shortId];
     if (g.captures_total > 1) metaParts.push("+" + (g.captures_total - 1) + " capture" + (g.captures_total === 2 ? "" : "s"));
     hit.append(el("span", "kb-title", title), el("span", "kb-meta", metaParts.filter(Boolean).join(" · ")));
-    if (h.match?.coverage < 1) {
+    // A list asked for no terms, so its zero coverage says nothing.
+    if (data.query && h.match?.coverage < 1) {
       const missing = h.match.missing?.length ? " · missing: " + h.match.missing.join(", ") : "";
       hit.append(el("span", "kb-meta", "partial match · " + Math.round(h.match.coverage * 100) + "% of query terms" + missing));
     }

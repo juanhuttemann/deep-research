@@ -2166,6 +2166,10 @@ func TestKBEndpoints(t *testing.T) {
 		want int
 	}{
 		{"/api/kb/search", http.StatusBadRequest},
+		{"/api/kb/search?latest=false", http.StatusBadRequest},
+		{"/api/kb/search?cited=true", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&latest=maybe", http.StatusBadRequest},
+		{"/api/kb/search?latest=true&limit=0", http.StatusBadRequest},
 		{"/api/kb/search?q=ok&limit=0", http.StatusBadRequest},
 		{"/api/kb/search?q=ok&limit=101", http.StatusBadRequest},
 		{"/api/kb/show", http.StatusBadRequest},
@@ -2195,6 +2199,7 @@ func TestKBEndpoints(t *testing.T) {
 		"&cited=true":                {Cited: true},
 		"&full_text=1":               {FullText: true},
 		"&cited=false&full_text=0":   {},
+		"&latest=true":               {Latest: true},
 		"&domains=":                  {Domains: []string{""}},
 		"&domains=a.example&cited=1": {Domains: []string{"a.example"}, Cited: true},
 	} {
@@ -2202,6 +2207,10 @@ func TestKBEndpoints(t *testing.T) {
 		if !reflect.DeepEqual(gotFilter, want) {
 			t.Errorf("%q: filter = %#v, want %#v", query, gotFilter, want)
 		}
+	}
+	assertGETStatus(t, srv.URL+"/api/kb/search?latest=true&q=+", http.StatusOK)
+	if gotQuery != "" || !gotFilter.Latest {
+		t.Errorf("latest list got (%q, %+v), want an empty query and Latest", gotQuery, gotFilter)
 	}
 }
 
