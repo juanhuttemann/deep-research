@@ -64,6 +64,23 @@ jobs:
           sh -n scripts/install.sh
           pwsh -NoProfile -Command '$e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile("scripts/install.ps1", [ref]$null, [ref]$e); if ($e) { $e | ForEach-Object { Write-Error "install.ps1:$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }'
 
+  # The Windows half of the platform-split files, and what Windows does
+  # differently with paths, open files and links: compiling it, above, runs
+  # none of it. Without -race, which the job above has.
+  windows:
+    name: Test on Windows
+    if: github.ref_type != 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - name: Test
+        run: go test ./...
+
   # The Pi extension (integrations/pi): typecheck, unit tests, and its bridge
   # driving a drsh built from this commit with a scripted model, offline.
   pi:

@@ -105,6 +105,13 @@ func getStatus(t *testing.T, url string) (int, string) {
 func TestServeWatchesTheOneLiveRun(t *testing.T) {
 	s, srv, spool := watchServer(t)
 	sp, _ := harnessRun(t, spool, "how do tides work")
+	t.Cleanup(func() { // Windows does not remove a folder that is open
+		s.subMu.Lock()
+		defer s.subMu.Unlock()
+		for _, sub := range s.subs {
+			_ = sub.root.Close()
+		}
+	})
 	_, _ = sp.Write([]byte(`{"type":"phase","phase":"Research"}` + "\n"))
 	s.autoAttach()
 	lines := buffered(t, s, func(l string) bool { return strings.Contains(l, `"phase":"Research"`) })

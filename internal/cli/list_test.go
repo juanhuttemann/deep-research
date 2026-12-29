@@ -810,13 +810,15 @@ func TestFormatListDuration(t *testing.T) {
 }
 
 func TestDisplayPath(t *testing.T) {
-	cwd := filepath.Join(string(filepath.Separator), "work", "proj")
+	// The root is of a drive on Windows, where a path without one is relative.
+	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
+	cwd := filepath.Join(root, "work", "proj")
 	cases := []struct {
 		p, want string
 	}{
 		{filepath.Join(cwd, "reports", "a.json"), filepath.Join("reports", "a.json")},
-		{filepath.Join(string(filepath.Separator), "work", "proj2", "a.json"), filepath.Join(string(filepath.Separator), "work", "proj2", "a.json")},
-		{filepath.Join(string(filepath.Separator), "other", "a.json"), filepath.Join(string(filepath.Separator), "other", "a.json")},
+		{filepath.Join(root, "work", "proj2", "a.json"), filepath.Join(root, "work", "proj2", "a.json")},
+		{filepath.Join(root, "other", "a.json"), filepath.Join(root, "other", "a.json")},
 		{"reports/rel.json", "reports/rel.json"},
 	}
 	for _, tc := range cases {

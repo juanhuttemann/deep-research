@@ -1355,7 +1355,7 @@ func signalledChild() {
 // not write in, the checkpoint resumed being kept elsewhere.
 func TestUnsavedRecordKeepsTheCheckpoint(t *testing.T) {
 	if os.Getuid() == 0 || runtime.GOOS == "windows" { // root, and Windows, write through a read-only directory
-		t.Skip("this user writes in a read-only directory")
+		t.Skip("needs Unix permission bits that bind this user")
 	}
 	checkpoint := stoppedReviewedRun(t, t.TempDir())
 	dir := t.TempDir()
@@ -1387,6 +1387,10 @@ func TestPageAskStaysInTheReportsDirectory(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(outside, "secret.json"), []byte(run), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	linkFolder(t, outside, filepath.Join(reports, "secret"))
+	if _, err := readInRoot(nil, reports, "secret/secret.json"); err == nil {
+		t.Error("a run in a folder linked out of reports was read")
 	}
 	if err := os.Symlink(filepath.Join(outside, "secret.json"), filepath.Join(reports, "out.json")); err != nil {
 		t.Skip("no symlinks here:", err)
@@ -1671,13 +1675,13 @@ func TestReplayRefusesFoldersWithoutARegularMatchingTrace(t *testing.T) {
 	trace := filepath.Join(folder, "run.trace.json")
 	_, err := runCLI(t, dir, stub{}, "--replay", folder, "--silent", "--reports", dir)
 	wantRefused(t, err, "folder with no trace")
-	wantRefused(t, err, trace)
+	wantRefused(t, err, strconv.Quote(trace))
 	if err := os.Mkdir(trace, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	_, err = runCLI(t, dir, stub{}, "--replay", folder, "--silent", "--reports", dir)
 	wantRefused(t, err, "not a regular file")
-	wantRefused(t, err, trace)
+	wantRefused(t, err, strconv.Quote(trace))
 }
 
 func TestResumeRefusesATrace(t *testing.T) {
@@ -2140,18 +2144,47 @@ func TestScriptedSetupScraperTakesDirect(t *testing.T) {
 	}
 }
 
+// movable lets the directory dir be moved while drsh has it open, which
+// Windows refuses: there dir becomes a junction to where its files are.
+// Moving the junction and putting a directory at its path does what moving
+// the open directory does elsewhere: the path names another directory, and
+// the one opened has the run.
+func movable(t *testing.T, dir string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return
+	}
+	target := dir + "-files"
+	if err := os.Rename(dir, target); err != nil {
+		t.Fatal(err)
+	}
+	linkFolder(t, target, dir)
+}
+
+// linkFolder makes link lead to the directory target: a symlink, or on
+// Windows a junction, which needs no privilege.
+func linkFolder(t *testing.T, target, link string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
+}
+
 // copyReportsAway moves the served reports directory of the run at path
 // aside and puts a copy of it in its place: the same run, under the same
-// name, with the same edits. It returns where the served one went, or skips
-// where an open directory cannot be moved (Windows).
+// name, with the same edits. It returns where the served one went. The
+// directory is one movable was called on before it was served.
 func copyReportsAway(t *testing.T, path string) (served string) {
 	t.Helper()
 	dir := filepath.Dir(path)
 	served = dir + "-served"
 	if err := os.Rename(dir, served); err != nil {
-		if runtime.GOOS == "windows" {
-			t.Skip("an open directory cannot be moved here")
-		}
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -2252,6 +2285,7 @@ func proxyDuring(t *testing.T, url string, nth int32, during func()) string {
 func TestAPageQuestionsSaveStaysInTheServedDirectory(t *testing.T) {
 	url, _ := toolProvider(t, proposeStep, [2]string{"save_edit", `{}`}, [2]string{"", "Saved."})
 	path, _ := editCmdRun(t)
+	movable(t, filepath.Dir(path))
 	var served string
 	var replacement map[string]string
 	// After the proposal, before the save.
@@ -2278,6 +2312,7 @@ func TestAPageEditStaysInTheServedDirectory(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			url, _ := toolProvider(t, proposeStep, [2]string{"", "Proposed."})
 			path, m := editCmdRun(t)
+			movable(t, filepath.Dir(path))
 			run := filepath.Base(path)
 			base, _ := startServeWithDone(t, filepath.Dir(path), func() (Deps, error) { return editCmdDeps(url), nil }, nil)
 			body := `{"run":"` + run + `","action":"undo"}`
@@ -2553,7 +2588,7 @@ func TestAnswersOutliveARefusedPlan(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("answers files = %v, want one", files)
 	}
-	if !strings.Contains(err.Error(), "answers saved: "+files[0]) || !strings.Contains(err.Error(), "--answers "+files[0]) {
+	if !strings.Contains(err.Error(), "answers saved: "+files[0]) || !strings.Contains(err.Error(), planAgain(runtime.GOOS, "How do tide pools recover after storms?", files[0])) {
 		t.Errorf("the error does not name the file or how to use it:\n%v", err)
 	}
 	checkRecoveredAnswers(t, files[0])
@@ -2672,15 +2707,13 @@ func TestNoAnswersFileWithoutAnswers(t *testing.T) {
 // the replacement is left alone, and with no path known to name the file
 // the error gives its name and a command carrying the answers themselves.
 func TestServedAnswersStayInTheOpenedDirectory(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a directory held open cannot be renamed on Windows")
-	}
 	base := t.TempDir()
 	reports := filepath.Join(base, "reports")
 	moved := filepath.Join(base, "reports.moved")
 	if err := os.Mkdir(reports, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	movable(t, reports)
 	a := relocatingProvider(t, reports, moved)
 	cfg := config.Config{DataFile: filepath.Join(t.TempDir(), "r.jsonl"), Config: agent.Config{ModelCallTimeout: 5 * time.Second}}
 	load := func() (Deps, error) { return Deps{Assistant: always(a), Config: cfg}, nil }
@@ -2780,7 +2813,7 @@ func lastDone(t *testing.T, out string) ui.Event {
 // unquoted as the shell would.
 func inlineAnswersIn(t *testing.T, detail string) string {
 	t.Helper()
-	_, cmd, ok := strings.Cut(detail, "plan from them with: ")
+	_, cmd, ok := strings.Cut(detail, " with: drsh -p ")
 	_, quoted, found := strings.Cut(cmd, " --answers ")
 	if !ok || !found || !strings.HasPrefix(quoted, "'{") || !strings.HasSuffix(quoted, "}'") {
 		t.Fatalf("no inline --answers in the error:\n%s", detail)
@@ -3347,9 +3380,6 @@ func (m movingRun) Summarize(ctx context.Context, prompt string) (*agent.Summary
 // the report. They stay in the opened directory, the replacement gets
 // nothing, and neither the done event nor the history names a path in it.
 func TestAFreshPageRunStaysInTheServedDirectory(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a directory held open cannot be renamed on Windows")
-	}
 	for _, at := range []string{"plan", "search"} {
 		for _, status := range []string{"complete", "incomplete", "cancelled"} {
 			t.Run(status+" after a move during the "+at, func(t *testing.T) { freshRunMoved(t, at, status) })
@@ -3363,6 +3393,7 @@ func freshRunMoved(t *testing.T, at, status string) {
 	if err := os.Mkdir(reports, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	movable(t, reports)
 	var baseURL string
 	var once sync.Once
 	a := movingRun{at: at, move: func() {
@@ -3493,5 +3524,46 @@ func TestStartScreenLengthBackAtAutoLeavesTheConfiguredOneOut(t *testing.T) {
 				t.Errorf("the start screen's report after %v = %+v, want %+v", tc.lines, got, tc.want)
 			}
 		})
+	}
+}
+
+// The command that plans from the saved answers was quoted for a Unix shell
+// on Windows too: cmd knows no single quotes and split the question at its
+// spaces, and PowerShell doubles a quote inside them.
+func TestWindowsQuoteIsOneWordInItsShells(t *testing.T) {
+	for in, want := range map[string]string{
+		`C:\runs\a.json`:       `C:\runs\a.json`,
+		`C:\my runs\a.json`:    `"C:\my runs\a.json"`,
+		`How do tides work?`:   `"How do tides work?"`,
+		`What is Euler's rule`: `"What is Euler's rule"`,
+		`a,b`:                  `"a,b"`,
+		``:                     `""`,
+		`the "$5" gull's egg`:  `'the "$5" gull''s egg'`,
+		`a “tide’s” end`:       `'a “tide’’s” end'`,
+	} {
+		if got := windowsQuote(in); got != want {
+			t.Errorf("windowsQuote(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
+
+// cmd replaces %NAME% inside double quotes too, so a question about %PATH%
+// pasted there sent the reader's search path to the model. Such a command is
+// said to be for PowerShell.
+func TestPlanAgainNamesTheShellItIsFor(t *testing.T) {
+	const file = `C:\runs\a.json`
+	for _, tc := range []struct{ goos, question, answers, want string }{
+		{"windows", "How do tides work?", file, `with: drsh -p "How do tides work?" --answers C:\runs\a.json`},
+		{"windows", "What is in %PATH%?", file, `in PowerShell with: drsh -p "What is in %PATH%?" --answers C:\runs\a.json`},
+		{"windows", "How do tides work?", `C:\%USERNAME%\a.json`, `in PowerShell with: drsh -p "How do tides work?" --answers "C:\%USERNAME%\a.json"`},
+		{"windows", "Is $5 enough?", file, `in PowerShell with: drsh -p 'Is $5 enough?' --answers C:\runs\a.json`},
+		{"windows", "one\ntwo", file, "in PowerShell with: drsh -p \"one\ntwo\" --answers " + file},
+		{"windows", `What is a "neap" in %x%?`, file, `in PowerShell 7.3 or later with: drsh -p 'What is a "neap" in %x%?' --answers C:\runs\a.json`},
+		{"windows", `What is in C:\`, file, `in PowerShell 7.3 or later with: drsh -p "What is in C:\" --answers C:\runs\a.json`},
+		{"linux", "What is in %PATH%?", "/runs/a.json", `with: drsh -p 'What is in %PATH%?' --answers /runs/a.json`},
+	} {
+		if got := planAgain(tc.goos, tc.question, tc.answers); got != "plan from them "+tc.want {
+			t.Errorf("planAgain(%s) = %s\nwant plan from them %s", tc.goos, got, tc.want)
+		}
 	}
 }

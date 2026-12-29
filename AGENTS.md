@@ -180,9 +180,10 @@ invariants:
   (`term_unix.go`/`term_windows.go`/`term_other.go`, and `input_*.go` the
   same), and the termios ioctl request numbers that differ between unix
   families live in `ioctl_linux.go`/`ioctl_bsd.go`. Every variant must
-  compile; elsewhere the CLI degrades to headless output. CI only builds for
-  Windows: after touching its files run the console tests there
-  (`GOOS=windows go test -c ./internal/ui`, then the `.exe` on Windows).
+  compile; elsewhere the CLI degrades to headless output. CI runs
+  `go test ./...` on Windows too; after touching its files run the console
+  tests there first (`GOOS=windows go test -c ./internal/ui`, then the
+  `.exe` on Windows).
 
 ## Boundaries
 

@@ -877,14 +877,12 @@ func (s swapOnSummarize) Summarize(ctx context.Context, prompt string) (*agent.S
 // to serve's open os.Root: replacement files stay untouched and the same
 // server serves the finished report.
 func TestServeLockFollowsOpenRootAfterDirReplacement(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows does not allow renaming a directory while an os.Root handle is open")
-	}
 	parent := t.TempDir()
 	reports := filepath.Join(parent, "reports")
 	if err := os.MkdirAll(reports, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	movable(t, reports)
 	cp := stopRunForCheckpoint(t, reports)
 	name := filepath.Base(cp)
 	otherName := "other.1234.partial.json"
@@ -1031,14 +1029,12 @@ func assertAskAndEditRejectAfterSwap(t *testing.T, baseURL, replDir, jsonName st
 // swapped out from under serve, neither done.checkpoint nor the error hint may
 // point at the stale original path (which now holds a replacement checkpoint).
 func TestServeRetainedCheckpointAfterDirSwapOmitsStalePath(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows does not allow renaming a directory while an os.Root handle is open")
-	}
 	parent := t.TempDir()
 	reports := filepath.Join(parent, "reports")
 	if err := os.MkdirAll(reports, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	movable(t, reports)
 	cp := stopRunForCheckpoint(t, reports)
 	name := filepath.Base(cp)
 	moved := filepath.Join(parent, "reports-moved")

@@ -1281,7 +1281,7 @@ func TestStreamedThinkingKeepsAnAnthropicCallAlive(t *testing.T) {
 func TestStreamedCallStopsAtTheCeiling(t *testing.T) {
 	srv, requests := slowStream(t, "content", -1, 10*time.Millisecond)
 	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
-		ModelCallTimeout: 40 * time.Millisecond, ModelCallRetries: 2})
+		ModelCallTimeout: 200 * time.Millisecond, ModelCallRetries: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1297,7 +1297,7 @@ func TestStreamedCallStopsAtTheCeiling(t *testing.T) {
 		t.Errorf("a call stopped at the ceiling was sent %d times, want once", n)
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("a 200ms ceiling took %s", elapsed)
+		t.Errorf("a 1s ceiling took %s", elapsed)
 	}
 }
 
@@ -1314,7 +1314,7 @@ func TestSilentStreamIsADeadlineNotACancel(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	a, err := New(Config{OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "m",
-		ModelCallTimeout: 20 * time.Millisecond, ModelCallRetries: 1})
+		ModelCallTimeout: 200 * time.Millisecond, ModelCallRetries: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

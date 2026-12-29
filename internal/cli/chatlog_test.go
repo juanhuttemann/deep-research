@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -769,29 +768,23 @@ func TestALogReplacedAfterAFreshNoteWasSavedGetsIt(t *testing.T) {
 
 // replaceDir moves the directory of the run at path away and puts another
 // there, with a run of the same name whose report and question are its own.
-// It returns where the first went. Windows does not move a directory that is
-// open, as a conversation's is: moved is then false and nothing has changed.
-func replaceDir(t *testing.T, path string) (to string, moved bool) {
+// It returns where the first went. The directory is one movable was called on
+// before anything opened it.
+func replaceDir(t *testing.T, path string) (to string) {
 	t.Helper()
 	dir := filepath.Dir(path)
 	to = dir + "-moved"
-	if err := os.Rename(dir, to); err != nil {
-		if runtime.GOOS != "windows" {
-			t.Error(err)
-		}
-		return dir, false
-	}
-	if err := errors.Join(os.Mkdir(dir, 0o755),
+	if err := errors.Join(os.Rename(dir, to), os.Mkdir(dir, 0o755),
 		os.WriteFile(path, []byte(`{"question":"Other run?","report":"Bolt is slow."}`), 0o644),
 		appendTurn(path, agent.Turn{Question: "Other?", Answer: "b"}, "")); err != nil {
 		t.Error(err)
 	}
-	return to, true
+	return to
 }
 
 // checkDirs checks the questions saved with the run at path, in the directory
 // it was moved to, and that one put in its place has its own alone.
-func checkDirs(t *testing.T, path, to string, moved bool, want ...string) {
+func checkDirs(t *testing.T, path, to string, want ...string) {
 	t.Helper()
 	questions := func(path string) (qs []string) {
 		for _, turn := range savedTurns(t, path) {
@@ -802,7 +795,7 @@ func checkDirs(t *testing.T, path, to string, moved bool, want ...string) {
 	if got := questions(filepath.Join(to, filepath.Base(path))); !slices.Equal(got, want) {
 		t.Errorf("the run's directory has %q, want %q", got, want)
 	}
-	if got := questions(path); moved && !slices.Equal(got, []string{"Other?"}) {
+	if got := questions(path); !slices.Equal(got, []string{"Other?"}) {
 		t.Errorf("the other directory has %q, want its own question alone", got)
 	}
 }
@@ -811,13 +804,13 @@ func checkDirs(t *testing.T, path, to string, moved bool, want ...string) {
 // its place while the model was answering got the answer.
 func TestAnAnswerStaysWithTheDirectoryItsRunWasReadIn(t *testing.T) {
 	path, _ := editCmdRun(t)
+	movable(t, filepath.Dir(path))
 	var to string
-	var moved bool
-	url := modelDuring(t, func() { to, moved = replaceDir(t, path) })
+	url := modelDuring(t, func() { to = replaceDir(t, path) })
 	if out, errOut := askOnce(t, editCmdDeps(url), path, "-p", "First?"); !strings.Contains(out, "an answer") || errOut != "" {
 		t.Errorf("stdout = %q, stderr = %q", out, errOut)
 	}
-	checkDirs(t, path, to, moved, "First?")
+	checkDirs(t, path, to, "First?")
 }
 
 // The report in effect is read by the run's path for each question: one
@@ -825,16 +818,14 @@ func TestAnAnswerStaysWithTheDirectoryItsRunWasReadIn(t *testing.T) {
 // and saved with the run's own questions.
 func TestAQuestionAfterTheDirectoryWasReplacedIsRefused(t *testing.T) {
 	path, _ := editCmdRun(t)
+	movable(t, filepath.Dir(path))
 	calls := 0
 	url := modelDuring(t, func() { calls++ })
 	chat := conversation(t, editCmdDeps(url), path, false)
 	if _, _, err := chat.ask(t.Context(), "First?"); err != nil {
 		t.Fatal(err)
 	}
-	to, moved := replaceDir(t, path)
-	if !moved {
-		t.Skip("an open directory cannot be moved here")
-	}
+	to := replaceDir(t, path)
 	if _, _, err := chat.ask(t.Context(), "Second?"); err == nil || !strings.Contains(err.Error(), "moved or replaced") {
 		t.Errorf("ask = %v, want it refused", err)
 	}
@@ -844,7 +835,7 @@ func TestAQuestionAfterTheDirectoryWasReplacedIsRefused(t *testing.T) {
 	if calls != 1 {
 		t.Errorf("the model was asked %d times, want once", calls)
 	}
-	checkDirs(t, path, to, moved, "First?")
+	checkDirs(t, path, to, "First?")
 }
 
 // The page's question was checked against the served directory and the run
@@ -854,11 +845,11 @@ func TestAPageQuestionAboutAReplacedDirectoryIsRefused(t *testing.T) {
 	path, _ := editCmdRun(t)
 	calls := 0
 	d := editCmdDeps(modelDuring(t, func() { calls++ }))
+	movable(t, filepath.Dir(path))
 	var to string
-	moved := false
 	// The settings are loaded after the check and before the run is read.
 	base, _ := startServeWithDone(t, filepath.Dir(path), func() (Deps, error) {
-		to, moved = replaceDir(t, path)
+		to = replaceDir(t, path)
 		return d, nil
 	}, nil)
 	r, err := http.Post(base+"/api/ask", "application/json", strings.NewReader(`{"run":"`+filepath.Base(path)+`","question":"First?"}`))
@@ -867,13 +858,10 @@ func TestAPageQuestionAboutAReplacedDirectoryIsRefused(t *testing.T) {
 	}
 	body, _ := io.ReadAll(r.Body)
 	_ = r.Body.Close()
-	if !moved {
-		t.Skip("an open directory cannot be moved here")
-	}
 	if r.StatusCode == http.StatusOK || !strings.Contains(string(body), "moved or replaced") || calls != 0 {
 		t.Errorf("ask = %d %s after %d model calls, want it refused", r.StatusCode, body, calls)
 	}
-	checkDirs(t, path, to, moved)
+	checkDirs(t, path, to)
 }
 
 // On a disk with no locks one note that waits had every later one, saved with

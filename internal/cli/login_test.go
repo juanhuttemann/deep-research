@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -73,7 +74,7 @@ func TestScriptedLogin(t *testing.T) {
 	if !ok || sel.Model != "qwen" || sel.Transport != "openai" {
 		t.Errorf("selection = %+v", sel)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, auth.AuthFile)); err == nil && fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(filepath.Join(dir, auth.AuthFile)); err == nil && runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("auth.json mode %v", fi.Mode().Perm())
 	}
 }
@@ -126,12 +127,12 @@ func TestPickerNeedsATerminal(t *testing.T) {
 // the key it prints, not sent to the provider as typed.
 func TestScriptedLoginResolvesACommandKey(t *testing.T) {
 	dir, base := loginEnv(t, "sk-resolved")
-	out, err := runLoginCLI(t, "!printf sk-resolved", "login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin")
+	out, err := runLoginCLI(t, "!echo sk-resolved", "login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin")
 	if err != nil {
 		t.Fatalf("login: %v\n%s", err, out)
 	}
 	store, _ := auth.Load(dir, nil)
-	if c, _ := store.Get("custom"); c.Key != "!printf sk-resolved" {
+	if c, _ := store.Get("custom"); c.Key != "!echo sk-resolved" {
 		t.Errorf("stored %q, want the command itself", c.Key)
 	}
 }
@@ -414,7 +415,7 @@ func TestModelListUsesTheStoredKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"", "!printf sk-proxy"} {
+	for _, key := range []string{"", "!echo sk-proxy"} {
 		ids, err := modelLister(st)(context.Background(), auth.Selection{Provider: "ollama", Transport: "openai", BaseURL: base}, key)
 		if err != nil || strings.Join(ids, ",") != "qwen,other" {
 			t.Errorf("key %q: models = %v, %v", key, ids, err)

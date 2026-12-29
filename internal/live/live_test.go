@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -47,8 +48,19 @@ func TestStartListsTheRunAsLiveUntilClose(t *testing.T) {
 	if string(data) != `{"type":"phase"}`+"\n" {
 		t.Fatalf("events = %q", data)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, s.ID()+".json")); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Fatalf("manifest stat = %v, %v; want a private file", fi, err)
+	wantPrivate(t, filepath.Join(dir, s.ID()+".json"))
+}
+
+// wantPrivate checks that only its owner may read the file at path. Windows
+// goes by the folder's ACL, and Go reports no Unix mode bits there.
+func wantPrivate(t *testing.T, path string) {
+	t.Helper()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+		t.Fatalf("%s has mode %v; want a private file", path, fi.Mode())
 	}
 }
 

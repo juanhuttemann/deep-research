@@ -1050,8 +1050,10 @@ func DialFailure(err error) (reason string, ok bool) {
 	if opErr.Err == nil {
 		return "connection failed", true
 	}
-	// "connect: connection refused" -> "connection refused".
-	return strings.TrimPrefix(opErr.Err.Error(), "connect: "), true
+	// "connect: connection refused" -> "connection refused"; Windows names
+	// its call connectex and ends its reason, a sentence, with a period.
+	reason = strings.TrimPrefix(opErr.Err.Error(), "connect: ")
+	return strings.TrimSuffix(strings.TrimPrefix(reason, "connectex: "), "."), true
 }
 
 // unreachableError is an instance nothing answered at. The raw error is a

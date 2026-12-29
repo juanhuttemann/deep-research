@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -402,6 +403,25 @@ func TestReaderAnsweringIsNotPlanTime(t *testing.T) {
 	}
 }
 
+// movable lets the directory dir be moved while drsh has it open, which
+// Windows refuses: there dir becomes a junction to where its files are.
+// Moving the junction and putting a directory at its path does what moving
+// the open directory does elsewhere: the path names another directory, and
+// the one opened has the run.
+func movable(t *testing.T, dir string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return
+	}
+	target := dir + "-files"
+	if err := os.Rename(dir, target); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", dir, target).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
+}
+
 // Answers saved through the served directory once its path names another
 // were reported at that path, inside the replacement, where they are not.
 // The file is still written into the open directory; the path is "" then.
@@ -411,6 +431,7 @@ func TestSaveAnswersNamesNoPathOnceTheDirectoryMoved(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	movable(t, dir)
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -419,9 +440,6 @@ func TestSaveAnswersNamesNoPathOnceTheDirectoryMoved(t *testing.T) {
 	c := Clarified{Answers: []agent.Clarification{{Question: "Which coast?", Answer: "Pacific"}}}
 	if path, err := SaveAnswers(c, dir, "a.answers.json", root); err != nil || path != filepath.Join(dir, "a.answers.json") {
 		t.Fatalf("SaveAnswers in place = %q, %v; want the file's path", path, err)
-	}
-	if runtime.GOOS == "windows" {
-		return // a directory held open cannot be renamed there
 	}
 	moved := filepath.Join(base, "moved")
 	if err := os.Rename(dir, moved); err != nil {

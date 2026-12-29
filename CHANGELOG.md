@@ -17,6 +17,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - With a local Ollama, LM Studio or llama.cpp, each call now asks for no more output tokens than the loaded model's context has left after the prompt, instead of always 64,000. A prompt that leaves almost no room for an answer stops with "the server's context is too small for this call" before it is sent.
 - With an LM Studio model that can only turn thinking on or off, the `low` and `minimal` effort levels are now sent as `none`, except on image checks; LM Studio took them as on. Set a phase to `medium` to keep its thinking.
 - The planning step's line now shows its reasoning effort, as the other phases' do.
+- On Windows, the command printed to plan again from saved answers now works in cmd as well as PowerShell. When only PowerShell would pass your question on unchanged, as with one about `%PATH%`, the line says so.
+- On Windows, a search or page server that cannot be reached is reported without the system call's name (`connectex:`) in the reason.
 
 ## [0.92.0] - 2026-12-29
 

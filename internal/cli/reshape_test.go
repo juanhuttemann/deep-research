@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -413,11 +412,9 @@ func historyLen(deps Deps) int {
 // page's reshape is in its model call: the report goes where the page reads,
 // as a resumed run's does, not into the new directory.
 func TestWebReshapeStaysInTheServedDirectory(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows does not allow renaming a directory while an os.Root handle is open")
-	}
 	path, _, deps := checkedRun(t, nil)
 	reports := filepath.Dir(path)
+	movable(t, reports)
 	moved := reports + "-moved"
 	deps.Assistant = always(swapOnSummarize{report: "## Why\n\nRewritten in place.", onSummarize: func() {
 		if err := errors.Join(os.Rename(reports, moved), os.Mkdir(reports, 0o755)); err != nil {

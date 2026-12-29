@@ -237,10 +237,26 @@ func swapDirWithLockedReplacement(t *testing.T, dir, moved, path, body string) f
 	return lk.Release
 }
 
-func TestRecorderLockStaysBoundAfterDirSwap(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Windows does not allow renaming a directory while an os.Root handle is open")
+// movable lets the directory dir be moved while drsh has it open, which
+// Windows refuses: there dir becomes a junction to where its files are.
+// Moving the junction and putting a directory at its path does what moving
+// the open directory does elsewhere: the path names another directory, and
+// the one opened has the run.
+func movable(t *testing.T, dir string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return
 	}
+	target := dir + "-files"
+	if err := os.Rename(dir, target); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", dir, target).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
+}
+
+func TestRecorderLockStaysBoundAfterDirSwap(t *testing.T) {
 	for _, lazy := range []bool{true, false} {
 		mode := "resumed"
 		if lazy {
@@ -252,6 +268,7 @@ func TestRecorderLockStaysBoundAfterDirSwap(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
+			movable(t, dir)
 			name := "run.ab12.partial.json"
 			path := filepath.Join(dir, name)
 			rec := startRecorderForSwap(t, path, lazy)

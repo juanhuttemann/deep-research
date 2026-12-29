@@ -620,6 +620,7 @@ func TestReopenPreservesManifestAcrossRevisionUndo(t *testing.T) {
 	var out bytes.Buffer
 	sess.cmd.SetOut(&out)
 	sess.cmd.SetErr(&bytes.Buffer{})
+	defer sess.leave() // closes the run's folder, which Windows does not remove open
 	sess.reopen(path)
 	if sess.chat == nil {
 		t.Fatal("reopen did not open conversation editor")

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1534,11 +1535,11 @@ func saveUnplanned(cmd *cobra.Command, rec *replay.Recorder, question string, re
 		// The file is in the directory drsh serve opened, which the reports
 		// path no longer names: no path to it is known, so done.answers
 		// names none, and the command carries the answers themselves.
-		return fmt.Errorf("%w\nanswers saved as %s in the reports directory drsh serve opened, which %s no longer names\nplan from them with: drsh -p %s --answers %s",
-			err, name, reports, shellQuote(question), shellQuote(inlineAnswers(*res.Unplanned)))
+		return fmt.Errorf("%w\nanswers saved as %s in the reports directory drsh serve opened, which %s no longer names\n%s",
+			err, name, reports, planAgain(runtime.GOOS, question, inlineAnswers(*res.Unplanned)))
 	}
 	res.AnswersPath = path
-	return fmt.Errorf("%w\nanswers saved: %s\nplan from them with: drsh -p %s --answers %s", err, path, shellQuote(question), shellQuote(path))
+	return fmt.Errorf("%w\nanswers saved: %s\n%s", err, path, planAgain(runtime.GOOS, question, path))
 }
 
 // servedRoot is the reports directory drsh serve opened for this run: the
@@ -1562,7 +1563,36 @@ func inlineAnswers(c ui.Clarified) string {
 	return string(b)
 }
 
-// shellQuote is s as one shell word, so the command printed for the
+// planAgain is the line that says how to plan from saved answers, on goos. A
+// command its reader may not paste into any of the system's shells is said to
+// be for the one that passes the question and answers on unchanged.
+func planAgain(goos, question, answers string) string {
+	if goos != "windows" {
+		return fmt.Sprintf("plan from them with: drsh -p %s --answers %s", shellQuote(question), shellQuote(answers))
+	}
+	return fmt.Sprintf("plan from them %swith: drsh -p %s --answers %s",
+		windowsShell(question, answers), windowsQuote(question), windowsQuote(answers))
+}
+
+// windowsShell names the shell a command with these arguments, quoted by
+// windowsQuote, is for: "" when both cmd and PowerShell pass them unchanged.
+// cmd replaces %NAME% inside double quotes too, ends the command at a line
+// break and knows no single quotes. PowerShell before 7.3 does not escape a
+// double quote, or a backslash before the closing one, for the program.
+func windowsShell(args ...string) string {
+	shell := ""
+	for _, s := range args {
+		if strings.Contains(s, `"`) || strings.HasSuffix(s, `\`) && windowsQuote(s) != s {
+			return "in PowerShell 7.3 or later "
+		}
+		if strings.ContainsAny(s, "%\r\n") || strings.HasPrefix(windowsQuote(s), "'") {
+			shell = "in PowerShell "
+		}
+	}
+	return shell
+}
+
+// shellQuote is s as one word of a Unix shell, so the command printed for the
 // reader can be pasted as it is: a question has spaces and quotes.
 func shellQuote(s string) string {
 	unsafe := func(r rune) bool {
@@ -1572,6 +1602,23 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// windowsQuote is shellQuote for the Windows shells. Double quotes make one
+// word in both cmd and PowerShell; cmd has no single ones, and split a
+// question in them at its spaces. What PowerShell reads inside double quotes
+// (it takes curly ones as straight) needs its single quotes, doubled within.
+func windowsQuote(s string) string {
+	unsafe := func(r rune) bool {
+		return !strings.ContainsRune(`abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:\`, r)
+	}
+	switch {
+	case s != "" && !strings.ContainsFunc(s, unsafe):
+		return s
+	case !strings.ContainsAny(s, "\"$`“”„"):
+		return `"` + s + `"`
+	}
+	return "'" + strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’", "‚", "‚‚", "‛", "‛‛").Replace(s) + "'"
 }
 
 // concurrencyOnPlan puts a --concurrency given with a plan or a checkpoint

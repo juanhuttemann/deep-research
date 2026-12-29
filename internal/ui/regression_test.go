@@ -3896,7 +3896,9 @@ func TestSearchSentBeforeARefusalDoesNotClearIt(t *testing.T) {
 	if !d.isSearchDown() {
 		t.Error("a search sent before the refusal cleared it")
 	}
-	d.noteSearch(time.Now(), nil, &agent.ResearchDetail{Findings: []agent.Finding{{URL: "https://a.example"}}})
+	// Later by the clock: one that ticks every few milliseconds, as on
+	// Windows, reads the same here as at the refusal.
+	d.noteSearch(d.downAt.Add(time.Nanosecond), nil, &agent.ResearchDetail{Findings: []agent.Finding{{URL: "https://a.example"}}})
 	if d.isSearchDown() {
 		t.Error("a search sent after the refusal did not clear it")
 	}
@@ -4125,9 +4127,9 @@ func TestExportReplacesWholeOrNotAtAll(t *testing.T) {
 		t.Fatalf("replaced = %q", b)
 	}
 	if os.Getuid() != 0 { // root writes through a read-only directory
-		_ = os.Chmod(dir, 0o500)
+		allow := refuseReplace(t, path)
 		err := writeAtomic(path, []byte("newer"))
-		_ = os.Chmod(dir, 0o755)
+		allow()
 		if b, _ := os.ReadFile(path); err == nil || string(b) != "new" {
 			t.Errorf("failed write: err %v, file %q; want an error and the earlier file intact", err, b)
 		}
@@ -4142,6 +4144,9 @@ func TestExportReplacesWholeOrNotAtAll(t *testing.T) {
 // and from the start: the file beside it was created 0644 and narrowed only
 // after the report was in it, readable by all while it was written.
 func TestExportKeepsTheFilesMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs Unix permission bits")
+	}
 	path := filepath.Join(t.TempDir(), "q.json")
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)

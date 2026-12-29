@@ -234,7 +234,7 @@ func TestKBSearchLatest(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, _, err := kbRun(t, append([]string{"search", "--latest"}, flags...)...)
-		if err != nil || got != want || !strings.Contains(got, "ice/ice.json") {
+		if err != nil || got != want || !strings.Contains(filepath.ToSlash(got), "ice/ice.json") {
 			t.Errorf("%v: %v\n%s\nwant\n%s", flags, err, got, want)
 		}
 	}

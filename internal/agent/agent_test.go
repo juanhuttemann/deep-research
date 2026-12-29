@@ -434,7 +434,7 @@ func TestSlowCallIsRetriedWithALongerDeadline(t *testing.T) {
 	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if calls.Add(1) == 1 {
 			// Slower than the first attempt's budget, faster than the second's.
-			time.Sleep(150 * time.Millisecond)
+			time.Sleep(300 * time.Millisecond)
 		}
 		// A real provider streams this phase, so the fixture does too:
 		// against a non-streaming server the call would fall back to a second
@@ -447,7 +447,7 @@ func TestSlowCallIsRetriedWithALongerDeadline(t *testing.T) {
 
 	a, err := New(Config{
 		OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "test",
-		ModelCallTimeout: 50 * time.Millisecond, ModelCallRetries: 2,
+		ModelCallTimeout: 200 * time.Millisecond, ModelCallRetries: 2,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -470,13 +470,14 @@ func TestCallGivesUpAfterItsRetries(t *testing.T) {
 	var calls atomic.Int64
 	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		time.Sleep(80 * time.Millisecond)
+		time.Sleep(800 * time.Millisecond)
 	}))
 	defer srv.Close()
 
+	// Long enough for a busy machine to reach the server before the timeout.
 	a, err := New(Config{
 		OpenAIAPIKey: "k", OpenAIBaseURL: srv.URL, OpenAIModel: "test",
-		ModelCallTimeout: 20 * time.Millisecond, ModelCallRetries: 1,
+		ModelCallTimeout: 200 * time.Millisecond, ModelCallRetries: 1,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

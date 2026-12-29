@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -189,7 +190,11 @@ func TestUnreachableSearchSaysWhereAndWhy(t *testing.T) {
 	if err == nil {
 		t.Fatal("a search against a closed port succeeded")
 	}
-	want := "cannot reach SearXNG at " + url + " (connection refused)"
+	reason := "connection refused"
+	if runtime.GOOS == "windows" { // in the system's own words
+		reason = "No connection could be made because the target machine actively refused it"
+	}
+	want := "cannot reach SearXNG at " + url + " (" + reason + ")"
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err, want)
 	}

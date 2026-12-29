@@ -37,8 +37,9 @@ func TestExportCommand(t *testing.T) {
 	exportEnv(t)
 	font := filepath.Join(t.TempDir(), "missing.ttf")
 	t.Setenv("DEEP_RESEARCH_PDF_FONT", font)
-	// No font has a private-use character, so pdf_font is looked in.
-	path, _, _ := checkedRun(t, func(m *ui.Meta) { m.Report = "Acme is fast \U000F1234." })
+	// No font has this private-use character, so pdf_font is looked in. (An
+	// icon font installed here may have those before U+100000.)
+	path, _, _ := checkedRun(t, func(m *ui.Meta) { m.Report = "Acme is fast \U0010F234." })
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

@@ -1,3 +1,7 @@
+# Files are checked out as committed. Git for Windows turns LF into CRLF
+# otherwise: drsh embeds its prompts and config from here, and the tests
+# compare files byte for byte.
+* -text
 site/examples/**/*.pdf binary
 # Byte-for-byte copies of what drsh saved, which ends in a blank line.
 site/examples/**/report.md whitespace=-blank-at-eof
