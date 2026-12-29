@@ -1778,9 +1778,11 @@ func deliver(cmd *cobra.Command, d Deps, res ui.RunResult, save, printed bool) e
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: research produced no findings; the search agent returned nothing usable\n")
 	}
 	if save {
+		// Absolute, so `drsh ask` and deleted-file detection find the run from
+		// any later working directory.
 		// A path into the directory that replaced the served one is another
 		// run's or no file at all: the history then names none.
-		path := absPath(res.JSONPath)
+		path := openedPath(res.JSONPath)
 		if res.Moved() {
 			path = ""
 		}
@@ -2194,9 +2196,8 @@ func runDepth(res ui.RunResult) string {
 	return ""
 }
 
-// absPath resolves p to an absolute path so global history entries stay usable
-// with `drsh ask` and deleted-file detection regardless of the later working
-// directory.
+// absPath resolves p to an absolute path by its name alone. See openedPath for
+// the file or folder p really opens.
 func absPath(p string) string {
 	if p == "" {
 		return ""

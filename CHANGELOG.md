@@ -9,6 +9,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Fact-check quote verification now matches verbatim passages like `Section 6(1)` when a scraped page puts whitespace between a Markdown link and an opening parenthesis (`[Section 6](url) (1)`), while keeping normal spaced parentheticals intact.
 - Trimmed and restructured `docs/fact-checking.md` for readability, and updated its zero-claim `Answer` and `low`-confidence rules to match current behaviour.
 - When your SearXNG address answers 404, as with a wrong port or path, a stopped run and `drsh doctor` now say to check `searxng_url` (`SEARXNG_URL`). When a search setting stops a run that has a `search_fallback`, both also say that the fallback is not used.
+- From a working folder reached through a symbolic link, a relative `--reports` such as `../reports` no longer makes `drsh serve` name the wrong reports folder at start, or the history save the wrong path for a finished run. Runs already in the history keep the path they were saved with.
 
 ## [0.93.0] - 2026-12-29
 

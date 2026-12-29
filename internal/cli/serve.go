@@ -110,6 +110,21 @@ func realAbs(path string) (string, error) {
 	return filepath.Join(wd, real), nil
 }
 
+// openedPath is the absolute path of the file or folder that opening path
+// opens. It is absPath's, as the reader knows it, unless that names another
+// one or none: absPath starts from $PWD and drops a ".." with the name before
+// it, which may be a link's. Then it is the real path.
+func openedPath(path string) string {
+	abs := absPath(path)
+	if path == "" || isSame(abs, path) {
+		return abs
+	}
+	if real, err := realAbs(path); err == nil {
+		return real
+	}
+	return abs
+}
+
 // savedPath is the absolute path with its file and that file's folder named
 // as they are on disk: a file system that ignores case opens "Run/run.json"
 // too, whose names do not match as those of a run in its own folder do.
@@ -222,9 +237,7 @@ func serveBanner(w io.Writer, url, reports string, s agent.Setup, notice string,
 		// OSC 8: a terminal that knows it opens the page on click.
 		link = "\x1b]8;;" + url + "\x1b\\" + url + "\x1b]8;;\x1b\\"
 	}
-	if abs, err := filepath.Abs(reports); err == nil {
-		reports = abs
-	}
+	reports = openedPath(reports)
 	model := s.Model
 	switch {
 	case s.Harness != "":

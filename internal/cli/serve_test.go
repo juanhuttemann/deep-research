@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/config"
+	"github.com/juanhuttemann/deep-research/internal/store"
 )
 
 // serve said only "serving on <url>": nothing of the model or search a
@@ -169,6 +171,130 @@ func TestServeTargetFromALinkedFolder(t *testing.T) {
 				t.Errorf("%q, a run beside the link %v: serves %q at %q (%v)", args, decoy, reports, page, err)
 			}
 		}
+	}
+}
+
+// linkedFolder makes home/research a link to real/current, with a reports
+// folder in real, and works from the link as a shell does. With decoy, home
+// has a reports folder too, where ".." taken off the link's name leads.
+func linkedFolder(t *testing.T, decoy bool) (realReports string) {
+	t.Helper()
+	base := t.TempDir()
+	if root, err := filepath.EvalSymlinks(base); err == nil {
+		base = root // macOS keeps its temporary folder behind a link
+	}
+	current, home := filepath.Join(base, "real", "current"), filepath.Join(base, "home")
+	realReports = filepath.Join(base, "real", "reports")
+	dirs := []string{current, home, realReports}
+	if decoy {
+		dirs = append(dirs, filepath.Join(home, "reports"))
+	}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(home, "research")
+	if err := os.Symlink(current, link); err != nil {
+		t.Skip("no right to make links")
+	}
+	t.Chdir(link) // sets $PWD to it, as a shell does
+	if !isSame(filepath.FromSlash("../reports"), realReports) {
+		t.Skip("the system takes .. off a path by its name")
+	}
+	return realReports
+}
+
+// bannerReports is the folder the banner names for reports.
+func bannerReports(t *testing.T, reports string) string {
+	t.Helper()
+	var b bytes.Buffer
+	serveBanner(&b, "http://localhost:7777", reports, agent.Setup{Model: "m"}, "", false)
+	for line := range strings.Lines(b.String()) {
+		if named, ok := strings.CutPrefix(strings.TrimSpace(line), "reports "); ok {
+			return strings.TrimSpace(named)
+		}
+	}
+	t.Fatalf("banner has no reports row:\n%s", b.String())
+	return ""
+}
+
+// From a working folder reached through a link, the banner took ".." off the
+// link's name, and named a folder that is not the one served.
+func TestServeBannerNamesTheServedFolder(t *testing.T) {
+	for _, decoy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a folder beside the link %v", decoy), func(t *testing.T) {
+			want := linkedFolder(t, decoy)
+			if got := bannerReports(t, filepath.FromSlash("../reports")); got != want {
+				t.Errorf("banner names %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A path that already names the served folder stays as the reader knows it,
+// links included.
+func TestServeBannerKeepsAPathThatIsRight(t *testing.T) {
+	linkedFolder(t, false)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("reports", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(wd, "reports")
+	for _, reports := range []string{"reports", want} {
+		if got := bannerReports(t, reports); got != want {
+			t.Errorf("%q: banner names %q, want %q", reports, got, want)
+		}
+	}
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("reports", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if want, err = filepath.Abs("reports"); err != nil {
+		t.Fatal(err)
+	}
+	if got := bannerReports(t, "reports"); got != want {
+		t.Errorf("ordinary folder: banner names %q, want %q", got, want)
+	}
+}
+
+// The history named a run saved from such a folder by the same wrong path, and
+// drsh list then took its report for a deleted one.
+func TestHistoryNamesARunSavedFromALinkedFolder(t *testing.T) {
+	for _, decoy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a folder beside the link %v", decoy), func(t *testing.T) {
+			reports := linkedFolder(t, decoy)
+			history := filepath.Join(t.TempDir(), "r.jsonl")
+			deps := Deps{Assistant: always(stub{}),
+				Config: config.Config{DataFile: history, Config: agent.Config{ModelCallTimeout: 5 * time.Second}}}
+			cmd := New(func() (Deps, error) { return deps, nil })
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetIn(strings.NewReader(""))
+			cmd.SetArgs([]string{"-p", "Do otters nap?", "--silent", "--reports", filepath.FromSlash("../reports")})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			var saved []store.ResearchResult
+			_, _ = store.Open(history).Each(func(r store.ResearchResult) { saved = append(saved, r) })
+			if len(saved) != 1 {
+				t.Fatalf("history holds %d runs, want one", len(saved))
+			}
+			path := saved[0].JSONPath
+			if !strings.HasPrefix(path, reports+string(filepath.Separator)) || reportGone(path, saved[0].Timestamp) {
+				t.Errorf("history names %q, want the run's file in %q", path, reports)
+			}
+		})
+	}
+}
+
+// A run without a .json has no path to save, and not the working folder's.
+func TestOpenedPathOfNoPath(t *testing.T) {
+	if got := openedPath(""); got != "" {
+		t.Errorf("openedPath of no path = %q", got)
 	}
 }
 
