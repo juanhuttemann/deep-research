@@ -243,20 +243,21 @@ func TestDoctorJSONWithoutAConfiguration(t *testing.T) {
 	}{
 		{nil, 0}, {[]string{"--only", "search"}, 0}, {[]string{"--pdf", "https://docs.example/a.pdf"}, 0},
 		{[]string{"--images"}, 1}, {[]string{"--only", "vision"}, 1}, {[]string{"--only", "model"}, 1},
+		{[]string{"--only", "scraper"}, 1},
 	} {
 		r, _, err := execDoctorJSON(t, doctorOn(t, load), tc.args...)
 		if err == nil || r.Error != "bad <setting>" || r.Problems != 1 || len(r.Checks) != tc.checks {
 			t.Errorf("%v: err = %v, %+v", tc.args, err, r)
 		}
 		name := "vision"
-		if slices.Contains(tc.args, "model") {
-			name = "model"
+		if len(tc.args) == 2 {
+			name = tc.args[1]
 		}
 		if tc.checks == 1 && checkNamed(t, r, name).Detail != r.Error {
 			t.Errorf("%v: %+v", tc.args, r.Checks)
 		}
 	}
-	for _, args := range [][]string{{"--only", "scraper"}, {"--only", "model", "--images"}, {"--only", "search", "--images"}, {"--pdf", "a.pdf"}, {"--domains", "127.0.0.1"}} {
+	for _, args := range [][]string{{"--only", "pages"}, {"--only", "scraper", "--images"}, {"--only", "model", "--images"}, {"--only", "search", "--images"}, {"--pdf", "a.pdf"}, {"--domains", "127.0.0.1"}} {
 		cmd := doctorOn(t, load)
 		var out bytes.Buffer
 		cmd.SetOut(&out)

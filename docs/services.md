@@ -323,7 +323,8 @@ drsh setup scraper --scraper firecrawl --url http://localhost:3002
 ```
 
 or `FIRECRAWL_URL=http://localhost:3002` in the `.env`, or `firecrawl_url`
-in `config.yaml`. `drsh doctor` checks it on its `scraper` line.
+in `config.yaml`. `drsh doctor` checks it on its `scraper` line, and
+`drsh doctor --only scraper` checks page reading alone.
 
 ## Using hosted Firecrawl instead
 
@@ -570,7 +571,7 @@ Then point deep-research at it, in `config.yaml` or the environment:
 
 ```sh
 export LITEPARSE_PATH=lit            # or the full path to lit
-drsh doctor
+drsh doctor --only scraper           # page and PDF reading alone
 ```
 
 or, to keep it, in `config.yaml`:
@@ -661,7 +662,8 @@ Nothing is downloaded or bundled, and no browser is looked for while the key
 is unset. A page read this way is labelled `✓ fetched` like any page, and its
 reader in the run's `.json` is `browser/1`.
 
-Run `drsh doctor` after setting the key. Its `browser` line starts the browser
+Run `drsh doctor --only scraper` after setting the key (the full `drsh doctor`
+checks it too). Its `browser` line starts the browser
 headless with a temporary profile and reports its version, or the reason
 startup failed and how to fix it. The check has 20 seconds to start the
 browser and obtain its version. It warns if the configured search scraper

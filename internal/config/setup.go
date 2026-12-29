@@ -357,10 +357,18 @@ func (c *Config) serviceSlots() []serviceSlot {
 // searches with SearXNG.
 func (c Config) usesService(name string) bool {
 	s := c.Search()
+	return s.Engine != "off" && (s.Uses(name) || c.scrapesWith(name))
+}
+
+// scrapesWith reports whether a run on c reads the pages its searches find
+// with the named service. With search off none does, and its stored key
+// stays unused.
+func (c Config) scrapesWith(name string) bool {
+	s := c.Search()
 	// Brave and degoog read no pages: either as the scraper is refused for
 	// that, not after a key nothing would use was resolved.
 	reads := name != ServiceBrave && name != ServiceDegoog
-	return s.Engine != "off" && (s.Uses(name) || (s.Scraper == name && reads))
+	return s.Engine != "off" && s.Scraper == name && reads
 }
 
 // Override is an environment variable that wins over what setup saves.

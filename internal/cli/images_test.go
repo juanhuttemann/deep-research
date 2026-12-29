@@ -106,13 +106,13 @@ func TestVisionDoctorPointsASpentCapAtTheCap(t *testing.T) {
 	}
 }
 
-// doctorOn is the root command on load, the own load of doctor --only model
-// and --only vision included.
+// doctorOn is the root command on load, the own load of doctor --only model,
+// --only vision and --only scraper included.
 func doctorOn(t *testing.T, load func() (Deps, error)) *cobra.Command {
 	t.Helper()
-	old := loadModelDeps
-	loadModelDeps = load
-	t.Cleanup(func() { loadModelDeps = old })
+	model, scraper := loadModelDeps, loadScraperDeps
+	loadModelDeps, loadScraperDeps = load, load
+	t.Cleanup(func() { loadModelDeps, loadScraperDeps = model, scraper })
 	return New(load)
 }
 
@@ -400,7 +400,10 @@ func TestDoctorRefusesVisionBesideOtherChecks(t *testing.T) {
 		{[]string{"--only", "model", "--domains", "go.dev"}, "--only model checks model alone"},
 		{[]string{"--only", "model", "--images"}, "use --only vision"},
 		{[]string{"--pdf", "https://docs.example/widget.pdf", "--only", "model"}, "without --only, --images and --domains"},
-		{[]string{"--only", "scraper"}, "want model, search or vision"},
+		{[]string{"--only", "scraper", "--domains", "go.dev"}, "--only scraper checks scraper alone"},
+		{[]string{"--only", "scraper", "--images"}, "use --only vision"},
+		{[]string{"--pdf", "https://docs.example/widget.pdf", "--only", "scraper"}, "without --only, --images and --domains"},
+		{[]string{"--only", "pages"}, "want model, search, scraper or vision"},
 		{[]string{"--images", "off"}, `"off"`},
 	} {
 		cmd := doctorOn(t, func() (Deps, error) {

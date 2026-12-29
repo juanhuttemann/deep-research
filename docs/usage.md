@@ -1302,6 +1302,7 @@ drsh doctor
 drsh doctor --domains go.dev,pkg.go.dev   # also check a site list
 drsh doctor --only model                  # the model check alone, with a local server's context
 drsh doctor --only search                 # the search check alone
+drsh doctor --only scraper                # page and PDF reading alone, with the browser if set
 drsh doctor --images                      # also check that the model can see images
 drsh doctor --only vision                 # that image check alone
 drsh doctor --pdf https://example.com/report.pdf   # read one PDF, nothing else
@@ -1328,6 +1329,13 @@ no model tokens, whatever `report_images` is, makes no search and reads no
 page, so broken search settings or a locked search key do not stop it. It
 refuses `--domains` and `--images`.
 
+`--only scraper` checks what reads pages: the `scraper` line, the `pdf` line
+and, if `browser_path` is set, the `browser` line. Use it after changing
+`scraper`, `liteparse_path` or `browser_path`. It asks neither the model nor a
+search engine, so a missing or locked key of theirs does not stop it; the key
+of the service that reads pages is still needed. A hosted scraper charges for
+the one page read. It refuses `--domains`, `--images` and `--pdf`.
+
 Only the [vision probe](#report-images) spends model tokens. With
 `report_images` on, `--images` or `--only vision`, doctor sends a test
 image to the model unless it has a cached pass. If the model misreads the
@@ -1341,7 +1349,7 @@ scraper or running the commands that print their keys, and refuses
 `--domains`. Both report a cached pass without a new
 request, and exit non-zero with a fix when the check fails. `--images` is a
 switch, without the `on` or `off` a run takes, and does not go with
-`--only model` or `--only search`.
+`--only model`, `--only search` or `--only scraper`.
 
 Lines are `✓` (fine), `!` (works, at lower quality) or `✗` (broken), with an
 `→` fix. It warns about a search returning nothing, about no scraper behind

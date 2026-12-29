@@ -77,14 +77,20 @@ func Diagnose(ctx context.Context, cfg Config, progress func(step string)) []Che
 	}
 	checks := DiagnoseModel(ctx, cfg, report)
 	report("checking search")
-	search := CheckSearch(ctx, cfg)
-	report("checking scraper")
-	scraper := checkScraper(ctx, cfg)
-	checks = append(append(checks, search...), scraper)
-	report("checking pdf")
+	checks = append(checks, CheckSearch(ctx, cfg)...)
+	return append(checks, DiagnoseScraper(ctx, cfg, report)...)
+}
+
+// DiagnoseScraper is the part of Diagnose about reading pages: the scraper,
+// what reads PDFs, and the browser when one is set. progress is called with
+// each step.
+func DiagnoseScraper(ctx context.Context, cfg Config, progress func(step string)) []Check {
+	progress("checking scraper")
+	checks := []Check{checkScraper(ctx, cfg)}
+	progress("checking pdf")
 	checks = append(checks, checkPDF(ctx, cfg))
 	if browser := tools.NewBrowser(cfg.SearchOptions()); browser != nil {
-		report("checking browser")
+		progress("checking browser")
 		checks = append(checks, checkBrowser(ctx, cfg, browser))
 	}
 	return checks

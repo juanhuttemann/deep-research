@@ -507,15 +507,15 @@ func (e ServiceKeyError) Unwrap() error { return e.Err }
 // place of the environment's and config.yaml's. Setup asked for it, so it is
 // the one meant; the environment's stays the fallback, as for model keys. Each
 // stored key goes only to the address it was entered for, and is resolved
-// only for a service the run uses.
-func applyServiceKeys(cfg *Config, store *auth.Store) error {
+// only for a service uses names.
+func applyServiceKeys(cfg *Config, store *auth.Store, uses func(name string) bool) error {
 	cfg.serviceFallback = map[string]string{
 		ServiceExa: cfg.ExaAPIKey, ServiceTavily: cfg.TavilyAPIKey, ServiceBrave: cfg.BraveAPIKey,
 		ServiceFirecrawl: cfg.FirecrawlAPIKey,
 	}
 	for _, s := range cfg.serviceSlots() {
 		*s.dst = cfg.ServiceFallbackKey(s.name, s.baseURL)
-		if !cfg.usesService(s.name) {
+		if !uses(s.name) {
 			continue
 		}
 		key, err := store.ServiceKey(s.name, s.baseURL)
@@ -599,6 +599,12 @@ func LoadSettings() (Config, error) { return load(noKeys) }
 // neither stop nor hold up. It is not a configuration to search with.
 func LoadModel() (Config, error) { return load(modelKey) }
 
+// LoadScraper is Load with no stored key but the one of the service that
+// reads pages: for a check of page reading alone, which a vault locked on the
+// model's or a search engine's key must neither stop nor hold up. It is not a
+// configuration to run on.
+func LoadScraper() (Config, error) { return load(scraperKey) }
+
 // storedKeys is which of the keys login and setup stored a load resolves,
 // each of which may run a command.
 type storedKeys int
@@ -606,6 +612,7 @@ type storedKeys int
 const (
 	noKeys storedKeys = iota
 	modelKey
+	scraperKey
 	allKeys
 )
 
@@ -759,11 +766,13 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 	cfg.degoog.Env.Home = store.FallbackHome(ServiceDegoog, auth.FromEnv)
 	cfg.degoog.Config.Home = store.FallbackHome(ServiceDegoog, auth.FromConfig)
 	cfg.DegoogAPIKey = cfg.degoog.At(cfg.DegoogURL)
-	if keys == noKeys {
+	switch keys {
+	case noKeys:
 		return nil
-	}
-	if keys == allKeys {
-		if err := applyServiceKeys(cfg, store); err != nil {
+	case scraperKey:
+		return applyServiceKeys(cfg, store, cfg.scrapesWith)
+	case allKeys:
+		if err := applyServiceKeys(cfg, store, cfg.usesService); err != nil {
 			return err
 		}
 	}

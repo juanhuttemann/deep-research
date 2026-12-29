@@ -158,7 +158,8 @@ start.
 In `--revisit` both parsers report `not_comparable` (`reader_unknown`).
 `drsh doctor` names what reads PDFs, running `lit --version` when
 `liteparse_path` is set;
-`drsh doctor --pdf URL` reads one.
+`drsh doctor --only scraper` checks only what reads pages and PDFs, and
+`drsh doctor --pdf URL` reads one PDF.
 Installing it: [services.md](services.md#reading-pdfs-with-liteparse-optional).
 
 ### Script-built pages: a local browser
@@ -178,7 +179,8 @@ preloading on is not used. Pages read this way carry the reader `browser/1`,
 which `--revisit` reports `not_comparable`. A browser that is missing, won't
 start or never settles leaves the page to its snippet, with the reason in
 the log. An installed browser is unused until this key names it; then
-`drsh doctor` checks it on a `browser` line. Details:
+`drsh doctor` checks it on a `browser` line, as does the quicker
+`drsh doctor --only scraper`. Details:
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional).
 
 ### Hosted search: Exa, Tavily and Brave

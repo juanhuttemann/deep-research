@@ -148,3 +148,21 @@ func TestDoctorBrowserStartupFailures(t *testing.T) {
 		t.Errorf("browser timeout: %+v", c)
 	}
 }
+
+// DiagnoseScraper is the scraper, the PDF reader and, when one is set, the
+// browser, each reported before it runs, with no model or search check.
+func TestDiagnoseScraperSteps(t *testing.T) {
+	for browser, want := range map[string]string{
+		"":                              "checking scraper,checking pdf",
+		"drsh-invented-missing-browser": "checking scraper,checking pdf,checking browser",
+	} {
+		var steps, names []string
+		cfg := Config{SearXNGURL: "http://127.0.0.1:1", Scraper: "none", BrowserPath: browser}
+		for _, c := range DiagnoseScraper(context.Background(), cfg, func(step string) { steps = append(steps, step) }) {
+			names = append(names, "checking "+c.Name)
+		}
+		if got := strings.Join(steps, ","); got != want || strings.Join(names, ",") != want {
+			t.Errorf("browser %q: steps %s, checks %v, want %s", browser, got, names, want)
+		}
+	}
+}

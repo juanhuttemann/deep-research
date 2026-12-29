@@ -245,6 +245,11 @@ func LoadDeps() (Deps, error) { return depsFrom(config.Load) }
 // services' keys. A variable so a test can hand it a model.
 var loadModelDeps = func() (Deps, error) { return depsFrom(config.LoadModel) }
 
+// loadScraperDeps loads what doctor --only scraper runs on: the page reader
+// and its key, without running the commands that print the model's and the
+// search engines' keys. A variable for the same reason.
+var loadScraperDeps = func() (Deps, error) { return depsFrom(config.LoadScraper) }
+
 func depsFrom(load func() (config.Config, error)) (Deps, error) {
 	cfg, err := load()
 	if err != nil {
@@ -397,6 +402,8 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 				return runModelDoctor(cmd)
 			case "vision":
 				return runVisionDoctor(cmd)
+			case "scraper":
+				return runScraperDoctor(cmd)
 			}
 			images, _ := cmd.Flags().GetBool("images")
 			d, err := load()
@@ -416,7 +423,7 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 	// --only search is the one check a program offering to set up search
 	// waits on (the Pi extension's offer): the model and scraper checks
 	// before and after it added up to 20s each to a question about search.
-	cmd.Flags().String("only", "", "run one check alone: model | search | vision (model includes a local server's context; vision is one small model request, two after a misread, unless a pass is cached)")
+	cmd.Flags().String("only", "", "run one check alone: model | search | scraper | vision (model includes a local server's context; scraper includes PDF reading and the browser; vision is one small model request, two after a misread, unless a pass is cached)")
 	cmd.Flags().Bool("images", false, "also check that the model can see images, with report_images off too (one small model request, two after a misread, unless a pass is cached)")
 	cmd.Flags().String("pdf", "", "only read the PDF at this URL as a run would, and show what was read (no model request)")
 	cmd.Flags().Bool("json", false, "print one JSON document (see docs/usage.md)")
@@ -425,14 +432,14 @@ func doctorCmd(load func() (Deps, error)) *cobra.Command {
 
 // validateDoctorFlags refuses the checks that run alone beside another.
 func validateDoctorFlags(cmd *cobra.Command, only, pdf string, domains bool) error {
-	if !slices.Contains([]string{"", "model", "search", "vision"}, only) {
-		return fmt.Errorf("--only: unknown check %q (want model, search or vision)", only)
+	if !slices.Contains([]string{"", "model", "search", "scraper", "vision"}, only) {
+		return fmt.Errorf("--only: unknown check %q (want model, search, scraper or vision)", only)
 	}
 	if only != "" && domains {
 		return fmt.Errorf("--only %[1]s checks %[1]s alone; --domains is a check of its own", only)
 	}
 	images, _ := cmd.Flags().GetBool("images")
-	if images && (only == "model" || only == "search") {
+	if images && only != "" && only != "vision" {
 		return fmt.Errorf("--only %[1]s checks %[1]s alone; for the image check alone use --only vision", only)
 	}
 	if !cmd.Flags().Changed("pdf") {
@@ -2281,7 +2288,7 @@ func doctorLoadError(cmd *cobra.Command, err error, images bool) error {
 // runModelDoctor is doctor's model line alone (doctor --only model), with the
 // context line a local server's model gets.
 func runModelDoctor(cmd *cobra.Command) error {
-	return modelOnlyDoctor(cmd, "model", func(d Deps, progress func(string)) []agent.Check {
+	return aloneDoctor(cmd, "model", loadModelDeps, func(d Deps, progress func(string)) []agent.Check {
 		cfg := d.Config.Config
 		cfg.DoctorConcurrency = configuredConcurrency(d)
 		return agent.DiagnoseModel(cmd.Context(), cfg, progress)
@@ -2291,20 +2298,28 @@ func runModelDoctor(cmd *cobra.Command) error {
 // runVisionDoctor is doctor's vision line alone (doctor --only vision): the
 // probe a run with images makes, whatever report_images is set to.
 func runVisionDoctor(cmd *cobra.Command) error {
-	return modelOnlyDoctor(cmd, "vision", func(d Deps, progress func(string)) []agent.Check {
+	return aloneDoctor(cmd, "vision", loadModelDeps, func(d Deps, progress func(string)) []agent.Check {
 		progress("checking vision")
 		return []agent.Check{visionDoctor(cmd.Context(), d, true)}
 	})
 }
 
-// modelOnlyDoctor runs a check that asks only the model. It loads its own
-// configuration, one no search setting or key can stop. One that does not
-// load (an unknown provider, a locked model key) leaves no model to ask,
-// which is the failure of the check called name as much as a model that does
-// not answer.
-func modelOnlyDoctor(cmd *cobra.Command, name string, run func(Deps, func(string)) []agent.Check) error {
+// runScraperDoctor is doctor's lines about reading pages alone (doctor --only
+// scraper): the scraper, what reads PDFs, and the browser when one is set.
+func runScraperDoctor(cmd *cobra.Command) error {
+	return aloneDoctor(cmd, "scraper", loadScraperDeps, func(d Deps, progress func(string)) []agent.Check {
+		return agent.DiagnoseScraper(cmd.Context(), d.Config.Config, progress)
+	})
+}
+
+// aloneDoctor runs a check on its own configuration, which load reads without
+// the keys the check does not need. One that does not load (an unknown
+// provider, a locked key the check does need) leaves nothing to ask, which is
+// the failure of the check called name as much as a service that does not
+// answer.
+func aloneDoctor(cmd *cobra.Command, name string, load func() (Deps, error), run func(Deps, func(string)) []agent.Check) error {
 	// Loaded before the spinner draws: a key command may prompt.
-	d, err := loadModelDeps()
+	d, err := load()
 	if err != nil {
 		check := agent.Check{Name: name, Detail: err.Error()}
 		if doctorJSON(cmd) {

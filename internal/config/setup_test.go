@@ -468,3 +468,42 @@ func TestSearchFallbackSetting(t *testing.T) {
 		}
 	}
 }
+
+// TestLoadScraperResolvesOnlyTheReadersKey: a check of page reading runs no
+// key command but its own service's, and reads the others from nowhere.
+func TestLoadScraperResolvesOnlyTheReadersKey(t *testing.T) {
+	clearSearchEnv(t)
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_BASE_URL", "https://model.example/v1")
+	creds := map[string]auth.Credential{
+		"custom":                 {Type: "api_key", Key: "model-stored", BaseURL: "https://model.example/v1"},
+		auth.ServiceID("exa"):    {Type: auth.TypeService, Key: "exa-stored", BaseURL: agent.ExaURL},
+		auth.ServiceID("tavily"): {Type: auth.TypeService, Key: "tavily-stored", BaseURL: agent.TavilyURL},
+	}
+	for _, tc := range []struct{ engine, scraper, exa, tavily string }{
+		{"exa", "tavily", "", "tavily-stored"},
+		{"exa", "exa", "exa-stored", ""},
+		{"exa", "", "", ""},
+		{"exa", "direct", "", ""},
+		// A run with search off gets no stored key for the reader and stops for
+		// want of it: a check that found one would pass what cannot run.
+		{"off", "tavily", "", ""},
+	} {
+		t.Setenv("DEEP_RESEARCH_SEARCH_ENGINE", tc.engine)
+		t.Setenv("DEEP_RESEARCH_SCRAPER", tc.scraper)
+		full := loginIn(t, nil, creds)
+		if full.OpenAIAPIKey != "model-stored" {
+			t.Fatalf("a run's model key = %q", full.OpenAIAPIKey)
+		}
+		if tc.scraper == "tavily" && full.TavilyAPIKey != tc.tavily {
+			t.Errorf("%s: a run reads pages with key %q, the check with %q", tc.engine, full.TavilyAPIKey, tc.tavily)
+		}
+		cfg, err := LoadScraper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ExaAPIKey != tc.exa || cfg.TavilyAPIKey != tc.tavily || cfg.OpenAIAPIKey != "" {
+			t.Errorf("%s, scraper %q: exa %q, tavily %q, model %q", tc.engine, tc.scraper, cfg.ExaAPIKey, cfg.TavilyAPIKey, cfg.OpenAIAPIKey)
+		}
+	}
+}
