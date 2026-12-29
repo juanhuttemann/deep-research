@@ -30,6 +30,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - With degoog, a `--domains` site for which every engine refused the search is now listed as `search-failed` instead of `unindexed` when another site of the list is found. The reason names the engines and how each refused, with public degoog instances too.
 - On a phone, the header of `drsh serve` now shows enough of the model's name to recognise it: up to 480px wide the brand shortens to "DR" and the name leaves out its vendor. The model menu still has the full name.
 - `/resume` now warns when a run's saved edits can't be read and the report shown is the original, also on the start screen. `drsh audit` and `/audit` warn that they cover the original report.
+- The deep-research skill's reference for a run's `.json` now covers `search_engine`, the search engine that found each source, and when it is absent.
 
 ## [0.92.0] - 2026-12-29
 
