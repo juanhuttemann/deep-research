@@ -32,6 +32,7 @@ type listOptions struct {
 	Limit      int
 	All        bool
 	JSON       bool
+	Totals     bool
 }
 
 // filtered reports whether any flag narrows which runs match.
@@ -49,6 +50,20 @@ type listOutput struct {
 	Runs    []listed `json:"runs"`
 	Total   int      `json:"total"`
 	Skipped int      `json:"skipped"`
+	// Totals is present only with --totals.
+	Totals *listTotals `json:"totals,omitempty"`
+}
+
+// listTotals sums the runs that matched, those --limit leaves out included,
+// so that Runs is always the envelope's total.
+type listTotals struct {
+	Runs int `json:"runs"`
+	// PricedRuns counts the runs CostUSD covers: one with no known price
+	// has no cost to add, which must not read as free.
+	PricedRuns int     `json:"priced_runs"`
+	Tokens     int64   `json:"tokens"`
+	CostUSD    float64 `json:"cost_usd,omitempty"`
+	DurationMS int64   `json:"duration_ms"`
 }
 
 // listed is what drsh list prints of a run, all it keeps of one while
@@ -101,6 +116,7 @@ func listCmd(load func() (Deps, error)) *cobra.Command {
 	cmd.Flags().Bool("incomplete", false, "only runs that ended with an error")
 	cmd.Flags().IntP("limit", "n", 0, "maximum number of runs to show (newest first)")
 	cmd.Flags().Bool("all", false, "include runs whose saved report file was deleted")
+	cmd.Flags().Bool("totals", false, "add the tokens, estimated cost and duration of all matching runs, those past --limit included")
 	cmd.Flags().Bool("json", false, "print one JSON document")
 	return cmd
 }
@@ -113,6 +129,7 @@ func parseListOptions(cmd *cobra.Command) (listOptions, error) {
 	limit, _ := cmd.Flags().GetInt("limit")
 	all, _ := cmd.Flags().GetBool("all")
 	asJSON, _ := cmd.Flags().GetBool("json")
+	totals, _ := cmd.Flags().GetBool("totals")
 	if cmd.Flags().Changed("limit") && limit < 1 {
 		return listOptions{}, errors.New("--limit must be at least 1")
 	}
@@ -134,6 +151,7 @@ func parseListOptions(cmd *cobra.Command) (listOptions, error) {
 		Limit:      limit,
 		All:        all,
 		JSON:       asJSON,
+		Totals:     totals,
 	}, nil
 }
 
@@ -184,6 +202,10 @@ func runList(cmd *cobra.Command, d Deps, opts listOptions) error {
 	if opts.Limit > 0 && len(shown) > opts.Limit {
 		shown = shown[:opts.Limit]
 	}
+	var totals *listTotals
+	if opts.Totals {
+		totals = sumListed(matched)
+	}
 
 	if opts.JSON {
 		if shown == nil {
@@ -193,10 +215,30 @@ func runList(cmd *cobra.Command, d Deps, opts listOptions) error {
 			Runs:    shown,
 			Total:   len(matched),
 			Skipped: skipped,
+			Totals:  totals,
 		})
 	}
-	printListText(cmd.OutOrStdout(), shown, len(all), hiddenDeleted, opts)
+	printListText(cmd.OutOrStdout(), shown, totals, len(all), hiddenDeleted, opts)
 	return nil
+}
+
+func sumListed(runs []listed) *listTotals {
+	t := &listTotals{Runs: len(runs)}
+	for _, r := range runs {
+		t.Tokens = addCount(t.Tokens, int64(r.Tokens))
+		t.DurationMS = addCount(t.DurationMS, r.DurationMS)
+		if r.CostUSD > 0 {
+			t.PricedRuns++
+			t.CostUSD += r.CostUSD
+		}
+	}
+	return t
+}
+
+// addCount is total+n held at agent.MaxCount, as every sum of counts read
+// from the history is: a wrapped one would come out negative.
+func addCount(total, n int64) int64 {
+	return min(total+min(max(n, 0), agent.MaxCount), agent.MaxCount)
 }
 
 func toListed(r store.ResearchResult) listed {
@@ -246,9 +288,7 @@ func listDepth(r store.ResearchResult) string {
 func stagesDurationMS(stages []agent.StageStats) int64 {
 	var total int64
 	for _, s := range stages {
-		if s.WallMS > 0 {
-			total = min(total+min(s.WallMS, agent.MaxCount), agent.MaxCount)
-		}
+		total = addCount(total, s.WallMS)
 	}
 	return total
 }
@@ -347,7 +387,7 @@ func printListJSON(w io.Writer, out listOutput) error {
 	return enc.Encode(out)
 }
 
-func printListText(w io.Writer, runs []listed, totalRead, hiddenDeleted int, opts listOptions) {
+func printListText(w io.Writer, runs []listed, totals *listTotals, totalRead, hiddenDeleted int, opts listOptions) {
 	if len(runs) == 0 {
 		printListEmpty(w, totalRead, hiddenDeleted, opts)
 		return
@@ -359,11 +399,32 @@ func printListText(w io.Writer, runs []listed, totalRead, hiddenDeleted int, opt
 		}
 		printListEntry(w, r, cwd)
 	}
+	if totals != nil {
+		fmt.Fprintf(w, "\n%s\n", listTotalsLine(*totals))
+	}
 	// Without this line a list that hides some runs reads as the whole
 	// history; the empty list already says so.
 	if hiddenDeleted > 0 {
 		fmt.Fprintf(w, "\n%s\n", hiddenDeletedHint(hiddenDeleted))
 	}
+}
+
+func listTotalsLine(t listTotals) string {
+	noun := "runs"
+	if t.Runs == 1 {
+		noun = "run"
+	}
+	line := fmt.Sprintf("Total: %d %s | Tokens: %d", t.Runs, noun, t.Tokens)
+	if cost := ui.FormatCost(t.CostUSD); cost != "" {
+		line += " | Cost: " + cost
+		if t.PricedRuns < t.Runs {
+			line += fmt.Sprintf(" (%d of %d runs priced)", t.PricedRuns, t.Runs)
+		}
+	}
+	if t.DurationMS > 0 {
+		line += " | Duration: " + formatListDuration(t.DurationMS)
+	}
+	return line
 }
 
 func printListEmpty(w io.Writer, totalRead, hiddenDeleted int, opts listOptions) {

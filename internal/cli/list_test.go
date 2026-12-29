@@ -678,6 +678,109 @@ func TestListShowsEstimatedCostWhenKnown(t *testing.T) {
 	}
 }
 
+// seedTotalsHistory saves three runs on "acme/one", the oldest unpriced, and
+// one unpriced on "acme/two" whose report was deleted.
+func seedTotalsHistory(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	dataFile := filepath.Join(dir, "runs.jsonl")
+	at := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	run := func(id, model, path string, tokens int, cost float64, ms int64) store.ResearchResult {
+		at = at.Add(time.Hour)
+		return store.ResearchResult{ID: id, JSONPath: path, ResearchResult: agent.ResearchResult{
+			Question: id, Model: model, Timestamp: at, Tokens: tokens, CostUSD: cost,
+			Stages: []agent.StageStats{{Name: "Plan", WallMS: ms}}}}
+	}
+	saveTestRecords(t, dataFile,
+		run("unpriced", "acme/one", "", 1000, 0, 60_000),
+		run("priced", "acme/one", "", 2000, 0.25, 30_000),
+		run("newest", "acme/one", "", 4000, 0.5, 12_000),
+		run("gone", "acme/two", filepath.Join(dir, "gone.json"), 8000, 0, 0),
+	)
+	return dataFile
+}
+
+func TestListTotalsCoverEveryMatch(t *testing.T) {
+	dataFile := seedTotalsHistory(t)
+	hint := "\n" + hiddenDeletedHint(1) + "\n"
+	cases := []struct {
+		args string
+		line string // the text line, empty when nothing matches
+		tail string
+		want listTotals
+	}{
+		{"", "Total: 3 runs | Tokens: 7000 | Cost: ~$0.75 (2 of 3 runs priced) | Duration: 1m42s", hint,
+			listTotals{Runs: 3, PricedRuns: 2, Tokens: 7000, CostUSD: 0.75, DurationMS: 102_000}},
+		{"--model one -n 1", "Total: 3 runs | Tokens: 7000 | Cost: ~$0.75 (2 of 3 runs priced) | Duration: 1m42s", "",
+			listTotals{Runs: 3, PricedRuns: 2, Tokens: 7000, CostUSD: 0.75, DurationMS: 102_000}},
+		{"-q newest", "Total: 1 run | Tokens: 4000 | Cost: ~$0.50 | Duration: 12s", "",
+			listTotals{Runs: 1, PricedRuns: 1, Tokens: 4000, CostUSD: 0.5, DurationMS: 12_000}},
+		{"-q unpriced", "Total: 1 run | Tokens: 1000 | Duration: 1m00s", "",
+			listTotals{Runs: 1, Tokens: 1000, DurationMS: 60_000}},
+		{"--model two --all", "Total: 1 run | Tokens: 8000", "",
+			listTotals{Runs: 1, Tokens: 8000}},
+		{"-q nothing", "", "", listTotals{}},
+	}
+	for _, c := range cases {
+		t.Run(c.args, func(t *testing.T) {
+			args := strings.Fields(c.args)
+			plain, _, err := execList(t, dataFile, args...)
+			if err != nil {
+				t.Fatalf("list: %v", err)
+			}
+			out, _, err := execList(t, dataFile, append(args, "--totals")...)
+			if err != nil {
+				t.Fatalf("list --totals: %v", err)
+			}
+			want := plain
+			if c.line != "" {
+				want = strings.TrimSuffix(plain, c.tail) + "\n" + c.line + "\n" + c.tail
+			}
+			if out != want {
+				t.Errorf("text =\n%s\nwant\n%s", out, want)
+			}
+			got, _ := execListJSON(t, dataFile, append(args, "--totals")...)
+			if got.Totals == nil || *got.Totals != c.want || got.Total != c.want.Runs {
+				t.Errorf("totals = %+v (total %d), want %+v", got.Totals, got.Total, c.want)
+			}
+		})
+	}
+}
+
+// Scripts read the envelope: a key they never asked for must not appear, and
+// an unknown cost must be absent, not 0.
+func TestListTotalsJSONKeys(t *testing.T) {
+	dataFile := seedTotalsHistory(t)
+	keys := func(args ...string) (envelope, totals map[string]json.RawMessage) {
+		t.Helper()
+		raw, _, err := execList(t, dataFile, append(args, "--json")...)
+		if err != nil {
+			t.Fatalf("list %v: %v", args, err)
+		}
+		if err := json.Unmarshal([]byte(raw), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		if envelope["totals"] != nil {
+			if err := json.Unmarshal(envelope["totals"], &totals); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return envelope, totals
+	}
+	if envelope, _ := keys(); len(envelope) != 3 || envelope["totals"] != nil {
+		t.Errorf("without --totals the envelope has %d keys, totals %s", len(envelope), envelope["totals"])
+	}
+	_, totals := keys("--totals", "-q", "nothing")
+	for _, k := range []string{"runs", "priced_runs", "tokens", "duration_ms"} {
+		if string(totals[k]) != "0" {
+			t.Errorf("totals.%s = %q, want 0", k, totals[k])
+		}
+	}
+	if cost, ok := totals["cost_usd"]; ok {
+		t.Errorf("cost_usd = %s with no priced run, want it absent", cost)
+	}
+}
+
 func TestListRejectsPositionalArgs(t *testing.T) {
 	_, _, err := execList(t, filepath.Join(t.TempDir(), "runs.jsonl"), "unexpected")
 	if err == nil {

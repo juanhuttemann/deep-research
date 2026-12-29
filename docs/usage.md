@@ -952,6 +952,7 @@ drsh list -q "reasoning models" --model claude -n 5
 drsh list --mode deep --confidence low
 drsh list --blocked
 drsh list --all
+drsh list --model claude --totals
 drsh list --json
 ```
 
@@ -971,6 +972,7 @@ whose `.json` is gone are hidden unless `--all`.
 | `--incomplete` | off | only runs that ended with an error |
 | `--limit`, `-n N` | unlimited | newest N matches |
 | `--all` | off | include runs whose `.json` was deleted, as `[deleted]` |
+| `--totals` | off | add the tokens, estimated cost and duration of all matches, those past `--limit` included |
 | `--json` | off | print `{"runs": [...], "total": N, "skipped": M}` |
 
 A run is listed when it matches every filter given, and `total` counts those
@@ -981,7 +983,17 @@ fact-checked.
 Each `--json` entry has `timestamp`, `question`, `confidence`, `findings`,
 `fetched` and `tokens`, and when known `id`, `title`, `model`, `provider`,
 `depth`, `cost_usd`, `duration_ms`, `json_path`, `blocked`, `deleted` and
-`error`. History records keep 4000 characters of each page; the full text is
+`error`.
+
+`--totals` ends the list with one line, such as
+`Total: 3 runs | Tokens: 7000 | Cost: ~$0.75 (2 of 3 runs priced) | Duration: 1m42s`.
+The cost covers only the runs with a known price, and is left out when none
+has one. With `--json` it adds
+`"totals": {"runs", "priced_runs", "tokens", "cost_usd", "duration_ms"}`,
+without `cost_usd` when no run is priced. Runs whose `.json` was deleted
+count only with `--all`.
+
+History records keep 4000 characters of each page; the full text is
 in the run's `.json`.
 
 ## `delete`
