@@ -19,16 +19,32 @@ const BadAddress = "[invalid endpoint URL]"
 // artifact; an error message is an artifact too, through stderr, --jsonl and
 // the run history. A gateway's ?api_key=... or /sk-.../v1 passed through
 // with only the userinfo cleared. The path is kept otherwise: a missing /v1
-// is the commonest wrong endpoint, and the message has to show it. A
-// comma-separated list (SearXNG's pool) is redacted address by address.
+// is the commonest wrong endpoint, and the message has to show it.
+//
+// A comma-separated list (SearXNG's pool) is redacted address by address. A
+// comma can also be part of a password, a query or a fragment: unless every
+// part is an address of its own, a list with any of those is read as one
+// address.
 func SafeEndpoint(raw string) string {
-	if strings.Contains(raw, ",") {
-		parts := strings.Split(raw, ",")
-		for i, p := range parts {
-			parts[i] = SafeEndpoint(strings.TrimSpace(p))
+	var parts []string
+	bare := false
+	for p := range strings.SplitSeq(raw, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+			bare = bare || !strings.Contains(p, "://")
 		}
-		return strings.Join(parts, ",")
 	}
+	if bare && strings.ContainsAny(raw, "@?#") {
+		return SafeAddress(raw)
+	}
+	for i, p := range parts {
+		parts[i] = SafeAddress(p)
+	}
+	return strings.Join(parts, ",")
+}
+
+// redactURL is one URL, scheme included, without what SafeEndpoint takes out.
+func redactURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return BadAddress
@@ -48,9 +64,9 @@ func SafeEndpoint(raw string) string {
 	return u.String()
 }
 
-// SafeAddress is one address without credentials. SafeEndpoint reads a comma
-// as the end of an address and needs a scheme to find the userinfo: a password
-// with a comma, or user:password@host, came through it whole.
+// SafeAddress is SafeEndpoint for a setting that holds one address, so a comma
+// is never the end of it. The userinfo is only found after a scheme:
+// user:password@host is given one to be read, and shown without it.
 func SafeAddress(raw string) string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -61,7 +77,7 @@ func SafeAddress(raw string) string {
 		full = "http://" + raw
 	}
 	full = strings.ReplaceAll(full, ",", "%2C")
-	out := SafeEndpoint(full)
+	out := redactURL(full)
 	// An @ left over is a userinfo that was not read as one.
 	if strings.Contains(out, "@") || splitPassword(full) {
 		return BadAddress

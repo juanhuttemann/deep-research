@@ -10,6 +10,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Trimmed and restructured `docs/fact-checking.md` for readability, and updated its zero-claim `Answer` and `low`-confidence rules to match current behaviour.
 - When your SearXNG address answers 404, as with a wrong port or path, a stopped run and `drsh doctor` now say to check `searxng_url` (`SEARXNG_URL`). When a search setting stops a run that has a `search_fallback`, both also say that the fallback is not used.
 - From a working folder reached through a symbolic link, a relative `--reports` such as `../reports` no longer makes `drsh serve` name the wrong reports folder at start, or the history save the wrong path for a finished run. Runs already in the history keep the path they were saved with.
+- `drsh setup`, `login`, `doctor` and model endpoint errors no longer show part of a password or key when the address has a comma in it or no `http://` in front, as in `user:password@host`.
 
 ## [0.93.0] - 2026-12-29
 

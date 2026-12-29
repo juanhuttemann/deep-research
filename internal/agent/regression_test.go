@@ -1512,6 +1512,33 @@ func TestStringListSkipsNonStrings(t *testing.T) {
 	}
 }
 
+// A comma in a password or a query was read as the end of an address, and an
+// address without a scheme was never searched for a userinfo: both were shown
+// with their credentials.
+func TestEndpointCredentialsAreRedactedAroundCommasAndWithoutAScheme(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://u:pa,ssw@h.example/v1":               "https://h.example/v1",
+		"u:passw@h:8888":                              "h:8888",
+		"u:pa,ssw@h:8888":                             "h:8888",
+		"https://h/v1?key=a,secret":                   "https://h/v1?redacted",
+		"https://h/v1#a,secret":                       "https://h/v1",
+		"http://a.example:1, http://u:pw@b.example:2": "http://a.example:1,http://b.example:2",
+		"a.example:1,b.example:2":                     "a.example:1,b.example:2",
+		"localhost:8888":                              "localhost:8888",
+		"auto":                                        "auto",
+		"":                                            "",
+	} {
+		if got := SafeEndpoint(raw); got != want {
+			t.Errorf("SafeEndpoint(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	base := "https://u:pa,ssw@h.example/v1"
+	err := endpointError(base, errors.New("POST "+base+": 401"))
+	if got := err.Error(); got != "POST https://h.example/v1: 401" {
+		t.Errorf("endpointError = %q", got)
+	}
+}
+
 // Only the userinfo was cleared: a gateway key in the query or the path
 // reached stderr, --jsonl, the history and doctor's output.
 func TestEndpointKeysAreRedactedOutsideTheUserinfo(t *testing.T) {

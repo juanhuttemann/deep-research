@@ -484,7 +484,7 @@ func writeOverrides(w io.Writer, indent string, overrides []config.Override, wid
 	}
 	fmt.Fprintln(w, setup.Row(indent, "The environment overrides part of this, so a run will not use it as chosen:", "", width))
 	for _, o := range overrides {
-		line := fmt.Sprintf("%s=%s, set in %s — %s", o.Var, shownURL(o.Value), o.Source, overrideFix(o))
+		line := fmt.Sprintf("%s=%s, set in %s — %s", o.Var, shownOverride(o), o.Source, overrideFix(o))
 		// Its other rows go further in, so the next override stands out.
 		fmt.Fprintf(w, "%s  %s\n", indent, setup.Fit(line, width, len(indent)+4))
 	}
@@ -575,12 +575,17 @@ func fallbackLine(s setup.Services) string {
 
 // shownURL is an address as the screen shows it: without the credentials
 // a URL can carry (agent.SafeEndpoint), which a scrollback, a recording or
-// a scripted run's log keeps. Anything else is shown as it is.
-func shownURL(v string) string {
-	if !strings.Contains(v, "://") {
-		return v
+// a scripted run's log keeps.
+func shownURL(v string) string { return agent.SafeEndpoint(v) }
+
+// shownOverride is an override's value as the screen shows it. Only an address
+// loses its credentials: a model's name can hold an @ or a long mixed segment,
+// and would be read as one. A URL set there by mistake is still redacted.
+func shownOverride(o config.Override) string {
+	if strings.HasSuffix(o.Setting, "_url") || strings.Contains(o.Value, "://") {
+		return shownURL(o.Value)
 	}
-	return agent.SafeEndpoint(v)
+	return o.Value
 }
 
 func scraperLine(s setup.Services) string {

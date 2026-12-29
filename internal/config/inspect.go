@@ -19,7 +19,7 @@ import (
 
 // Inspection is the configuration a run started now would take, and where it
 // comes from, for `drsh config`. It holds no secret: a key is only its source,
-// and an address has lost its credentials (safeAddress).
+// and an address has lost its credentials (tools.SafeEndpoint).
 type Inspection struct {
 	Dir   string
 	Files []ConfigFile
@@ -165,7 +165,7 @@ func configKeys() []configKey {
 		{key: "search_engine", group: GroupSearch, value: func(c Config) any { return c.Search().Engine }},
 		{key: "search_fallback", group: GroupSearch, kind: kindList, value: func(c Config) any { return nonNil(c.Fallbacks()) }, same: sameFallbacks},
 		{key: "searxng_url", group: GroupSearch, kind: kindAddresses, env: []string{"SEARXNG_URL"},
-			value: func(c Config) any { return cmp.Or(safeAddresses(c.SearXNGURL), "off") }},
+			value: func(c Config) any { return cmp.Or(tools.SafeEndpoint(c.SearXNGURL), "off") }},
 		{key: "degoog_url", group: GroupSearch, kind: kindAddress, env: []string{"DEGOOG_URL"},
 			value: func(c Config) any { return tools.SafeAddress(c.DegoogURL) }},
 		{key: "openserp_url", group: GroupSearch, kind: kindAddress, env: []string{"OPENSERP_URL"},
@@ -555,7 +555,7 @@ func (k valueKind) shown(v string) string {
 	case kindAddress:
 		return tools.SafeAddress(v)
 	case kindAddresses:
-		return safeAddresses(v)
+		return tools.SafeEndpoint(v)
 	}
 	return safeText(v)
 }
@@ -576,7 +576,7 @@ func normalAddress(v string) string {
 // brings its credentials.
 func safeText(v string) string {
 	if strings.Contains(v, "://") {
-		return safeAddresses(v)
+		return tools.SafeEndpoint(v)
 	}
 	return v
 }
@@ -653,19 +653,4 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
-}
-
-// safeAddresses is tools.SafeAddress for a comma-separated list. A comma can
-// also be part of a password or a query: unless every part is an address of its
-// own, a list with either is read as one address.
-func safeAddresses(raw string) string {
-	parts := splitList(raw, ",")
-	bare := slices.ContainsFunc(parts, func(p string) bool { return !strings.Contains(p, "://") })
-	if bare && strings.ContainsAny(raw, "@?") {
-		return tools.SafeAddress(raw)
-	}
-	for i, p := range parts {
-		parts[i] = tools.SafeAddress(p)
-	}
-	return strings.Join(parts, ",")
 }

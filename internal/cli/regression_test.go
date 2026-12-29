@@ -3636,3 +3636,27 @@ func TestUnreadableEditsAreSaid(t *testing.T) {
 		})
 	}
 }
+
+// An address without a scheme was shown whole, password included, on the
+// setup review and in the override warnings. A model's name is no address, and
+// must not lose what follows an @ or a long segment.
+func TestSetupShowsNoCredentialsOfAnAddressWithoutAScheme(t *testing.T) {
+	if got := engineLine(setup.Services{Engine: "searxng", SearXNGURL: "u:passw@h:8888"}); got != "SearXNG at h:8888" {
+		t.Errorf("review line = %q", got)
+	}
+	for _, c := range []struct{ setting, value, want string }{
+		{"searxng_url", "u:passw@h:8888", "h:8888"},
+		{"searxng_url", "auto", "auto"},
+		{"searxng_url", "off", "off"},
+		{"degoog_url", "localhost:8888", "localhost:8888"},
+		{"openai_base_url", "https://u:pa,ssw@h.example/v1", "https://h.example/v1"},
+		{"openai_model", "vendor/model-20250101-preview@v2", "vendor/model-20250101-preview@v2"},
+		{"openai_model", "https://u:passw@h.example/v1", "https://h.example/v1"},
+	} {
+		var b strings.Builder
+		writeOverrides(&b, "", []config.Override{{Setting: c.setting, Var: "X", Value: c.value, Source: "your shell"}}, 0)
+		if !strings.Contains(b.String(), "X="+c.want+", set in") {
+			t.Errorf("%s=%s: got %q, want it shown as %q", c.setting, c.value, b.String(), c.want)
+		}
+	}
+}

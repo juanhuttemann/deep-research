@@ -206,8 +206,7 @@ func TestInspectReplacedValues(t *testing.T) {
 	}
 }
 
-// Every way a credential is written into an address, the ones
-// agent.SafeEndpoint alone lets through included.
+// Every way a credential is written into an address.
 func TestSafeAddressDropsCredentials(t *testing.T) {
 	for raw, want := range map[string]string{
 		"":                                 "",
@@ -231,8 +230,8 @@ func TestSafeAddressDropsCredentials(t *testing.T) {
 		"http://u:hu,sh@b:2":              "http://b:2",
 		"http://a:1,http://b:2?k=hu,hush": tools.BadAddress,
 	} {
-		if got := safeAddresses(raw); got != want {
-			t.Errorf("safeAddresses(%q) = %q, want %q", raw, got, want)
+		if got := tools.SafeEndpoint(raw); got != want {
+			t.Errorf("tools.SafeEndpoint(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }
