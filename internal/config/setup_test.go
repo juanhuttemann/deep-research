@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -294,7 +295,10 @@ func TestSearchOverridesInReadsDotEnvWithoutMutatingEnv(t *testing.T) {
 	writeFile(t, envPath, "SEARXNG_URL=http://other.example:8888\nDEEP_RESEARCH_SCRAPER=firecrawl\n")
 
 	want := SearchSettings{Engine: "searxng", SearXNGURL: LocalSearXNG}
-	got := SearchOverridesIn(dir, want)
+	got, err := SearchOverridesIn(dir, want)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 1 || got[0].Var != "SEARXNG_URL" || got[0].Value != "http://other.example:8888" || got[0].Source != envPath {
 		t.Fatalf("SearchOverridesIn = %+v, want SEARXNG_URL from %s (and no scraper false positive)", got, envPath)
 	}
@@ -304,9 +308,58 @@ func TestSearchOverridesInReadsDotEnvWithoutMutatingEnv(t *testing.T) {
 
 	// Process env wins over .env, just as Load does.
 	t.Setenv("SEARXNG_URL", "http://shell.example:8888")
-	got = SearchOverridesIn(dir, want)
-	if len(got) != 1 || got[0].Value != "http://shell.example:8888" || got[0].Source != "the environment" {
-		t.Errorf("with env set: SearchOverridesIn = %+v", got)
+	got, err = SearchOverridesIn(dir, want)
+	if err != nil || len(got) != 1 || got[0].Value != "http://shell.example:8888" || got[0].Source != "the environment" {
+		t.Errorf("with env set: SearchOverridesIn = %+v, %v", got, err)
+	}
+}
+
+// Windows ignores case in names, so a lower-case searxng_url in the .env
+// takes effect in a run there; init --docker did not warn about it.
+func TestSearchOverridesInFollowsTheSystemsNameCase(t *testing.T) {
+	ignoresCase := envIgnoresCase
+	t.Cleanup(func() { envIgnoresCase = ignoresCase })
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	writeFile(t, envPath, "searxng_url=http://other.example:8080\n")
+	before := os.Environ()
+	want := SearchSettings{Engine: "searxng", SearXNGURL: LocalSearXNG}
+
+	envIgnoresCase = true
+	got, err := SearchOverridesIn(dir, want)
+	if o := (Override{Setting: "searxng_url", Var: "SEARXNG_URL", Value: "http://other.example:8080", Source: envPath}); err != nil || len(got) != 1 || got[0] != o {
+		t.Errorf("ignoring case: SearchOverridesIn = %+v, %v; want %+v", got, err, o)
+	}
+	envIgnoresCase = false
+	if got, err := SearchOverridesIn(dir, want); err != nil || len(got) != 0 {
+		t.Errorf("minding case: SearchOverridesIn = %+v, %v; want none", got, err)
+	}
+	if !slices.Equal(before, os.Environ()) {
+		t.Error("SearchOverridesIn changed the process environment")
+	}
+
+	envIgnoresCase = true
+	t.Setenv("SEARXNG_URL", "http://shell.example:8888")
+	if got, err := SearchOverridesIn(dir, want); err != nil || len(got) != 1 || got[0].Value != "http://shell.example:8888" || got[0].Source == envPath {
+		t.Errorf("with the shell's set: SearchOverridesIn = %+v, %v", got, err)
+	}
+}
+
+// A .env the load refuses was ignored without a word. Its error is returned,
+// without the file's content, and the shell's variables are still checked.
+func TestSearchOverridesInReportsAnUnreadableDotEnv(t *testing.T) {
+	clearSearchEnv(t)
+	dir := t.TempDir()
+	envPath := filepath.Join(dir, ".env")
+	writeFile(t, envPath, "OPENAI_API_KEY=\"sk-secret\n")
+	t.Setenv("SEARXNG_URL", "http://shell.example:8888")
+	got, err := SearchOverridesIn(dir, SearchSettings{Engine: "searxng", SearXNGURL: LocalSearXNG})
+	if err == nil || !strings.Contains(err.Error(), envPath) || strings.Contains(err.Error(), "sk-secret") {
+		t.Errorf("err = %v, want one naming %s and none of its content", err, envPath)
+	}
+	if len(got) != 1 || got[0].Value != "http://shell.example:8888" {
+		t.Errorf("SearchOverridesIn = %+v, want the shell's", got)
 	}
 }
 

@@ -361,19 +361,28 @@ func initDocker(out io.Writer, dir string) error {
 	} else {
 		fmt.Fprintf(out, "  - %s already configures search; left as it is\n", cfgPath)
 	}
-	// The environment can override the local SearXNG on a re-run too, so the
-	// warning follows the settings, not whether this run wrote them.
-	if local {
-		if overrides := config.SearchOverridesIn(dir, config.SearchSettings{Engine: "searxng", SearXNGURL: config.LocalSearXNG}); len(overrides) > 0 {
-			fmt.Fprintln(out)
-			writeOverrides(out, "", overrides, 0)
-		}
-	}
+	warnDockerEnv(out, dir, local)
 	fmt.Fprintln(out, "\nStart the local search; Docker restarts it from then on:")
 	fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(dir, "docker-compose.yml"))
 	fmt.Fprintln(out, "then check it: drsh doctor")
 	fmt.Fprintln(out, "Full page text is already read by the built-in HTML and PDF reader; for JS-rendered pages or complex PDFs add Firecrawl (from its own repository) or LiteParse: "+agent.ServicesDoc)
 	return nil
+}
+
+// warnDockerEnv says what the environment changes about the setup init
+// --docker leaves. The variables can override the local SearXNG on a re-run
+// too, so that warning follows the settings (local), not whether this run
+// wrote them. An unreadable .env stops every run, whatever is configured, but
+// not init: its files are written and right.
+func warnDockerEnv(out io.Writer, dir string, local bool) {
+	overrides, err := config.SearchOverridesIn(dir, config.SearchSettings{Engine: "searxng", SearXNGURL: config.LocalSearXNG})
+	if err != nil {
+		fmt.Fprintf(out, "\nWarning: %v\nIts variables were not checked for overrides of the search settings, and runs will stop until the file is fixed.\n", err)
+	}
+	if local && len(overrides) > 0 {
+		fmt.Fprintln(out)
+		writeOverrides(out, "", overrides, 0)
+	}
 }
 
 // doctorCmd checks what a run depends on; --domains adds a source list's

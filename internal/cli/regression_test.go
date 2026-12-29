@@ -447,6 +447,40 @@ func TestInitDockerWarnsOnDotEnvOverride(t *testing.T) {
 	}
 }
 
+// init --docker said nothing about a .env no run can load, and the next command
+// stopped on it. It warns, whatever search is configured, and still succeeds.
+func TestInitDockerWarnsOnUnreadableDotEnv(t *testing.T) {
+	for name, cfg := range map[string]string{"local": "", "other engine": "search_engine: \"exa\"\n"} {
+		t.Run(name, func(t *testing.T) {
+			cfgDir, _ := setupEnv(t)
+			envPath := filepath.Join(cfgDir, ".env")
+			if err := os.WriteFile(envPath, []byte("SEARXNG_URL=\"http://secret.example:8888\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if cfg != "" {
+				if err := os.WriteFile(filepath.Join(cfgDir, "config.yaml"), []byte(cfg), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := New(func() (Deps, error) { return Deps{}, nil })
+			var out bytes.Buffer
+			cmd.SetOut(&out)
+			cmd.SetArgs([]string{"init", "--docker"})
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("init --docker: %v", err)
+			}
+			for _, want := range []string{"Warning: load " + envPath + ": not valid", "not checked for overrides", "runs will stop until the file is fixed", "docker compose -f "} {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("init --docker output lacks %q:\n%s", want, out.String())
+				}
+			}
+			if strings.Contains(out.String(), "secret.example") {
+				t.Errorf("init --docker quotes the .env:\n%s", out.String())
+			}
+		})
+	}
+}
+
 // A --jsonl caller had no line saying the run was over or where its report
 // was: the report event came before the files were written and named none,
 // and a fatal error reached only stderr. Every run now ends on one done line.

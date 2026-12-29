@@ -1246,6 +1246,9 @@ for a SearXNG on `127.0.0.1:8888` with more engines enabled, sets
 set, and prints the command to start it:
 `docker compose -f <config dir>/docker-compose.yml up -d`. This is the
 recommended search setup. Firecrawl is separate ([services.md](services.md)).
+It warns about variables in your shell or `.env` that override these settings.
+If the `.env` cannot be read, it still writes the files, says that its
+variables were not checked, and runs stop until the file is fixed.
 
 ## `login`, `model`, `logout`
 

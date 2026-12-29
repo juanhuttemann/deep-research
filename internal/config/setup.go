@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/joho/godotenv"
 	"github.com/spf13/viper"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -388,10 +387,11 @@ func SearchOverrides(s SearchSettings) []Override {
 // SearchOverridesIn is SearchOverrides for a command (such as `init --docker`)
 // that has not called Load: it also checks dir's .env without mutating the
 // process environment, matching how Load lets shell variables win over .env.
-func SearchOverridesIn(dir string, s SearchSettings) []Override {
-	envPath := filepath.Join(dir, ".env")
-	dotEnv, _ := godotenv.Read(envPath)
-	return searchOverrides(s, envPath, dotEnv)
+// The error is the one Load stops at when that .env cannot be read; the
+// shell's overrides are returned with it.
+func SearchOverridesIn(dir string, s SearchSettings) ([]Override, error) {
+	vars, err := readDotEnv([]string{dir})
+	return searchOverrides(s, filepath.Join(dir, ".env"), vars), err
 }
 
 func searchOverrides(s SearchSettings, envPath string, dotEnv map[string]string) []Override {
