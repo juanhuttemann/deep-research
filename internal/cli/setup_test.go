@@ -2,14 +2,20 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
+	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,6 +25,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/setup"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // setupEnv is loginEnv with the search settings cleared too, and a SearXNG
@@ -1060,6 +1067,131 @@ func TestScriptedFallbackOffWithPublicSearXNG(t *testing.T) {
 			out = set("--fallback", "degoog")
 			if cfg := readConfig(t, dir); !strings.Contains(cfg, `search_fallback: "degoog"`) || !strings.Contains(out, ", then degoog (") {
 				t.Errorf("degoog after off:\n%s\nconfig.yaml:\n%s", out, cfg)
+			}
+		})
+	}
+}
+
+// publicSearch stands in for the internet: every connection goes to one local
+// server, which is searx.space's list and its one instance, degoog's list and
+// its one instance, and dg.example, a degoog of the reader's own. contacted
+// returns the hosts asked since its last call. The SearXNG instance answers
+// until refuse is set, which is when a run goes to a fallback.
+func publicSearch(t *testing.T) (refuse *atomic.Bool, contacted func() []string) {
+	t.Helper()
+	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+		t.Setenv(k, "")
+	}
+	refuse = &atomic.Bool{}
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	answer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked[r.Host] = true
+		mu.Unlock()
+		switch r.Host {
+		case "searx.space":
+			_, _ = io.WriteString(w, `{"instances":{"https://sx.example/":{"network_type":"normal","http":{"status_code":200},"timing":{"search":{"success_percentage":100}}}}}`)
+		case "sx.example":
+			if refuse.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = io.WriteString(w, `<div id="urls"><article class="result"><h3><a href="https://a.example/x">open source metasearch engine</a></h3></article></div>`)
+		case "raw.githubusercontent.com":
+			_, _ = io.WriteString(w, `{"instances":[{"clearnet":["https://public-dg.example"]}]}`)
+		case "public-dg.example", "dg.example:4444":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"results":[{"url":"https://a.example/x","title":"open source metasearch engine","snippet":"s","source":"Bing"}],
+				"engineTimings":[{"name":"Bing","resultCount":1,"status":"ok"}]}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	secure, plain := httptest.NewTLSServer(answer), httptest.NewServer(answer)
+	t.Cleanup(secure.Close)
+	t.Cleanup(plain.Close)
+	old := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = old })
+	tr := old.(*http.Transport).Clone()
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // the double has no certificate for these names
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		to := plain
+		if strings.HasSuffix(addr, ":443") {
+			to = secure
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, to.Listener.Addr().String())
+	}
+	http.DefaultTransport = tr
+	return refuse, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		hosts := slices.Sorted(maps.Keys(asked))
+		clear(asked)
+		return hosts
+	}
+}
+
+// Turned off, the public degoog instances get no query, neither from setup's
+// check nor from a run on what it saved, whose public SearXNG refuses. The
+// flag left out keeps what was chosen before.
+func TestScriptedFallbackOffAsksNoPublicDegoog(t *testing.T) {
+	const named = "search_fallback: degoog\ndegoog_url: http://dg.example:4444\n"
+	const off = "search_fallback: off\ndegoog_url: http://dg.example:4444\n"
+	searxng := []string{"searx.space", "sx.example"}
+	public := []string{"public-dg.example", "raw.githubusercontent.com", "searx.space", "sx.example"}
+	own := []string{"dg.example:4444", "searx.space", "sx.example"}
+	for _, tc := range []struct {
+		name, config, args string
+		saved              string
+		fallback           string
+		off                bool
+		asks               []string
+	}{
+		{"fresh", "", "--fallback off", `search_fallback: "off"`, "", true, searxng},
+		{"fresh, none", "", "--fallback none", `search_fallback: "off"`, "", true, searxng},
+		{"fresh, engine", "", "--engine searxng --fallback off", `search_fallback: "off"`, "", true, searxng},
+		{"fresh, engine, none", "", "--engine searxng --fallback none", `search_fallback: "off"`, "", true, searxng},
+		{"named", named, "--fallback off", `search_fallback: "off"`, "", true, searxng},
+		{"named, none", named, "--fallback none", `search_fallback: "off"`, "", true, searxng},
+		{"named, engine", named, "--engine searxng --fallback off", `search_fallback: "off"`, "", true, searxng},
+		{"named, engine, none", named, "--engine searxng --fallback none", `search_fallback: "off"`, "", true, searxng},
+		{"another engine before", "search_engine: degoog\n" + named, "--engine searxng --fallback off", `search_fallback: "off"`, "", true, searxng},
+		{"left out, unset", "", "--engine searxng", "", "", false, public},
+		{"left out, off", off, "--engine searxng", "search_fallback: off", "", true, searxng},
+		{"left out, named", named, "--engine searxng", "search_fallback: degoog", "degoog", false, own},
+		{"a list after off", off, "--engine searxng --fallback degoog", `search_fallback: "degoog"`, "degoog", false, own},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := setupEnv(t)
+			writeSetupFile(t, dir, "config.yaml", "scraper: none\n"+tc.config)
+			refuse, contacted := publicSearch(t)
+			out, err := runLoginCLI(t, "", append([]string{"setup", "search"}, strings.Fields(tc.args)...)...)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if got := contacted(); !slices.Equal(got, tc.asks) {
+				t.Errorf("the check asked %v, want %v\n%s", got, tc.asks, out)
+			}
+			if saved := readConfig(t, dir); !strings.Contains(saved, tc.saved) {
+				t.Errorf("config.yaml lacks %s:\n%s", tc.saved, saved)
+			}
+			cfg, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.SearchFallback != tc.fallback || cfg.SearchFallbackOff != tc.off {
+				t.Errorf("reloaded: fallback %q, off %v; want %q, %v", cfg.SearchFallback, cfg.SearchFallbackOff, tc.fallback, tc.off)
+			}
+			search, err := tools.NewSearchToolsFrom(cfg.SearchOptions(), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			refuse.Store(true)
+			_, err = search.Search(t.Context(), "open source metasearch engine", nil)
+			if got := contacted(); !slices.Equal(got, tc.asks) {
+				t.Errorf("a run asked %v, want %v (%v)", got, tc.asks, err)
 			}
 		})
 	}
