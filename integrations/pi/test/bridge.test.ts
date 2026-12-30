@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { promisify } from "node:util";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkAnswers, maxAnswerChars, maxAnswers, type Answer } from "../src/args.ts";
@@ -817,6 +817,46 @@ drshTest("drsh lists saved runs by the filters and limit the extension passes, a
 	assert.deepEqual(paths(await list("list --query glaciers --confidence high")), []);
 	assert.deepEqual(paths(await list("list --confidence unknown --state stopped")), [join(reports, "run-3", "c.abc1.partial.json")]);
 	assert.match(await list("list --limit 1"), /\(1 of 3\)[\s\S]*2 older not shown/);
+});
+
+drshTest("research_kb and /research-kb say when a list's filters match no saved run", async () => {
+	const { default: extension } = await import("../src/index.ts?kb-list-filters" as string);
+	const reports = tempDir("drsh-reports-");
+	mkdirSync(join(reports, "run-1"));
+	const file = join(reports, "run-1", "a.json");
+	writeFileSync(file, JSON.stringify({ version: "1", question: "How do glaciers carve fjords?", timestamp: "2026-03-01T10:00:00Z", report: "Glaciers carve fjords.", citations: [], depth: "deep", confidence: "low" }));
+	const tools = new Map<string, any>();
+	const commands = new Map<string, any>();
+	const sent: string[] = [];
+	const nothing = () => {};
+	const env: NodeJS.ProcessEnv = { ...isolated(), DRSH_BIN: drsh, DEEP_RESEARCH_PI_RUNS: reports };
+	const was = { ...process.env };
+	Object.assign(process.env, env);
+	try {
+		extension({
+			getThinkingLevel: () => "high", registerTool: (t: any) => tools.set(t.name, t), on: nothing,
+			registerCommand: (name: string, c: any) => commands.set(name, c), registerMessageRenderer: nothing, appendEntry: nothing,
+			sendMessage: (m: { content: string }) => sent.push(m.content),
+		});
+		const ctx = { hasUI: false, sessionManager: { getBranch: () => [] }, ui: { notify: (text: string) => assert.fail(text) } };
+		// Both entry points give the same text.
+		const list = async (typed: string, params: object) => {
+			const text = (await tools.get("research_kb").execute("1", { action: "list", ...params }, undefined, undefined, ctx)).content[0].text as string;
+			await commands.get("research-kb").handler(typed, ctx);
+			assert.equal(sent.at(-1), text);
+			return text;
+		};
+		assert.equal(
+			await list("list --query glaciers --confidence high", { query: "glaciers", confidence: "high" }),
+			`No saved run under ${reports} matches the filters (query "glaciers", confidence high).`,
+		);
+		assert.ok((await list("list", {})).includes(file));
+		rmSync(join(reports, "run-1"), { recursive: true });
+		assert.equal(await list("list", {}), `No saved run under ${reports}.`);
+	} finally {
+		for (const k of Object.keys(env)) if (!(k in was)) delete process.env[k];
+		Object.assign(process.env, was);
+	}
 });
 
 // checkedRun is a finished run saved as drsh saves one, for a reshape.

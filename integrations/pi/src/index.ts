@@ -2924,7 +2924,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		// wrong type below that is still drsh's answer gone wrong, not a crash.
 		try {
 			if (r.action === "show") return showText(readKB<ShowResult>(res, "show"));
-			if (r.action === "list") return listText(readKB<ListResult>(res, "list"), r.state);
+			if (r.action === "list") return listText(readKB<ListResult>(res, "list"), r);
 			if (r.action === "check") return checkText(readKB<CheckResult>(res, "check"));
 			const found = readKB<SearchResult>(res, "search");
 			// /tree moved to another branch meanwhile: named and saved here,

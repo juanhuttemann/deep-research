@@ -622,13 +622,32 @@ export function checkText(res: CheckResult): string {
 	return cap(lines.join("\n"));
 }
 
+type ListFilter = Omit<KBList, "action" | "limit">;
+
+// listNote names the filters a list used besides the state, "" for none, by
+// the same tests kbArgs sends them.
+function listNote(f: ListFilter): string {
+	const on: string[] = [];
+	if (f.query?.trim()) on.push(`query "${f.query.replace(/\s+/g, " ").trim()}"`);
+	if (f.model?.trim()) on.push(`model "${f.model.trim()}"`);
+	if (f.mode) on.push(`mode ${f.mode}`);
+	if (f.confidence) on.push(`confidence ${f.confidence}`);
+	if (f.blocked) on.push("blocked");
+	return on.join(", ");
+}
+
 // listText is the saved runs as the model reads them, newest first, each with
 // the full path the tools that take a run need. Only whole runs that fit the
-// cap are shown: a path cut short is no path.
-export function listText(res: ListResult, state?: RunState): string {
+// cap are shown: a path cut short is no path. The filter is the one the list
+// was asked with: drsh's total counts only the runs that pass it, so without
+// it a filter that left none would read as an empty folder.
+export function listText(res: ListResult, filter: ListFilter = {}): string {
 	const note = unreadNote(res);
-	const kind = state ? `${state} run` : "run";
-	if (res.total === 0) return `No saved ${kind} under ${res.root}.${note ? ` But ${note}.` : ""}`;
+	const kind = filter.state ? `${filter.state} run` : "run";
+	if (res.total === 0) {
+		const by = listNote(filter);
+		return cap(`No saved ${kind} under ${res.root}${by ? ` matches the filters (${by})` : ""}.${note ? ` But ${note}.` : ""}`);
+	}
 	let n = res.runs.length;
 	while (n > 0 && listLines(res, n, kind, note).length > maxModelChars) n--;
 	return n > 0 ? listLines(res, n, kind, note) : `The saved runs under ${res.root} are too long to show: ${res.total} found.`;

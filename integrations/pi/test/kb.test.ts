@@ -476,7 +476,25 @@ test("a list reads as each run with its date, state, depth, quality and full pat
 	assert.match(text, /- Why ice\?\n  date unknown · stopped, can be resumed\n/);
 	assert.match(text, /5 older not shown\.\n\n1 saved file could not be read/);
 	assert.equal(listText({ ...res, runs: [], total: 0 }), "No saved run under /runs.");
-	assert.match(listText({ ...res, runs: [], total: 0, unread: 2 }, "failed"), /^No saved failed run under \/runs\. But 2 saved files could not be read/);
+	assert.match(listText({ ...res, runs: [], total: 0, unread: 2 }, { state: "failed" }), /^No saved failed run under \/runs\. But 2 saved files could not be read/);
+});
+
+test("a list its filters left empty says no run matches, not that the folder is empty", () => {
+	const none = { ...readKB<ListResult>(ok(listJSON()), "list"), runs: [], total: 0 };
+	for (const [filter, named] of [
+		[{ query: " blue\n ice " }, 'query "blue ice"'],
+		[{ model: "Atlas" }, 'model "Atlas"'],
+		[{ mode: "deep" }, "mode deep"],
+		[{ confidence: "high" }, "confidence high"],
+		[{ blocked: true }, "blocked"],
+		[{ query: "ice", model: "Atlas", mode: "deep", confidence: "high", blocked: true }, 'query "ice", model "Atlas", mode deep, confidence high, blocked'],
+	] as const) {
+		assert.equal(listText(none, filter), `No saved run under /runs matches the filters (${named}).`);
+		assert.equal(listText(none, { ...filter, state: "failed" }), `No saved failed run under /runs matches the filters (${named}).`);
+		assert.match(listText({ ...none, unread: 2 }, filter), /matches the filters \(.+\)\. But 2 saved files could not be read/);
+	}
+	// What kbArgs does not send is no filter.
+	assert.equal(listText(none, { query: " ", model: "", blocked: false }), "No saved run under /runs.");
 });
 
 test("a list too long for the model shows whole runs only, and counts the rest", () => {
