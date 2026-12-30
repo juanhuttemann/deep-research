@@ -122,6 +122,11 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <input type="search" id="run-model" placeholder="model" aria-label="Filter runs by model" autocomplete="off" spellcheck="false">
         <select id="run-mode" aria-label="Depth" autocomplete="off"><option value="">any depth</option></select>
         <select id="run-confidence" aria-label="Confidence" autocomplete="off"><option value="">any confidence</option></select>
+        <select id="run-period" aria-label="Date" autocomplete="off"><option value="">any date</option><option value="24h">last 24 hours</option><option value="7d">last 7 days</option><option value="30d">last 30 days</option><option value="custom">custom dates</option></select>
+        <span id="run-dates" class="run-dates" hidden>
+          <label>from <input type="date" id="run-since" max="9999-12-31" autocomplete="off"></label>
+          <label>to <input type="date" id="run-until" max="9999-12-31" autocomplete="off"></label>
+        </span>
         <button id="run-blocked" class="btn sm ghost" type="button" aria-pressed="false" title="Only runs with a conclusion or recommendation the fact-check blocked">blocked</button>
         <button id="run-incomplete" class="btn sm ghost" type="button" aria-pressed="false" title="Only runs that ended with an error">incomplete</button>
       </span>

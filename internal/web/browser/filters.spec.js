@@ -1,4 +1,4 @@
-// Recent runs' filters: model, depth, confidence, blocked and incomplete, asked of
+// Recent runs' filters: model, depth, confidence, date, blocked and incomplete, asked of
 // the server, which filters every saved run. Hermetic: the page's requests
 // are answered here, with invented runs.
 import { test, expect } from "@playwright/test";
@@ -6,9 +6,9 @@ import { pageHTML, staticFile } from "./page.js";
 
 const now = new Date().toISOString();
 const values = { modes: ["quick", "standard", "deep", "instant"], confidences: ["high", "medium", "low", "unchecked", "unknown"] };
-const reef = { name: "reef.json", modified: now, title: "Reef growth", model: "Lab/Atlas-1", number: 2, confidence: "low", blocked: 2, mode: "deep" };
-const dunes = { name: "dunes.json", modified: now, title: "Dune drift", confidence: "high", blocked: 0, mode: "deep" };
-const moss = { name: "moss.json", modified: now, title: "Moss on roofs", model: "Lab/Spruce" + "x".repeat(80), confidence: "low", mode: "quick", error: true };
+const reef = { name: "reef.json", modified: now, title: "Reef growth", model: "Lab/Atlas-1", number: 2, confidence: "low", blocked: 2, mode: "deep", day: "2026-03-10" };
+const dunes = { name: "dunes.json", modified: now, title: "Dune drift", confidence: "high", blocked: 0, mode: "deep", day: "2026-03-12" };
+const moss = { name: "moss.json", modified: now, title: "Moss on roofs", model: "Lab/Spruce" + "x".repeat(80), confidence: "low", mode: "quick", error: true, day: "2026-03-14" };
 const stopped = { name: "tides.ab12.partial.json", modified: now, interrupted: true };
 
 // serve answers as the server does; st.asked are the queries of the list,
@@ -33,11 +33,15 @@ async function serve(page) {
       const p = u.searchParams, q = (p.get("q") || "").toLowerCase();
       st.asked.push(p.toString());
       if (st.hold && st.hold.query === p.toString()) await st.hold.until;
+      const since = p.get("since") || "", until = p.get("until") || "9999";
+      if (since.includes("-") && since > until) return route.fulfill({ status: 400, body: `since ${since} is after until ${until}\n` });
       if (!p.size) return route.fulfill({ json: [...st.stopped, ...st.runs] });
       return route.fulfill({ json: st.runs.filter(r => r.title.toLowerCase().includes(q) &&
         (!p.get("model") || r.model?.toLowerCase().includes(p.get("model").toLowerCase())) &&
         (!p.get("mode") || r.mode === p.get("mode")) && (!p.get("confidence") || r.confidence === p.get("confidence")) &&
-        (!p.get("blocked") || r.blocked > 0) && (!p.get("incomplete") || r.error)) });
+        (!p.get("blocked") || r.blocked > 0) && (!p.get("incomplete") || r.error) &&
+        // The invented runs are older than any age the menu offers but 30 days.
+        (since.includes("-") || !since ? r.day >= since : since === "30d") && r.day <= until) });
     }
     case "/api/events": return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" });
     }
@@ -51,6 +55,9 @@ const titles = page => page.locator("#runs .saved .t");
 const model = page => page.locator("#run-model");
 const mode = page => page.getByRole("combobox", { name: "Depth" });
 const confidence = page => page.getByRole("combobox", { name: "Confidence" });
+const period = page => page.getByRole("combobox", { name: "Date" });
+const from = page => page.getByLabel("from", { exact: true });
+const to = page => page.getByLabel("to", { exact: true });
 const toggle = (page, name) => page.locator("#run-filters").getByRole("button", { name, exact: true });
 
 test("each filter asks the server, alone, together and with the search", async ({ page }) => {
@@ -138,6 +145,54 @@ test("Esc clears the search alone, and a return home clears the filters too", as
   await expect(mode(page).locator("option")).toHaveCount(5);
 });
 
+test("the date menu filters by an age or by custom dates, and a return home clears it", async ({ page }) => {
+  const st = await serve(page), list = page.locator("#runs .empty");
+  await expect(period(page).locator("option")).toHaveText(["any date", "last 24 hours", "last 7 days", "last 30 days", "custom dates"]);
+  await expect(from(page)).toBeHidden();
+  for (const [name, since] of [["last 24 hours", "24h"], ["last 7 days", "7d"]]) {
+    await period(page).selectOption(name);
+    await expect.poll(() => st.asked.at(-1)).toBe("since=" + since);
+    await expect(list).toHaveText("No runs match these filters.");
+  }
+  await expect(page.locator("#stopped li")).toHaveCount(1);
+  await period(page).selectOption("last 30 days");
+  await expect(titles(page)).toHaveCount(3);
+
+  // Custom dates filter nothing until one is given, and either is enough.
+  await period(page).selectOption("custom dates");
+  await expect.poll(() => st.asked.at(-1)).toBe("");
+  await from(page).fill("2026-03-11");
+  await expect(titles(page)).toHaveText(["Dune drift", "Moss on roofs"]);
+  await to(page).fill("2026-03-12");
+  await expect(titles(page)).toHaveText(["Dune drift"]);
+  expect(st.asked.at(-1)).toBe("since=2026-03-11&until=2026-03-12");
+  await from(page).fill("");
+  await expect(titles(page)).toHaveText(["Reef growth", "Dune drift"]);
+  await mode(page).selectOption("deep");
+  await confidence(page).selectOption("low");
+  await page.locator("#run-search").fill("reef");
+  await expect.poll(() => st.asked.at(-1)).toBe("q=reef&mode=deep&confidence=low&until=2026-03-12");
+  await expect(titles(page)).toHaveText(["Reef growth"]);
+
+  // Dates in the wrong order: the list says so, and correcting one recovers.
+  await from(page).fill("2026-03-13");
+  await expect(list).toHaveText("since 2026-03-13 is after until 2026-03-12");
+  await from(page).fill("2026-03-09");
+  await expect(titles(page)).toHaveText(["Reef growth"]);
+
+  await page.evaluate(() => show("home"));
+  await expect(titles(page)).toHaveCount(3);
+  expect(st.asked.at(-1)).toBe("");
+  await expect(period(page)).toHaveValue("");
+  await expect(from(page)).toBeHidden();
+  await period(page).selectOption("custom dates");
+  await expect(from(page)).toHaveValue("");
+  await expect(to(page)).toHaveValue("");
+  // Another choice puts the boxes away.
+  await period(page).selectOption("last 7 days");
+  await expect(to(page)).toBeHidden();
+});
+
 test("a late answer never replaces the list of a later filter, nor does Enter open it", async ({ page }) => {
   const st = await serve(page);
   let go;
@@ -188,7 +243,8 @@ for (const width of [1280, 390]) {
   test(`the filters fit a ${width}px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await serve(page);
-    for (const c of [model(page), mode(page), confidence(page), toggle(page, "blocked"), toggle(page, "incomplete")]) await expect(c).toBeVisible();
+    await period(page).selectOption("custom dates");
+    for (const c of [model(page), mode(page), confidence(page), period(page), from(page), to(page), toggle(page, "blocked"), toggle(page, "incomplete")]) await expect(c).toBeVisible();
     for (const note of await page.locator("#runs .when").all()) {
       expect(await note.evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
     }

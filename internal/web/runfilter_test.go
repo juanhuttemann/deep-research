@@ -110,6 +110,11 @@ func TestRunsRefuseUnknownFilters(t *testing.T) {
 		"confidence=great": `unknown confidence "great" (want high | medium | low | unchecked | unknown)`,
 		"blocked=maybe":    `unknown blocked "maybe" (want true | false)`,
 		"incomplete=2":     `unknown incomplete "2" (want true | false)`,
+		"since=lately":     `invalid since "lately" (want YYYY-MM-DD, an RFC 3339 time such as 2026-01-31T15:04:05Z, or an age such as 24h or 7d)`,
+		"until=2026-02-30": `invalid until "2026-02-30" (want YYYY-MM-DD, an RFC 3339 time such as 2026-01-31T15:04:05Z, or an age such as 24h or 7d)`,
+
+		"since=2026-03-11&until=2026-03-10": "since 2026-03-11 is after until 2026-03-10",
+		"since=1h&until=2h":                 "since 1h is after until 2h",
 	} {
 		resp, err := http.Get(url + "/api/runs?" + query)
 		if err != nil {
@@ -120,6 +125,67 @@ func TestRunsRefuseUnknownFilters(t *testing.T) {
 		if got := strings.TrimSpace(string(body)); resp.StatusCode != http.StatusBadRequest || got != want {
 			t.Errorf("%s = %d %q, want 400 %q", query, resp.StatusCode, got, want)
 		}
+	}
+}
+
+// since and until go by the time a run recorded, not its file's, over every
+// run in the directory, and combine with the search and the other filters.
+func TestRunsFilterByPeriod(t *testing.T) {
+	now := time.Now()
+	reports := fstest.MapFS{}
+	add := func(name, timestamp, fields string, modified time.Time) {
+		reports[name+".json"] = &fstest.MapFile{ModTime: modified, Data: []byte(
+			`{"version":"1","question":"About ` + name + `?",` + timestamp + `"depth":"deep",` + fields + `"report":"r","citations":[]}`)}
+	}
+	at := func(when time.Time) string { return `"timestamp":"` + when.Format(time.RFC3339Nano) + `",` }
+	day := func(d, hour, minute int) time.Time { return time.Date(2025, 3, d, hour, minute, 0, 0, time.Local) }
+	low := `"model":"Lab/Atlas","confidence":"low","error":"timed out","analysis":{"conclusions":[{"statement":"a","blocked":"c1"}]},`
+	add("first", at(day(9, 23, 59)), low, now.Add(-100*time.Hour))
+	add("second", at(day(10, 0, 0)), low, now.Add(-101*time.Hour))
+	add("third", at(day(10, 23, 59)), `"confidence":"high",`, now.Add(-102*time.Hour))
+	add("fresh", at(now.Add(-time.Hour)), "", now.Add(-103*time.Hour))
+	add("undated", "", "", now.Add(-104*time.Hour))
+	for i := range 60 {
+		add(fmt.Sprintf("filler-%02d", i), at(day(1, 12, 0)), "", now.Add(-time.Duration(i)*time.Minute))
+	}
+	reports["stopped.ab12.partial.json"] = &fstest.MapFile{ModTime: now.Add(time.Minute), Data: sampleCheckpointJSON}
+	s := New(context.Background(), reports, nil)
+	s.RunFilters = RunFilters{Modes: []string{"quick", "deep"}, Confidences: []string{"high", "low"}}
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+
+	utc := func(when time.Time) string { return when.UTC().Format(time.RFC3339) }
+	for _, c := range []struct {
+		query string
+		want  []string
+	}{
+		{"since=2025-03-10&until=2025-03-10", []string{"second", "third"}},
+		{"since=%202025-03-09%20&until=2025-03-10", []string{"first", "second", "third"}},
+		{"since=2025-03-10", []string{"second", "third", "fresh"}},
+		{"since=" + utc(day(9, 23, 59)) + "&until=" + utc(day(10, 0, 0)), []string{"first", "second"}},
+		{"since=24h", []string{"fresh"}},
+		{"since=7d&until=", []string{"fresh"}},
+		{"since=7d&until=2h", nil},
+		{"until=2025-02-01", nil},
+		{"since=2025-03-09&q=second", []string{"second"}},
+		{"since=2025-03-09&confidence=high", []string{"third"}},
+		{"since=2025-03-10&q=about&model=atlas&mode=deep&confidence=low&blocked=true&incomplete=true", []string{"second"}},
+		{"since=2025-03-10&mode=quick", nil},
+	} {
+		var names []string
+		for _, r := range listRuns(t, srv.URL+"/api/runs?"+c.query) {
+			names = append(names, strings.TrimSuffix(r.Name, ".json"))
+		}
+		if !slices.Equal(names, c.want) {
+			t.Errorf("%s = %v, want %v", c.query, names, c.want)
+		}
+	}
+	if got := listRuns(t, srv.URL+"/api/runs?until=2025-03-01"); len(got) != 50 {
+		t.Errorf("until=2025-03-01 lists %d runs, want 50", len(got))
+	}
+	// Empty bounds are none: the full list, its checkpoint too.
+	if got := listRuns(t, srv.URL+"/api/runs?since=&until=%20"); len(got) != 50 || !got[0].Interrupted {
+		t.Errorf("empty bounds list %d runs, want the full list of 50", len(got))
 	}
 }
 

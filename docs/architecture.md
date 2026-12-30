@@ -335,6 +335,7 @@ API, because their tools are Go functions.
 | `internal/kb` | offline search over saved runs |
 | `internal/limit` | the rate limiter and its saved limits |
 | `internal/live` | the event files that let `serve` watch runs started elsewhere |
+| `internal/period` | the dates, times and ages that bound a list of runs |
 | `internal/replay` | `--trace`, `--replay`, checkpoints and `--resume` |
 | `internal/setup` | the setup screens; they return choices and save nothing |
 | `internal/store` | the run history |
@@ -357,7 +358,7 @@ The terminal and the serve page show a run the same way.
 Imports go one way only:
 
 ```
-cli → { agent, auth, catalog, config, kb, limit, live, replay, setup, store, ui, update, web }
+cli → { agent, auth, catalog, config, kb, limit, live, period, replay, setup, store, ui, update, web }
 config → { agent, auth, catalog, tools }
 setup → { auth, catalog }
 replay → agent
@@ -366,11 +367,11 @@ ui → { agent, compute, tools }
 agent → { limit, tools }
 kb → tools
 tools → limit
-web → live
+web → { live, period }
 ```
 
-`auth`, `catalog`, `compute`, `limit`, `live` and `update` import nothing else
-from this module. `tools` must not import `agent`, and sequencing must not
+`auth`, `catalog`, `compute`, `limit`, `live`, `period` and `update` import
+nothing else from this module. `tools` must not import `agent`, and sequencing must not
 move into `agent`.
 
 **`kb`** treats the run files as the evidence. Its SQLite index is a cache

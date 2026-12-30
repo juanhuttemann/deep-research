@@ -21,6 +21,9 @@ function ago(iso) {
 }
 const RUN_TEXT = { q: "run-search", model: "run-model" };
 const RUN_MENUS = { mode: "run-mode", confidence: "run-confidence" };
+// The dates of the period menu's "custom dates", which shows their boxes. Its
+// other values are ages, sent as since.
+const RUN_DATES = { since: "run-since", until: "run-until" };
 const RUN_SWITCHES = { blocked: "run-blocked", incomplete: "run-incomplete" };
 // runQuery is the search and filters as /api/runs takes them, "" for the
 // full list.
@@ -31,12 +34,17 @@ function runQuery() {
     if (value) p.set(key, value);
   }
   for (const [key, id] of Object.entries(RUN_MENUS)) if ($(id).value) p.set(key, $(id).value);
+  const period = $("run-period").value;
+  if (period === "custom") {
+    for (const [key, id] of Object.entries(RUN_DATES)) if ($(id).value) p.set(key, $(id).value);
+  } else if (period) p.set("since", period);
   for (const [key, id] of Object.entries(RUN_SWITCHES)) if ($(id).getAttribute("aria-pressed") === "true") p.set(key, "true");
   return p.toString();
 }
 function clearRunQuery() {
   for (const id of Object.values(RUN_TEXT)) $(id).value = "";
-  for (const id of Object.values(RUN_MENUS)) $(id).value = "";
+  for (const id of [...Object.values(RUN_MENUS), "run-period", ...Object.values(RUN_DATES)]) $(id).value = "";
+  $("run-dates").hidden = true;
   for (const id of Object.values(RUN_SWITCHES)) $(id).setAttribute("aria-pressed", "false");
 }
 // loadRunFilters fills the menus with the values the server filters by, once:
@@ -84,7 +92,14 @@ let runsSeq = 0, runsShown = null, fullSeq = 0;
 async function loadRuns() {
   const ul = $("runs"), query = runQuery(), seq = ++runsSeq, full = query ? 0 : ++fullSeq;
   try {
-    const all = await (await fetch("/api/runs" + (query ? "?" + query : ""))).json();
+    const r = await fetch("/api/runs" + (query ? "?" + query : ""));
+    if (r.status === 400) {
+      // A filter it refuses, such as dates in the wrong order: it says which.
+      const why = (await r.text()).trim();
+      if (seq === runsSeq) { runsShown = keepRun = null; ul.replaceChildren(el("li", "empty", why)); }
+      return;
+    }
+    const all = await r.json();
     if (full && full === fullSeq) drawFull(all);
     if (seq !== runsSeq) return;
     const runs = all.filter(r => !r.interrupted);
@@ -200,7 +215,11 @@ for (const id of Object.values(RUN_TEXT)) {
 }
 // A filter asks at once, taking along a search still waiting on its last key.
 function filterRuns() { clearTimeout(runsTimer); loadRuns(); }
-for (const id of Object.values(RUN_MENUS)) $(id).onchange = filterRuns;
+for (const id of [...Object.values(RUN_MENUS), ...Object.values(RUN_DATES)]) $(id).onchange = filterRuns;
+$("run-period").onchange = () => {
+  $("run-dates").hidden = $("run-period").value !== "custom";
+  filterRuns();
+};
 for (const id of Object.values(RUN_SWITCHES)) $(id).onclick = () => {
   $(id).setAttribute("aria-pressed", String($(id).getAttribute("aria-pressed") !== "true"));
   filterRuns();

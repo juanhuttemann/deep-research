@@ -148,10 +148,11 @@ invariants:
   "Asking about a finished run"): its tools change the report only through
   the editor, which owns the file names, the history and the stale check,
   and never rewrites the run's own files.
-- Layering: `cli` → {agent, config, kb, limit, live, replay, store, ui, web}; `web` → `live`; `kb` → `tools`; `replay` → `agent`;
+- Layering: `cli` → {agent, config, kb, limit, live, period, replay, store, ui, web}; `web` → {`live`, `period`}; `kb` → `tools`; `replay` → `agent`;
   `store` → `agent`; `ui` → {`agent`, `compute`, `tools`}; `agent` → {`limit`, `tools`}; `tools`
   → `limit`, otherwise standalone HTTP clients; `limit` is the stdlib-only
-  AIMD limiter and its saved-limits store; `compute` is the pure arithmetic and charts. Don't import upward.
+  AIMD limiter and its saved-limits store; `compute` is the pure arithmetic and charts;
+  `period` is the stdlib-only parser of the dates and ages runs are listed by. Don't import upward.
 - Config precedence is env > the config dir's `config.yaml` > embedded
   defaults (the config dir is `$DEEP_RESEARCH_CONFIG_DIR` or the user
   config dir, never the working directory; repo `config/` is only the

@@ -384,14 +384,15 @@ func isNonEmptyObjectArray(raw json.RawMessage) bool {
 
 // quality is a finished run's model, confidence and how many of its conclusions
 // and recommendations the fact-check blocked, mirroring ui.QualityIn (web
-// stays decoupled from ui), with its depth tier and whether it ended with an
-// error, for a filter. blocked is nil without an analysis to count.
+// stays decoupled from ui), with its depth tier, the time it recorded and
+// whether it ended with an error, for a filter. blocked is nil without an analysis to count.
 type quality struct {
 	model      string
 	confidence string
 	blocked    *int
 	depth      string
 	incomplete bool
+	recorded   time.Time // zero when the file has none
 }
 
 // runQuality reads name's quality. It is read only for the runs sent, or for
@@ -449,6 +450,11 @@ func (q *quality) apply(key string, raw json.RawMessage) {
 		// `drsh list` has it. The key comes after depth.
 		if q.depth == "" && string(raw) == "true" {
 			q.depth = "instant"
+		}
+	case "timestamp":
+		var at time.Time
+		if json.Unmarshal(raw, &at) == nil {
+			q.recorded = at
 		}
 	case "error":
 		e, _ := decodeJSONString(raw)

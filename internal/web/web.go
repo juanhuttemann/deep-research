@@ -774,9 +774,10 @@ func numberRuns(out []run) {
 // With q it lists only the finished runs holding every word of q, as
 // /resume's picker keeps them, searched over the whole directory before the
 // cut to 50: a filter in the page would never see a run past the cut. model, mode,
-// confidence, blocked and incomplete filter the same way (runFilter).
+// confidence, blocked, incomplete, since and until filter the same way
+// (runFilter).
 func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
-	filter, err := parseRunFilter(r.URL.Query(), s.RunFilters)
+	filter, err := parseRunFilter(r.URL.Query(), s.RunFilters, time.Now())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

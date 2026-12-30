@@ -221,7 +221,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .empty { padding: 8px 1ch; color: var(--dim); list-style: none; }
 .runs-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 2ch; }
 .run-filters { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 1ch; }
-.run-filters[hidden] { display: none; }
+.run-dates { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px 1ch; color: var(--dim); }
+.run-filters[hidden], .run-dates[hidden] { display: none; }
 .run-filters select { padding: 1px 1ch; }
 .runs-head .run-filters input { width: 16ch; max-width: 100%; }
 .runs-head h2 { flex: 1; }

@@ -721,9 +721,13 @@ full report address and `opened` says whether the browser opened it.
   Enter part of its name in **model** (`GET /api/runs?model=…`) to match
   it in any case. Runs without a recorded model are skipped while this
   filter is active. The filters cover all runs and combine with the search
-  and each other, including depth, confidence, **blocked** and **incomplete**
-  (`mode=`, `confidence=`, `blocked=true`, `incomplete=true`), with the values
-  and meaning of [`drsh list`](#list)'s flags. Interrupted runs keep their own
+  and each other, including depth, confidence, date, **blocked** and
+  **incomplete** (`mode=`, `confidence=`, `since=`, `until=`, `blocked=true`,
+  `incomplete=true`), with the values and meaning of [`drsh list`](#list)'s
+  flags. The date menu offers the last 24 hours, 7 days or 30 days, or
+  **custom dates**, where either box may stay empty. It goes by when the run
+  was made, so the age in a row can differ: that restarts when you ask
+  the run a question. Interrupted runs keep their own
   list, which neither changes. Returning to the start screen clears the
   search and filters.
   **delete** removes a run's folder (files you added by hand stay) and its
