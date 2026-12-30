@@ -256,13 +256,18 @@ drsh -p "QUESTION" --plan-only > plan.json   # one model request
 drsh --plan plan.json --jsonl --reports "$dir" > "$dir/events.jsonl"
 ```
 
+Put `--domains`, and `--revisit` with its `--kb`, on the first command, the
+one with `--plan-only`: the plan keeps the sites and pages, and the second
+command refuses those flags. To request images, pass `--images on` there too,
+or set `report.images` to `true` in the plan.
+
 `--plan` carries its own question, tier, follow-up setting
-(`no_follow_ups`), report shape (`report`) and clarifications, so it takes
-no `-p` (`--prompt`), `--replay`, `--mode`, `--sources`, `--depth`,
-`--plan-only`, `--topics`, `--no-follow-ups`, `--format`, `--words`,
-`--pages`, `--tables`, `--images`, `--clarify`, `--clarify-only` or `--answers`.
-To request images, pass `--images on` with `--plan-only` or set
-`report.images` to `true` in the plan.
+(`no_follow_ups`), report shape (`report`), sites, pages to revisit and
+clarifications, so it takes no `-p` (`--prompt`), `--mode`, `--sources`,
+`--depth`, `--topics`, `--no-follow-ups`, `--format`, `--words`, `--pages`,
+`--tables`, `--images`, `--domains`, `--revisit`, `--clarify`,
+`--clarify-only`, `--answers`, `--plan-only`, `--replay`, `--resume` or
+`--resume-latest`.
 
 A `--jsonl` run asks no clarifying questions. When the question is
 ambiguous (which market, product, period or audience) and the user can
@@ -375,8 +380,15 @@ and offer to resume after about ten minutes: only the failed searches run
 again, and the model phases run once more (`doctor`'s budget line gives
 their count).
 
-`--resume` takes no `-p`, `--plan`, `--mode`, `--sources` or `--domains`;
-the checkpoint carries them. The `done` line names it in `checkpoint`
+The checkpoint carries the confirmed plan and its settings, so `--resume` and
+`--resume-latest` take no `-p` (`--prompt`), `--mode`, `--sources`,
+`--depth`, `--topics`, `--no-follow-ups`, `--format`, `--words`, `--pages`,
+`--tables`, `--images`, `--domains`, `--revisit`, `--clarify`,
+`--clarify-only`, `--answers`, `--plan`, `--plan-only`, `--refine` or
+`--replay`. Whether the report has images also comes from the checkpoint: a
+resume cannot turn them on or off.
+
+The `done` line names the checkpoint in `checkpoint`
 (drsh 0.30.0 and newer; with an older one, look for `*.partial.json` in the
 reports directory). A run stopped before its plan was confirmed has no
 checkpoint: run it again. Stopping a run with SIGINT (`kill -INT`) ends it

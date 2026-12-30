@@ -1561,6 +1561,59 @@ func TestSkillFlagsExist(t *testing.T) {
 	}
 }
 
+// TestSkillListsEveryRefusedFlag keeps the skill's lists of what --plan and
+// --resume refuse equal to the CLI's. The lists had fallen behind it, so an
+// agent following them put --domains on a --plan run, which failed.
+func TestSkillListsEveryRefusedFlag(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(skillDir, "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := strings.Join(strings.Fields(string(raw)), " ")
+	root := New(func() (Deps, error) { return Deps{}, nil })
+	for _, tc := range []struct {
+		list  string   // what the skill's list follows, up to its full stop
+		flags []string // the flags it is about
+	}{
+		{"so it takes no ", []string{"plan"}},
+		{"so `--resume` and `--resume-latest` take no ", []string{"resume", "resume-latest"}},
+	} {
+		_, rest, ok := strings.Cut(skill, tc.list)
+		if !ok {
+			t.Errorf("SKILL.md has no list after %q", tc.list)
+			continue
+		}
+		list, _, _ := strings.Cut(rest, ".")
+		var listed []string
+		for _, m := range regexp.MustCompile("`--([a-z-]+)`").FindAllStringSubmatch(list, -1) {
+			listed = append(listed, m[1])
+		}
+		slices.Sort(listed)
+		for _, name := range tc.flags {
+			// The other flags of the same list are its subject, not in it.
+			want := slices.DeleteFunc(refusedBeside(root, name), func(f string) bool { return slices.Contains(tc.flags, f) })
+			if !slices.Equal(listed, want) {
+				t.Errorf("SKILL.md lists as refused beside --%s:\n%v\nthe CLI refuses:\n%v", name, listed, want)
+			}
+		}
+	}
+}
+
+// refusedBeside is the flags cobra refuses beside name, sorted, whichever of
+// the two the exclusion was declared under.
+func refusedBeside(root *cobra.Command, name string) []string {
+	var out []string
+	for _, group := range root.Flags().Lookup(name).Annotations["cobra_annotation_mutually_exclusive"] {
+		for _, f := range strings.Fields(group) {
+			if f != name {
+				out = append(out, f)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // hasFlag reports whether the root command or any subcommand, at any
 // depth, defines name, as its own flag or one its subcommands inherit
 // (drsh kb's --json and --reports).
