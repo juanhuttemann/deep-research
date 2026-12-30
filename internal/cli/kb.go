@@ -740,12 +740,12 @@ func verdictKeys(raw json.RawMessage) []bool {
 // headStops are keys after which a head holds nothing a check reads, in
 // the order ui and replay write them: a run's sources, pages and timeline,
 // a checkpoint's searches. Reading on would read megabytes to learn
-// nothing. A file whose keys so far are not in the writer's order (an
-// older schema, a hand edit) may hold one it needs further on, so it is
-// read to the end: slower, never wrong. A file whose keys do come in the
-// writer's order is taken as the writer's: a key added after its stop by
-// hand (an "error" after the sources) is not seen. The check is advice,
-// and reading every file whole to rule that out would read every page.
+// nothing. A file whose keys so far are not in the writer's order, or lack
+// one the writer always writes (an older schema, a hand edit), may hold one
+// it needs further on, so it is read to the end: slower, never wrong. Any
+// other file is taken as the writer's: a "title", "error" or
+// "reshaped_from" moved after its stop is not seen, as most runs have none
+// and reading on for them would read every page of nearly every run.
 var headStops = map[string]bool{"citations": true, "pages": true, "passages": true,
 	"sub_agent_notes": true, "timeline": true, "searches": true}
 
@@ -754,6 +754,14 @@ var headStops = map[string]bool{"citations": true, "pages": true, "passages": tr
 var (
 	metaOrder  = keyOrder(reflect.TypeFor[ui.Meta]())
 	traceOrder = keyOrder(reflect.TypeFor[replay.Trace]())
+)
+
+// runAlways and checkpointAlways are the keys the writers put before the
+// first of headStops in every file (see runHead.whole for "analysis").
+var (
+	runAlways = []string{"version", "question", "timestamp", "depth", "model", "confidence",
+		"tokens", "sources", "executive_summary", "report"}
+	checkpointAlways = []string{"version", "question", "mode", "plan"}
 )
 
 func keyOrder(t reflect.Type) map[string]int {
@@ -776,7 +784,13 @@ type runHead struct {
 	ReshapedFrom                            *ui.ReshapeSource
 	// Read raw, so a value of another shape is left out, never a reason
 	// to skip the run: they are what a check shows of it, not what it is.
-	Model, Depth, Confidence, Analysis json.RawMessage
+	Model, Depth, Confidence, Analysis, Instant json.RawMessage
+}
+
+// whole reports whether seen has every key such a run is saved with before
+// its sources. Only an instant or a failed run has no analysis.
+func (h *runHead) whole(seen map[string]bool) bool {
+	return hasAll(seen, runAlways) && (seen["analysis"] || h.Error != "" || string(h.Instant) == "true")
 }
 
 type checkpointHead struct {
@@ -797,9 +811,9 @@ func readHead(r io.Reader, checkpoint bool) (kb.Head, error) {
 	var h runHead
 	fields := map[string]any{"question": &h.Question, "title": &h.Title, "report": &h.Report,
 		"error": &h.Error, "timestamp": &h.Timestamp, "version": &h.Version,
-		"reshaped_from": &h.ReshapedFrom, "model": &h.Model, "depth": &h.Depth, "confidence": &h.Confidence, "analysis": &h.Analysis}
+		"reshaped_from": &h.ReshapedFrom, "model": &h.Model, "depth": &h.Depth, "confidence": &h.Confidence, "analysis": &h.Analysis, "instant": &h.Instant}
 	capture := map[string]json.RawMessage{}
-	seen, mistyped, err := decodeHead(dec, metaOrder, fields, capture, "question", "report")
+	seen, mistyped, err := decodeHead(dec, metaOrder, fields, capture, h.whole)
 	switch {
 	case err != nil:
 		return kb.Head{}, err
@@ -843,7 +857,8 @@ func depthIn(raw json.RawMessage) string {
 
 func readCheckpointHead(dec *json.Decoder) (kb.Head, error) {
 	var h checkpointHead
-	seen, mistyped, err := decodeHead(dec, traceOrder, map[string]any{"question": &h.Question, "title": &h.Title, "plan": &h.Plan}, nil, "question", "plan")
+	whole := func(seen map[string]bool) bool { return hasAll(seen, checkpointAlways) }
+	seen, mistyped, err := decodeHead(dec, traceOrder, map[string]any{"question": &h.Question, "title": &h.Title, "plan": &h.Plan}, nil, whole)
 	switch {
 	case err != nil:
 		return kb.Head{}, err
@@ -860,10 +875,10 @@ func readCheckpointHead(dec *json.Decoder) (kb.Head, error) {
 // capturing raw values for helperKeys into capture, and returns the keys it
 // read and, by key, why a field's value could not be decoded: what such a
 // file is depends on its other keys, so it reads on.
-// It stops at the first of headStops once every
-// key in need is read and every key so far came in order (the writer's);
-// otherwise it reads on.
-func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, capture map[string]json.RawMessage, need ...string) (seen map[string]bool, mistyped map[string]error, err error) {
+// It stops at the first of headStops once whole says the keys read are all
+// the writer puts before it and every key so far came in order (the
+// writer's); otherwise it reads on.
+func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, capture map[string]json.RawMessage, whole func(seen map[string]bool) bool) (seen map[string]bool, mistyped map[string]error, err error) {
 	invalid := func(err error) error { return kb.Rejected(kb.SkipInvalidJSON, err) }
 	if tok, err := dec.Token(); err != nil {
 		return nil, nil, invalid(err)
@@ -882,7 +897,7 @@ func decodeHead(dec *json.Decoder, order map[string]int, fields map[string]any, 
 		at, known := order[key]
 		ordered = ordered && known && at > last
 		last = at
-		if headStops[key] && ordered && hasAll(seen, need) {
+		if headStops[key] && ordered && whole(seen) {
 			return seen, mistyped, nil
 		}
 		// A value cut short or malformed is not JSON; one of the wrong type

@@ -1178,6 +1178,11 @@ network.
     [`drsh list`](#list). A stopped run's date is when its checkpoint was last
     written. Runs with no date are left out.
 
+  `check` and `list` read each run's `.json` up to its sources, not its saved
+  pages. A file whose keys are in another order, or that lacks one every run
+  has before them, such as `model`, is read whole. If only its `title`,
+  `error` or `reshaped_from` was moved after the sources, that key is not seen.
+
 The index lives in the user cache directory (`~/.cache/deep-research/kb/`,
 honouring `$XDG_CACHE_HOME`; `~/Library/Caches/deep-research/kb/` on macOS;
 `%LOCALAPPDATA%\deep-research\kb` on Windows). It copies all saved text

@@ -9,6 +9,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - The deep-research skill and `docs/usage.md` now say that `--plan-only` with images on can make one or two model requests for the vision check besides the planner's, and none once a pass is cached.
 - `docs/usage.md` now says that `drsh update` and `drsh update --check` print the status line first, and "What's new:" after it only when there is a newer release.
 - `docs/usage.md` now says that the terminal brief shows only the corrected question, and that the plan's review in `drsh serve` also marks what you typed.
+- `drsh kb list` and `drsh kb check` now read a run's model, tier, confidence, date and blocked count when its `.json` has them after the sources, as a file rewritten by another program can. They were shown as missing, and a filter on one left the run out.
 
 ## [0.97.0] - 2026-12-30
 

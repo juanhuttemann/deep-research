@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -498,15 +499,106 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // A check reads each file's head, not its pages: megabytes per run, read
 // for nothing. A run as ui writes it is read up to its citations.
 func TestKBCheckReadsOnlyTheHead(t *testing.T) {
-	m := sidecar()
-	m.Pages = map[string]string{"https://ice.example/fjord": strings.Repeat("ice ", 1<<20)}
-	r := &countingReader{r: bytes.NewReader(mustJSON(t, m))}
-	h, err := readHead(r, false)
-	if err != nil || h.Question != m.Question || h.Title != m.Title || h.State != kb.StateComplete || !h.RunDate.Equal(m.Timestamp) {
-		t.Errorf("head = %+v (%v)", h, err)
+	full := sidecar()
+	full.Model = "vendor/Atlas-2"
+	full.Pages = map[string]string{"https://ice.example/fjord": strings.Repeat("ice ", 1<<20)}
+	// These two are saved with no analysis, which is no sign of a reordering.
+	instant, failed := full, full
+	instant.Instant, instant.Analysis = true, nil
+	failed.Error, failed.Analysis = "the analysis failed", nil
+	for name, m := range map[string]ui.Meta{"full": full, "instant": instant, "failed": failed} {
+		r := &countingReader{r: bytes.NewReader(mustJSON(t, m))}
+		h, err := readHead(r, false)
+		state := kb.StateComplete
+		if m.Error != "" {
+			state = kb.StateFailed
+		}
+		if err != nil || h.Question != m.Question || h.Title != m.Title || h.State != state || !h.RunDate.Equal(m.Timestamp) {
+			t.Errorf("%s: head = %+v (%v)", name, h, err)
+		}
+		if r.n > 64<<10 {
+			t.Errorf("%s: read %d bytes of a %d-byte run, want its head only", name, r.n, len(mustJSON(t, m)))
+		}
 	}
-	if r.n > 64<<10 {
-		t.Errorf("read %d bytes of a %d-byte run, want its head only", r.n, len(mustJSON(t, m)))
+	tr := replay.Trace{Version: 1, Question: "q", Mode: "standard", Plan: []agent.SubTopic{{Name: "a"}},
+		Searches: []replay.Search{}, Pages: full.Pages}
+	r := &countingReader{r: bytes.NewReader(mustJSON(t, tr))}
+	if _, err := readHead(r, true); err != nil || r.n > 64<<10 {
+		t.Errorf("checkpoint: read %d bytes (%v), want its head only", r.n, err)
+	}
+}
+
+// moveLast is v's JSON with key written after every other one.
+func moveLast(t *testing.T, v any, key string) []byte {
+	t.Helper()
+	var raw map[string]json.RawMessage
+	data := mustJSON(t, v)
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatal(err)
+	}
+	member := append(append(mustJSON(t, key), ':'), raw[key]...)
+	at := bytes.Index(data, member)
+	if raw[key] == nil || at < 0 {
+		t.Fatalf("no %s in %s", key, data)
+	}
+	// With its comma: no key moved here is the last.
+	rest := append(slices.Clone(data[:at]), data[at+len(member)+1:]...)
+	return slices.Concat(rest[:len(rest)-1], []byte(","), member, []byte("}"))
+}
+
+// savedRuns is what kb list, or kb check with a question, lists of root.
+func savedRuns(t *testing.T, root string, args ...string) []kb.Asked {
+	t.Helper()
+	var res struct{ Runs []kb.Asked }
+	out, _, err := kbRun(t, append([]string{args[0], "--reports", root, "--json"}, args[1:]...)...)
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil {
+		t.Fatalf("%q: %v\n%s", args, err, out)
+	}
+	return res.Runs
+}
+
+// rootWith is a reports directory holding data as its one run.
+func rootWith(t *testing.T, data []byte) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// A run whose file had its model, or another key every run has, after its
+// sources was listed without it, and a filter on it passed the run over:
+// the keys before the sources came in the writer's order, so nothing after
+// them was read.
+func TestKBListReadsKeysMovedAfterTheSources(t *testing.T) {
+	run := sidecar()
+	run.Model, run.Depth, run.Confidence = "vendor/Atlas-2", "deep", "high"
+	run.Analysis = &agent.Analysis{Conclusions: []agent.Recommendation{{Blocked: "not supported"}}}
+	filters := [][]string{{"--model", "TLAS"}, {"--mode", "deep"}, {"--confidence", "high"}, {"--blocked"}, {"--since", "2026-02-01"}}
+	plain := rootWith(t, mustJSON(t, run))
+	wantList, wantCheck := savedRuns(t, plain, "list"), savedRuns(t, plain, "check", run.Question)
+	if len(wantList) != 1 || len(wantCheck) != 1 || wantList[0].Model == nil || wantList[0].Blocked == nil || *wantList[0].Blocked != 1 {
+		t.Fatalf("in the writer's order: list %+v, check %+v", wantList, wantCheck)
+	}
+	for _, key := range []string{"model", "depth", "confidence", "timestamp", "analysis"} {
+		root := rootWith(t, moveLast(t, run, key))
+		if got := savedRuns(t, root, "list"); !reflect.DeepEqual(got, wantList) {
+			t.Errorf("%s last: list = %+v, want %+v", key, got, wantList)
+		}
+		if got := savedRuns(t, root, "check", run.Question); !reflect.DeepEqual(got, wantCheck) {
+			t.Errorf("%s last: check = %+v, want %+v", key, got, wantCheck)
+		}
+		for _, f := range filters {
+			if got := savedRuns(t, root, append([]string{"list"}, f...)...); len(got) != 1 {
+				t.Errorf("%s last: %q lists %d runs, want 1", key, f, len(got))
+			}
+		}
+	}
+	// A short file by another program, its model after its sources.
+	root := rootWith(t, []byte(`{"version":"1","question":"How do glaciers form?","report":"Snow compacts.","citations":[],"model":"vendor/Atlas-2"}`))
+	if got := savedRuns(t, root, "list", "--model", "TLAS"); len(got) != 1 {
+		t.Errorf("short file: --model lists %d runs, want 1", len(got))
 	}
 }
 
@@ -532,7 +624,9 @@ func TestKBCheckHeadShapes(t *testing.T) {
 		`{"question":`:                                                 kb.SkipInvalidJSON,
 		// Cut short after its head: a check stops before what is missing
 		// (a save is atomic, so only a hand edit leaves one).
-		`{"question":"q","report":"r","citations":[]`: kb.StateComplete,
+		`{"version":"1","question":"q","timestamp":"2026-03-01T10:00:00Z","depth":"deep","model":"m","confidence":"high","tokens":1,"sources":1,"executive_summary":"s","report":"r","analysis":{},"citations":[]`: kb.StateComplete,
+		// Without the keys every run has, it is read on, to where it breaks off.
+		`{"question":"q","report":"r","citations":[]`: kb.SkipInvalidJSON,
 	} {
 		h, err := readHead(strings.NewReader(in), false)
 		if got := cmpStr(rejectReason(err), h.State); got != want {
@@ -579,6 +673,10 @@ func TestKBCheckReadsARecordedCheckpoint(t *testing.T) {
 	h, err := readHead(bytes.NewReader(mustJSON(t, tr)), true)
 	if err != nil || h.Question != "q" || h.Title != "t" {
 		t.Errorf("checkpoint head = %+v (%v)", h, err)
+	}
+	h, err = readHead(strings.NewReader(`{"question":"q","plan":[{"name":"a"}],"searches":[],"title":"t"}`), true)
+	if err != nil || h.Title != "t" {
+		t.Errorf("title after the searches: head = %+v (%v)", h, err)
 	}
 	for in, want := range map[string]string{
 		`{}`: kb.SkipNotARun, `{"question":"q","plan":[]}`: kb.SkipNotARun, `{"question":"q"}`: kb.SkipNotARun,
