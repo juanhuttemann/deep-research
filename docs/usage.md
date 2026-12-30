@@ -920,7 +920,9 @@ sources and confidence. It is saved as `<name>-2` and so on, in its own
 folder, with `reshaped_from`, and listed as a run of the question. Saved edits are not
 carried over. It also writes a report for a run whose report call failed.
 Refused for instant runs, unanalyzed runs and runs with no page text.
-`/reshape` at `ask ▸` does the same (`--pages` or `/reshape detailed 10p`).
+`/reshape` at `ask ▸` does the same: alone it asks for the format, words,
+pages and tables in turn, or type them after it without flags, `10p` meaning
+10 pages (`/reshape detailed 10p`, `/reshape brief 400 none`).
 
 ## `export`
 
