@@ -12,6 +12,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh config`, `drsh doctor` and run messages no longer show the password of an address pasted as a `model_fallback` model without `http://`, or with a comma in the password. An entry that can be part of such an address is called by its position in the unknown-provider error.
 - When a `model_fallback` provider has no stored key and an address was pasted as its model, the error and `drsh doctor` no longer show the address, which could hold a password or token. They say to correct the model instead.
 - `drsh login --keep-model` no longer replaces the key runs use when their `custom` or `ollama` address comes from the environment or `config.yaml`. It refuses and saves nothing, as it did for a model picked with `drsh login`.
+- `drsh audit` and `/audit` in a terminal keep their colours when a long page address wraps, and a revisited page's address continues in its own column.
 
 ## [0.94.0] - 2026-12-29
 

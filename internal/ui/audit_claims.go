@@ -119,11 +119,11 @@ var quoteTags = map[string][2]string{
 func (w *auditWriter) passage(p MetaPassage) {
 	w.line(6, "“"+p.Quote+"”", nil)
 	tag := quoteTags[w.quoteState(p)]
-	s := w.tone(tag[0], tag[1])
+	page := ""
 	if p.Page != "" {
-		s += w.t.dim(" · " + p.Page)
+		page = " · " + p.Page
 	}
-	w.raw(8, s)
+	w.tagged(8, tag[1], w.toner(tag[0]), page, w.t.dim)
 }
 
 func (w *auditWriter) quoteState(p MetaPassage) string {
@@ -186,7 +186,7 @@ func (w *auditWriter) sources() {
 		if !c.Cited {
 			addr += " · not cited in the report"
 		}
-		w.raw(4, w.t.dim(addr))
+		w.line(4, addr, w.t.dim)
 	}
 }
 
@@ -240,8 +240,7 @@ func (w *auditWriter) revisit(r RevisitOutcome) {
 	if r.Code != "" {
 		label += " (" + OneLine(r.Code) + ")"
 	}
-	pad := strings.Repeat(" ", max(sourceTagWidth-dispWidth(label), 1))
-	w.raw(2, w.tone(tag[0], label)+pad+OneLine(r.URL))
+	w.revisitRow(label, w.toner(tag[0]), OneLine(r.URL))
 	if r.ReadURL != "" {
 		w.line(4, "now at "+r.ReadURL, w.t.dim)
 	}
@@ -257,6 +256,26 @@ func (w *auditWriter) revisit(r RevisitOutcome) {
 	if why != "" {
 		w.line(4, why, nil)
 	}
+}
+
+// revisitRow writes a revisit's outcome and the page's address beside it. An
+// address too long for the row continues in its own column; one with too
+// little room there for a readable piece of it wraps under the outcome.
+func (w *auditWriter) revisitRow(label string, paint func(string) string, url string) {
+	const indent, minRoom = 2, 20
+	pad := strings.Repeat(" ", max(sourceTagWidth-dispWidth(label), 1))
+	row := indent + dispWidth(label+pad)
+	// An outcome with a code can be wider than its field, so the first line
+	// may have less room than the ones under it.
+	first, rest := w.width-row-1, w.width-indent-sourceTagWidth-1
+	if w.width <= 0 || dispWidth(url) <= first || first < minRoom {
+		w.tagged(indent, label, paint, pad+url, nil)
+		return
+	}
+	head := wrapWords(url, first)[0]
+	lines := append([]string{head}, wrapWords(strings.TrimPrefix(url, head), rest)...)
+	hang := "\n" + strings.Repeat(" ", indent+sourceTagWidth)
+	w.sb.WriteString(strings.Repeat(" ", indent) + paint(label) + pad + strings.Join(lines, hang) + "\n")
 }
 
 // searches are the analysis's follow-up queries, which were never run.

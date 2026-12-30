@@ -202,6 +202,106 @@ func TestAuditWrapsASourceTitleUnderItself(t *testing.T) {
 	}
 }
 
+// auditAddresses is a run whose every page address is too long for a
+// terminal of 80 columns.
+func auditAddresses() (*Meta, string) {
+	long := "https://kettles.example/" + strings.Repeat("boil", 20)
+	return &Meta{
+		Question: "Which kettle boils fastest?",
+		Analysis: &agent.Analysis{Claims: []agent.Claim{{ID: "c1", Text: "Kettle A is fast.", Status: "supported"}}},
+		FactCheck: &agent.FactCheckResult{Verdicts: []agent.Verdict{
+			{ID: "c1", Status: "supported"},
+		}},
+		Passages:  []MetaPassage{{Page: long, Quote: "boiled in 3:00"}},
+		Pages:     map[string]string{long: "Another text."},
+		Citations: []MetaCitation{{Title: "Kettle A review", URL: long, Status: "degraded"}},
+		Revisits: []RevisitOutcome{
+			{URL: long, Outcome: RevisitRefused, Code: "challenge"},
+			{URL: long, Outcome: RevisitGone},
+			{URL: "https://a.example/x", Outcome: RevisitRead},
+		},
+	}, long
+}
+
+// A row with an address too long for the terminal was wrapped as plain text:
+// a revisit's outcome, a quote's mark and a source's address lost their
+// colours, and the revisited address its column.
+func TestAuditKeepsColoursAndColumnsOfLongAddresses(t *testing.T) {
+	m, long := auditAddresses()
+	th := Theme{Enabled: true}
+	got := AuditText(m, AuditOptions{Width: 80, Color: true})
+	hang := "\n" + strings.Repeat(" ", 22)
+	notCited := long[75:] + " · not cited in the report"
+	for name, want := range map[string]string{
+		"an outcome wider than its field": "\n  " + th.red("✗ Refused (challenge)") + " " + long[:55] + hang + long[55:] + "\n",
+		"an outcome in its field":         "\n  " + th.red("✗ Gone") + strings.Repeat(" ", 14) + long[:57] + hang + long[57:] + "\n",
+		"a short address":                 "\n  " + th.green("✓ Read") + strings.Repeat(" ", 14) + "https://a.example/x\n",
+		"a source's address":              "\n    " + th.dim(long[:75]) + "\n    " + th.dim(notCited) + "\n",
+		"a quote's mark": "\n        " + th.red("✗ Quote not found in search snippet") + th.dim(" ·") +
+			"\n        " + th.dim(long[:71]) + "\n        " + th.dim(long[71:]) + "\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%s: the audit lacks %q:\n%q", name, want, got)
+		}
+	}
+}
+
+// No row passes the terminal's edge, and each keeps the colour of every piece
+// of its tag. The sweep starts at the narrowest terminal with room for a
+// source's title beside its tag.
+func TestAuditLongAddressesFitTheTerminal(t *testing.T) {
+	m, long := auditAddresses()
+	for width := 24; width <= 160; width++ {
+		got := AuditText(m, AuditOptions{Width: width, Color: true})
+		plain := stripANSI(got)
+		for _, l := range strings.Split(plain, "\n") {
+			if dispWidth(l) >= width {
+				t.Errorf("line of %d columns in a terminal of %d: %q", dispWidth(l), width, l)
+			}
+		}
+		if n := strings.Count(strings.Join(strings.Fields(plain), ""), long); n != 4 {
+			t.Errorf("width %d: %d of 4 addresses are whole:\n%s", width, n, plain)
+		}
+		for _, mark := range []string{"✗ Refused", "✗ Gone", "✗ Quote"} {
+			if !strings.Contains(got, cRed+mark) {
+				t.Errorf("width %d: %q lost its colour:\n%q", width, mark, got)
+			}
+		}
+	}
+	// Narrower still, the rows with an address fit.
+	for width := 12; width < 24; width++ {
+		w := newAuditWriter(m, AuditOptions{Width: width, Color: true})
+		w.passage(m.Passages[0])
+		w.line(4, long, w.t.dim)
+		w.revisit(m.Revisits[0])
+		for _, l := range strings.Split(stripANSI(w.sb.String()), "\n") {
+			if dispWidth(l) >= width {
+				t.Errorf("line of %d columns in a terminal of %d: %q", dispWidth(l), width, l)
+			}
+		}
+	}
+	// A mark wrapped over two lines is painted on both.
+	if got := AuditText(m, AuditOptions{Width: 40, Color: true}); !strings.Contains(got, "        "+(Theme{Enabled: true}).red("snippet")+(Theme{Enabled: true}).dim(" ·")) {
+		t.Errorf("the second line of a quote's mark lost its colour:\n%q", got)
+	}
+}
+
+// Without a width, as through a pipe, each address stays on its row.
+func TestAuditPipedKeepsLongAddressesOnOneLine(t *testing.T) {
+	m, long := auditAddresses()
+	got := AuditText(m, AuditOptions{})
+	for _, want := range []string{
+		"\n  ✗ Refused (challenge) " + long + "\n",
+		"\n  ✗ Gone              " + long + "\n",
+		"\n    " + long + " · not cited in the report\n",
+		"\n        ✗ Quote not found in search snippet · " + long + "\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the piped audit lacks %q:\n%s", want, got)
+		}
+	}
+}
+
 // The completion card gives the run's confidence, which only the report's
 // files had.
 func TestCompletionCardShowsConfidence(t *testing.T) {

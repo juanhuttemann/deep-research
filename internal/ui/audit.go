@@ -89,7 +89,7 @@ func (w *auditWriter) line(indent int, s string, paint func(string) string) {
 	pad := strings.Repeat(" ", indent)
 	lines := []string{OneLine(s)}
 	if w.width > 0 {
-		lines = wrapWords(s, max(w.width-indent-1, 20))
+		lines = wrapWords(s, max(w.width-indent-1, 1))
 	}
 	for _, l := range lines {
 		if paint != nil {
@@ -108,6 +108,34 @@ func (w *auditWriter) raw(indent int, s string) {
 		return
 	}
 	w.sb.WriteString(strings.Repeat(" ", indent) + s + "\n")
+}
+
+// tagged writes a tag and what follows it on the same row, each in its own
+// paint (rest's nil for none). A row too wide for the terminal is wrapped as
+// one text, and the tag keeps its paint over as many lines as it takes.
+func (w *auditWriter) tagged(indent int, tag string, paint func(string) string, rest string, restPaint func(string) string) {
+	if restPaint == nil {
+		restPaint = func(s string) string { return s }
+	}
+	lines := []string{tag + rest}
+	if w.width > 0 && indent+dispWidth(tag+rest) >= w.width {
+		tag = OneLine(tag)
+		lines = wrapWords(tag+rest, max(w.width-indent-1, 1))
+	}
+	pad := strings.Repeat(" ", indent)
+	for _, l := range lines {
+		// The tag's part of this line, then what follows it.
+		n := min(len(tag), len(l))
+		head, tail := l[:n], l[n:]
+		tag = strings.TrimPrefix(tag[n:], " ")
+		if head != "" {
+			head = paint(head)
+		}
+		if tail != "" {
+			tail = restPaint(tail)
+		}
+		w.sb.WriteString(pad + head + tail + "\n")
+	}
 }
 
 func (w *auditWriter) heading(title string, n int, note string) {
@@ -335,6 +363,11 @@ func (w *auditWriter) tone(tone, s string) string {
 		return w.t.red(s)
 	}
 	return w.t.gray(s)
+}
+
+// toner is tone as a paint for line and tagged.
+func (w *auditWriter) toner(tone string) func(string) string {
+	return func(s string) string { return w.tone(tone, s) }
 }
 
 // verdictMarks are the page's VERDICT marks and tones; the words are
