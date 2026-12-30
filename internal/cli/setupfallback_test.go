@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,9 +33,11 @@ func fallbackEnv(t *testing.T) (dir string) {
 	return dir
 }
 
+// setModelFallback saves list unchecked: most of these backups are on hosted
+// providers.
 func setModelFallback(t *testing.T, list string) (string, error) {
 	t.Helper()
-	return runLoginCLI(t, "", "setup", "model", "--fallback", list)
+	return runLoginCLI(t, "", "setup", "model", "--fallback", list, "--no-check")
 }
 
 // configFiles is each file of dir with its content.
@@ -198,5 +201,96 @@ func TestSetupModelFallbackWarnsOfAnOverride(t *testing.T) {
 	writeSetupFile(t, dir, ".env", "DEEP_RESEARCH_MODEL_FALLBACK=google-ai-studio\n")
 	if out, err := setModelFallback(t, "nvidia"); err != nil || !strings.Contains(out, filepath.Join(dir, ".env")) {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// TestSetupModelFallbackChecksBeforeSaving: a backup that could not answer was
+// saved, and a run was the first to find out.
+func TestSetupModelFallbackChecksBeforeSaving(t *testing.T) {
+	const refused = "check failed, nothing saved (--no-check saves without it)"
+	for _, c := range []struct {
+		name, key, list string
+		says            []string // no refusal among them: it is saved
+	}{
+		{"answers", "k", "custom:served", []string{"✓ fallback custom: served via 127.0.0.1 answers"}},
+		{"rejected key", "stale", "custom:served", []string{"✗ fallback custom: ", refused}},
+		{"model not listed", "k", "custom:absent", []string{"✗ fallback custom: absent", refused}},
+		{"unreadable key", "k", "custom:served, nvidia", []string{"✓ fallback custom: served", "✗ fallback nvidia: stored key", refused}},
+	} {
+		// Under a variable too, the list checked is the one being saved.
+		for _, env := range []string{"", "google-ai-studio"} {
+			t.Run(c.name+"/"+env, func(t *testing.T) {
+				dir := fallbackEnv(t)
+				t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", env)
+				base, hits := modelServer(t, func() string { return "k" })
+				storeKeyIn(t, dir, catalog.Custom, c.key, base)
+				writeSetupFile(t, dir, "config.yaml", "concurrency: 2\n")
+				before := configFiles(t, dir)
+				out, err := runLoginCLI(t, "", "setup", "model", "--fallback", c.list)
+				if err != nil {
+					out += err.Error()
+				}
+				for _, want := range c.says {
+					if !strings.Contains(out, want) {
+						t.Errorf("output lacks %q:\n%s", want, out)
+					}
+				}
+				if hits.Load() == 0 {
+					t.Error("the backup was not asked")
+				}
+				if strings.Contains(out, "overrides") != (env != "") || strings.Contains(out, "drsh doctor --only model") {
+					t.Errorf("output:\n%s", out)
+				}
+				fails := strings.Contains(strings.Join(c.says, ""), refused)
+				if (err != nil) != fails {
+					t.Errorf("err = %v", err)
+				}
+				if fails && !maps.Equal(before, configFiles(t, dir)) {
+					t.Error("a failed check saved something")
+				}
+				if !fails && !strings.Contains(readConfig(t, dir), `model_fallback: "`+c.list+`"`) {
+					t.Errorf("not saved:\n%s", readConfig(t, dir))
+				}
+			})
+		}
+	}
+}
+
+// With --no-check, and for off, no server is asked and no key's command runs.
+func TestSetupModelFallbackWithoutACheck(t *testing.T) {
+	for _, c := range []struct {
+		saved string
+		args  []string
+	}{
+		{"custom:absent", []string{"custom:absent", "--no-check"}},
+		{"off", []string{"off"}},
+		{"off", []string{"none"}},
+		{"off", []string{"off", "--no-check"}},
+	} {
+		dir := fallbackEnv(t)
+		ran := filepath.Join(t.TempDir(), "ran")
+		base, hits := modelServer(t, func() string { return "k" })
+		storeKeyIn(t, dir, catalog.Custom, keyCommand(ran), base)
+		writeSetupFile(t, dir, "config.yaml", "model_fallback: custom:served\n")
+		out, err := runLoginCLI(t, "", append([]string{"setup", "model", "--fallback"}, c.args...)...)
+		if err != nil {
+			t.Errorf("%q: %v\n%s", c.args, err, out)
+		}
+		if _, err := os.Stat(ran); err == nil || hits.Load() != 0 {
+			t.Errorf("%q: something was checked", c.args)
+		}
+		if !strings.Contains(readConfig(t, dir), `model_fallback: "`+c.saved+`"`) {
+			t.Errorf("%q: not saved:\n%s", c.args, readConfig(t, dir))
+		}
+		if strings.Contains(out, "drsh doctor --only model") != (c.saved != "off") {
+			t.Errorf("%q: output:\n%s", c.args, out)
+		}
+	}
+}
+
+func TestSetupModelNoCheckNeedsFallback(t *testing.T) {
+	fallbackEnv(t)
+	if _, err := runLoginCLI(t, "", "setup", "model", "--no-check"); err == nil || !strings.Contains(err.Error(), "--no-check goes with --fallback") {
+		t.Errorf("err = %v", err)
 	}
 }

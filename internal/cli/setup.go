@@ -63,10 +63,14 @@ func setupModelCmd() *cobra.Command {
 			if cmd.Flags().Changed("fallback") {
 				return scriptedModelFallback(cmd)
 			}
+			if cmd.Flags().Changed("no-check") {
+				return errors.New("--no-check goes with --fallback; without it, setup model asks before saving a backup whose check failed")
+			}
 			return runSetup(cmd, sections{model: true})
 		},
 	}
 	cmd.Flags().String("fallback", "", "for a script: backup providers to try, in order, when the model's fails (model_fallback), comma-separated, each a provider or provider:model with its key stored already (drsh login --keep-model); off for none")
+	cmd.Flags().Bool("no-check", false, "with --fallback: save without checking the backups (offline)")
 	return cmd
 }
 

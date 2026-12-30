@@ -137,8 +137,8 @@ max_cost_usd: 0
 # google-ai-studio, nvidia:moonshotai/kimi-k3.1-pro), or custom:model for the
 # server your custom key was stored for. Store each provider's key
 # with "drsh login --keep-model", which leaves your model as it is;
-# "drsh setup model --fallback <list>" then checks and writes this line. Unset
-# (or "off"), no backup provider is called.
+# "drsh setup model --fallback <list>" then checks each one and writes this
+# line. Unset (or "off"), no backup provider is called.
 # model_fallback: nvidia,google-ai-studio
 # The program drsh runs inside, when it answers drsh's model calls on its own
 # local endpoint (the Pi extension sets Pi through DEEP_RESEARCH_HARNESS).

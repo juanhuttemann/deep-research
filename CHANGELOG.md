@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh setup model --fallback` checks each backup before saving, with the free check of `drsh doctor --only model`. If one fails it exits with an error and saves nothing; the new `--no-check` saves without checking.
+
 ## [0.97.0] - 2026-12-30
 
 - `drsh kb search --since` and `--until` keep the search to sources of runs from a period, with the same dates, times and ages as `drsh kb list`. The Knowledge Base drawer in `drsh serve` has the date menu of Recent runs, and `GET /api/kb/search` takes `since` and `until`.
