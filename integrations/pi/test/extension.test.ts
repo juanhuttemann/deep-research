@@ -4089,13 +4089,41 @@ test("a drsh that does not print its caps has them shown as configured", async (
 	});
 });
 
-test("the settings screen says a dollar cap cannot stop a run on a Pi model", async () => {
-	await capsRun({ FAKE_MAX_COST: "2" }, async (f) => {
-		const { ctx, screens } = screenCtx(f.ctx, []);
-		const reg = { find: () => model, hasConfiguredAuth: () => true, streamSimple: fakeStream(() => ({ text: "x" })) };
-		await f.tools.get("deep_research")!.execute("1", { question: "q", model: "testprov/test-model" }, undefined, undefined, { ...ctx, modelRegistry: reg });
-		assert.equal(capRows(screens[0])[1], "max cost: $2.00 (configured) · cannot stop a run on this model");
-	});
+test("the settings screen says a dollar cap cannot stop the run only where it cannot, and why", async () => {
+	const priced = { ...model, cost: { ...model.cost, input: 1, output: 2 } };
+	const note = " · cannot stop a run on this model";
+	for (const [env, m, want, help] of [
+		[{}, model, note, /no known price/],
+		[{}, priced, "", /deliver what it gathered: Enter to change it$/m],
+		[{ FAKE_HARNESS_COSTS: "none" }, priced, note, /drsh update/],
+		[{ FAKE_HARNESS_COSTS: "none" }, model, note, /no known price/],
+	] as const) {
+		await capsRun({ FAKE_MAX_COST: "2", ...env }, async (f) => {
+			const { ctx, screens } = screenCtx(f.ctx, []);
+			const reg = { find: () => m, hasConfiguredAuth: () => true, streamSimple: fakeStream(() => ({ text: "x" })) };
+			const what = `${JSON.stringify(env)}, input at ${m.cost.input}`;
+			const r = await f.tools.get("deep_research")!.execute("1", { question: "q", model: "testprov/test-model", max_cost_usd: 2 }, undefined, undefined, { ...ctx, modelRegistry: reg });
+			assert.equal(capRows(screens[0])[1], `max cost: $2.00 · agent${want}`, what);
+			// The bridge tells drsh the same thing the screen told the user.
+			assert.equal(/^Tell the user about their spending cap/.test(r.content[0].text), m === model, what);
+
+			// Why, in the row's help, which only the terminal's menu shows.
+			let screen = "";
+			const ui = {
+				...ctx.ui,
+				custom: <T>(factory: (tui: unknown, theme: Theme, kb: unknown, done: (r: T) => void) => SettingsMenu) =>
+					new Promise<T>((resolve) => {
+						const menu = factory(undefined, plain, getKeybindings(), resolve);
+						const at = () => menu.render(400).some((l) => l.trim().startsWith("→ max cost:"));
+						for (let i = 0; i < 30 && !at(); i++) menu.handleInput("\x1b[B");
+						screen = menu.render(400).map((l) => l.trim()).join("\n");
+						menu.handleInput("\x1b");
+					}),
+			};
+			await f.tools.get("deep_research")!.execute("2", { question: "q", model: "testprov/test-model", max_cost_usd: 2 }, undefined, undefined, { ...ctx, mode: "tui", ui, modelRegistry: reg });
+			assert.match(screen, help, what);
+		});
+	}
 });
 
 test("caps typed with /research skip the settings screen and reach every step", async () => {

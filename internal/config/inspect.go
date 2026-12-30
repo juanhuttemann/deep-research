@@ -173,6 +173,7 @@ func configKeys() []configKey {
 		{key: "harness", kind: kindExact, value: func(c Config) any { return c.Harness }},
 		{key: "upstream_endpoint", kind: kindAddress, value: func(c Config) any { return tools.SafeAddress(c.UpstreamEndpoint) }},
 		{key: "upstream_transport", kind: kindExact, value: func(c Config) any { return c.UpstreamTransport }},
+		{key: "harness_costs", read: readBool, value: func(c Config) any { return c.HarnessCosts }},
 
 		{key: "search_engine", group: GroupSearch, value: func(c Config) any { return c.Search().Engine }},
 		{key: "search_fallback", group: GroupSearch, kind: kindList, value: func(c Config) any { return nonNil(c.Fallbacks()) }, same: sameFallbacks},

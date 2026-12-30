@@ -20,7 +20,7 @@ import { auditArgs, auditClaims, auditSources, auditText, auditUsage, parseAudit
 import { Refs, kbArgs, listLimit, listText, parseList, parseSearch, readKB, rereadPositions, rereadTargets, shownPages, searchText, unreadNote, showText, runModes, runConfidences, runStates, type KBList, type KBRequest, type ListResult, type RunState, type SearchResult, type ShowResult, checkText, earlierLines, type CheckResult } from "./kb.ts";
 import { askChoices, askDefault, askExceptions, askHelp, askLabels, footerLabels, readAskFirst, requestsConfirmationChange, skips, startScreen, stepAskFirst, writeAskFirst, type AskFirst } from "./confirm.ts";
 import { checkAnswers, clip, maxAnswerChars, maxAnswers, maxRevisits, type Answer, type NewRun } from "./args.ts";
-import { capList, capsFromParams, capValue, capWords, parseCaps, raisesCap, readCap, setCaps, unpricedCap, type Caps } from "./caps.ts";
+import { capList, capsFromParams, capValue, capWords, hasPrice, oldCap, parseCaps, parseHarnessCosts, raisesCap, readCap, setCaps, unpricedCap, type Caps } from "./caps.ts";
 import { startBridge, type Bridge } from "./bridge.ts";
 import { optedOut, parseRunPages, RunPages, watchCommand, watchEnv, watchNeeds } from "./watch.ts";
 import { canAddToPath, findDrsh, installCommand, installedBin, installerSaid, runInstaller } from "./install.ts";
@@ -256,6 +256,8 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	let configuredCaps: Caps = {};
 	// runPages is whether this drsh has a page for one run to watch.
 	let runPages = false;
+	// harnessCosts is whether this drsh counts the costs Pi reports.
+	let harnessCosts = false;
 	// pages is the drsh serve behind /research-watch, and watched the run
 	// going with the UI: searching is whether it got past its questions and
 	// plan, before which drsh shows nothing of it.
@@ -377,6 +379,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			settings = parseSettings(r.stdout);
 			configuredCaps = parseCaps(r.stdout);
 			runPages = parseRunPages(r.stdout);
+			harnessCosts = parseHarnessCosts(r.stdout);
 			loadError = "";
 			missing = false;
 			// Wherever drsh first answers (the session's start, /research,
@@ -711,9 +714,24 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	}
 
 	// onPiModel says whether a run, on named or else the user's choice, is
-	// answered by one of Pi's models, whose price drsh does not know.
+	// answered by one of Pi's models.
 	function onPiModel(named: string | undefined): boolean {
 		return named !== undefined || choice.kind !== "drsh";
+	}
+
+	// uncapped is why a dollar cap cannot stop a run, on named or else the
+	// user's choice; undefined when it can, or when drsh itself says (its own
+	// model). A model Pi cannot use answers no run: resolveModel says why.
+	function uncapped(ctx: ExtensionContext, named: string | undefined): string | undefined {
+		let model: Model<Api> | undefined;
+		try {
+			model = resolveModel(ctx, named).model;
+		} catch {
+			return undefined;
+		}
+		if (!model) return undefined;
+		if (!hasPrice(model, ctx.modelRegistry)) return unpricedCap;
+		return harnessCosts ? undefined : oldCap;
 	}
 
 	// defaultModelLabel is the model a run gets with none named: the
@@ -737,6 +755,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 		const bridge = await startBridge({
 			model,
+			priced: hasPrice(model, ctx.modelRegistry),
 			session: pi.getThinkingLevel(),
 			signal,
 			stream: (m, c, o) => ctx.modelRegistry.streamSimple(m, c, o),
@@ -1071,7 +1090,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		props.max_cost_usd = Type.Optional(
 			Type.Number({
 				minimum: 0,
-				description: `Stop the run's model calls once its estimated cost reaches this many US dollars, and deliver what it gathered. It cannot stop a run on one of Pi's models, whose price drsh does not know: offer max_tokens there. ${capped}`,
+				description: `Stop the run's model calls once its estimated cost reaches this many US dollars, and deliver what it gathered. It cannot stop a run on a model with no known price (a local one) or one a subscription pays for: offer max_tokens there. ${capped}`,
 			}),
 		);
 		return Type.Object({ ...props, ...settingParams(s, describe) });
@@ -2076,9 +2095,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			// is the row's, the agent's beside it.
 			return eff[x.key] === asked ? `${row} · agent` : `${row} · agent asked ${valueLabel(x, asked)}`;
 		};
-		// unenforced is a dollar cap in force that cannot stop the run: said on
-		// its row, which is on the screen wherever the cursor is.
-		const unenforced = () => ((caps.max_cost_usd || configuredCaps.max_cost_usd) ?? 0) > 0 && onPiModel(model);
+		// unenforced is why a dollar cap in force cannot stop the run: that it
+		// cannot is said on its row, which is on the screen wherever the
+		// cursor is, and why in the row's help.
+		const unenforced = () => (((caps.max_cost_usd || configuredCaps.max_cost_usd) ?? 0) > 0 ? uncapped(ctx, model) : undefined);
 		const capRow = (c: (typeof capList)[number]) => {
 			const agent = o.agentRun && o.caps[c.key] && !capsTouched.has(c.key) ? " · agent" : "";
 			return `${c.label}: ${capValue(c, caps, configuredCaps)}${agent}${c.key === "max_cost_usd" && unenforced() ? " · cannot stop a run on this model" : ""}`;
@@ -2109,7 +2129,10 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			if (row === modelRow) return "The model that answers the run's calls, through Pi: Enter to pick another for this run";
 			if (row === revisitRow) return "Pages from earlier runs the run reads again, live, before searching: Enter to choose which. Start approves the ones ticked";
 			const c = cap(row);
-			if (c) return `${c.help}: Enter to change it${c.key === "max_cost_usd" && unenforced() ? `. ${unpricedCap}` : ""}`;
+			if (c) {
+				const why = c.key === "max_cost_usd" ? unenforced() : undefined;
+				return `${c.help}: Enter to change it${why ? `. ${why}` : ""}`;
+			}
 			if (!x) return "The only sites the run reads: Enter to change them, one per line, or empty them for any site";
 			const v = effective(s, values)[x.key];
 			const note = x.choices.find((c) => c.value === v)?.note;

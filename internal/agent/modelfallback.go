@@ -238,9 +238,16 @@ func (a *impl) activeEndpointModel(ctx context.Context) (baseURL, model string) 
 	return a.baseURL, a.model
 }
 
+// onPrimary is whether ctx's attempt goes to the configured model, not to a
+// model_fallback one.
+func onPrimary(ctx context.Context) bool {
+	ma := modelAttemptOf(ctx)
+	return ma == nil || ma.target.primary
+}
+
 func (a *impl) activePricing(ctx context.Context, viaAPI bool) Pricing {
-	if ma := modelAttemptOf(ctx); ma != nil && !ma.target.primary {
-		return ma.target.pricing
+	if !onPrimary(ctx) {
+		return modelAttemptOf(ctx).target.pricing
 	}
 	return a.pricingFor(viaAPI)
 }

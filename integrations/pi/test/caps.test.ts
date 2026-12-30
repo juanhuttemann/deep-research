@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { capList, capsFromParams, capValue, capWords, parseCaps, raisesCap } from "../src/caps.ts";
+import { capList, capsFromParams, capValue, capWords, hasPrice, parseCaps, parseHarnessCosts, raisesCap, type SignIns } from "../src/caps.ts";
 import { initialState, reduce } from "../src/events.ts";
 import { progressLines } from "../src/render.ts";
 import { completions, parseCommandArgs } from "../src/settings.ts";
-import { plain, settings } from "./helpers.ts";
+import { model, plain, settings } from "./helpers.ts";
 
 const s = settings();
 const [tokens, cost] = capList;
@@ -66,4 +66,24 @@ test("drsh's word that a dollar cap may not stop the run stays in the live view"
 	let state = reduce(initialState(), { type: "info", phase: "Plan", code: "unpriced-cap", detail });
 	state = reduce(state, { type: "phase", phase: "Research" });
 	assert.ok(progressLines({ question: "q", stage: "run", state }, plain).includes(`! ${detail}`));
+});
+
+test("a dollar cap holds only a model whose calls cost money Pi knows of", () => {
+	const at = (provider: string, input: number, tiers?: unknown) => ({ ...model, provider, cost: { input, output: input, cacheRead: 0, cacheWrite: 0, tiers } }) as typeof model;
+	const key: SignIns = { isUsingOAuth: () => false, getProvider: () => ({ auth: { oauth: { isSubscription: true } } }) };
+	const oauth = (isSubscription?: boolean): SignIns => ({ isUsingOAuth: () => true, getProvider: () => ({ auth: { oauth: { isSubscription } } }) });
+	assert.equal(hasPrice(at("anthropic", 3), key), true, "an API key");
+	assert.equal(hasPrice(at("local", 0), key), false, "no price");
+	assert.equal(hasPrice(at("p", 0, [{ inputTokensAbove: 1000, input: 1, output: 2, cacheRead: 0, cacheWrite: 0 }]), key), true, "priced past a length");
+	assert.equal(hasPrice(at("anthropic", 3), oauth(true)), false, "a subscription sign-in");
+	assert.equal(hasPrice(at("other", 3), oauth()), true, "a sign-in that is no subscription");
+	assert.equal(hasPrice(at("other", 3), { isUsingOAuth: () => true }), false, "not known: the cap is not trusted");
+	for (const plan of ["kimi-coding", "opencode-go", "zai", "zai-coding-cn"]) {
+		assert.equal(hasPrice(at(plan, 3), key), false, `${plan} is a plan, by API key too`);
+	}
+});
+
+test("a drsh that does not say it counts Pi's costs does not", () => {
+	assert.equal(parseHarnessCosts('{"harness_costs":true}'), true);
+	assert.equal(parseHarnessCosts('{"settings":[]}'), false);
 });

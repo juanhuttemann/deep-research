@@ -393,6 +393,7 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.Harness = pick("harness", "", "")
 	cfg.UpstreamEndpoint = pick("upstream_endpoint", "", "")
 	cfg.UpstreamTransport = pick("upstream_transport", "", "")
+	cfg.HarnessCosts = v.GetBool("harness_costs")
 	// Where a key from the environment or config.yaml goes: the endpoint
 	// they name, not the one login chose.
 	cfg.fallback = map[string]fallbackKey{
@@ -711,6 +712,7 @@ func load(keys storedKeys) (Config, error) {
 	v.SetDefault("update_check", true)
 	v.SetDefault("fullscreen", true)
 	v.SetDefault("live_runs", false)
+	v.SetDefault("harness_costs", false)
 	v.SetDefault("pdf_font", []string{})
 	v.SetDefault("max_tokens", 0)
 	v.SetDefault("max_cost_usd", 0)

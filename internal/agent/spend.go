@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -13,7 +14,8 @@ import (
 // does not know the catalog, only the price. The zero value is a price
 // nobody knows (a subscription, a custom endpoint, a model the catalog does
 // not list or lists at 0, which is free and unknown alike there). OpenCode
-// Go reports the charges to its balance in each answer instead.
+// Go reports the charges to its balance in each answer instead, and a
+// harness may report each call's cost (Config.HarnessCosts).
 type Pricing struct {
 	InPer1M  float64
 	OutPer1M float64
@@ -90,7 +92,7 @@ const OpenCodeCapNotice = "max_cost_usd counts OpenCode Go's reported balance ch
 func (c Config) costNote() string {
 	reported := c.Provider != "claude" && openCodeGo(c.OpenAIBaseURL)
 	subscription := c.Provider == "claude" && useClaudeCode(c)
-	priced := c.Pricing.Known() && !subscription && !reported
+	priced := c.harnessCosts() || c.Pricing.Known() && !subscription && !reported
 	if c.Provider != "claude" {
 		for _, fb := range c.ModelFallbacks {
 			if openCodeGo(fb.BaseURL) {
@@ -125,7 +127,7 @@ func (a *impl) Spending() Spending {
 	defer a.costMu.Unlock()
 	unpricedFB := a.modelChain != nil && a.modelChain.hasUnpricedFallback()
 	reportedFB := a.modelChain != nil && a.modelChain.hasReportedFallback()
-	priced := a.pricingNow().Known() && !unpricedFB && !reportedFB
+	priced := (a.harnessCosts || a.pricingNow().Known()) && !unpricedFB && !reportedFB
 	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget,
 		Priced: priced, ReportedCost: a.reportedCost || reportedFB}
 }
@@ -148,6 +150,20 @@ func (a *impl) pricingFor(viaAPI bool) Pricing {
 		return Pricing{}
 	}
 	return a.pricing
+}
+
+// harnessCost is what a harness says an answer cost: usage.cost, in US
+// dollars. The harness knows its provider's cached and tiered rates, and
+// the billed amount where the provider gives one. 0 is a free call, or one
+// it could not price.
+func harnessCost(raw any) float64 {
+	var usage struct {
+		Cost float64 `json:"cost"`
+	}
+	if json.Unmarshal([]byte(rawUsage(raw)), &usage) != nil {
+		return 0
+	}
+	return usage.Cost
 }
 
 // price adds usd, an attempt's cost, to the run's, and returns it; zero

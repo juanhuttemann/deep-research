@@ -474,6 +474,8 @@ func validateDoctorFlags(cmd *cobra.Command, only, pdf string, domains bool) err
 // max_tokens and max_cost_usd are the configured spending caps, 0 for none.
 // run_pages says that serve can open a page on one run for the program that
 // started it: a build of the tree has no version to tell that by.
+// harness_costs says that this drsh counts the costs a harness reports, so
+// that a dollar cap can stop a run on the harness's model.
 func settingsCmd(load func() (Deps, error)) *cobra.Command {
 	return &cobra.Command{
 		Use:   "settings",
@@ -495,8 +497,10 @@ func settingsCmd(load func() (Deps, error)) *cobra.Command {
 				MaxCostUSD     float64  `json:"max_cost_usd"`
 				// Whether this drsh has serve --managed and POST /api/open.
 				RunPages bool `json:"run_pages"`
+				// Whether this drsh reads DEEP_RESEARCH_HARNESS_COSTS.
+				HarnessCosts bool `json:"harness_costs"`
 			}{ui.Settings(defaultSettings(d.Config)), d.Config.SearchSource(), d.Config.Fallbacks(),
-				d.Config.Budget.MaxTokens, d.Config.Budget.MaxCostUSD, true})
+				d.Config.Budget.MaxTokens, d.Config.Budget.MaxCostUSD, true, true})
 		},
 	}
 }

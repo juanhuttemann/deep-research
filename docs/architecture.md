@@ -211,7 +211,9 @@ therefore ends the way it started.
 `cli` looks up the model's price in the cached provider catalog and passes it
 to `agent`, which never imports `catalog`. A price of zero means unknown, and
 every surface then shows no cost rather than $0.00. OpenCode Go has no list
-price, so its cost comes from the billing fields in its responses.
+price, so its cost comes from the billing fields in its responses. A harness
+that sets `harness_costs` (the Pi extension's bridge) reports each call's cost
+as `usage.cost`, which replaces the catalog price for calls it answers.
 
 `max_tokens` and `max_cost_usd` are checked before every attempt, retries
 included, and again once the rate limiter admits it. Usage is known only when

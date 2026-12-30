@@ -173,10 +173,15 @@ A cap covers the clarifying questions, the plan, changes to it and the run. A
 run resumed in the session that started it keeps its caps; one from another
 session goes by your configured caps.
 
-**The dollar cap cannot stop a run on one of Pi's models**, the default: drsh
-does not know their price. Use max tokens there. The settings screen, the run's
-view and Pi's answer say so. On drsh's own model (`/research-model`) it works
-when drsh knows the model's price.
+On one of Pi's models, the default, the dollar cap goes by what Pi says each
+call cost. This needs a `drsh` newer than 0.94.0 (`drsh update`).
+
+**The dollar cap cannot stop a run on a model with no known price**, such as a
+local one, or one a subscription pays for: a subscription sign-in in Pi, or the
+`kimi-coding`, `opencode-go`, `zai` and `zai-coding-cn` providers. Use max
+tokens there. The settings screen, the run's view and Pi's answer say so. On
+drsh's own model (`/research-model`) it works when drsh knows the model's
+price.
 
 ## Resuming a stopped run
 

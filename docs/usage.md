@@ -190,7 +190,9 @@ Code subscription, or for plans that pay per call: the GLM Coding Plan (Z.AI
 and Zhipu Coding entries) and MiniMax with an M Plan key (`sk-cp-…`).
 Calls the subscription's limit sends to the API key are priced. OpenCode Go
 counts only the pay-as-you-go balance charges it reports (`usage.cost` with
-`usage.opencode.billing_source` of `balance`).
+`usage.opencode.billing_source` of `balance`). A run on one of Pi's models
+counts the cost Pi reports for each call, when Pi knows the model's price and
+no subscription pays for it ([`harness_costs`](configuration.md)).
 
 `max_tokens` and `max_cost_usd` in `config.yaml`, or `--max-tokens` and
 `--max-cost-usd`, cap a run. Usage arrives when a call ends, so the call
@@ -594,7 +596,9 @@ Searches and scraping send no heartbeat; silence alone doesn't mean a hang.
 `invalid`; with a `search_fallback` it is the first engine's, and
 `search_fallback` lists the others in order. `max_tokens` and `max_cost_usd`
 are the configured [spending caps](#spending-caps), `0` for none. `run_pages`
-is `true` when `drsh serve` has [a page for one run](#a-page-for-one-run). Programs should offer settings from
+is `true` when `drsh serve` has [a page for one run](#a-page-for-one-run), and
+`harness_costs` is `true` when drsh counts the call costs a harness reports
+(`DEEP_RESEARCH_HARNESS_COSTS`). Programs should offer settings from
 this list, not a copy.
 
 [`integrations/pi`](../integrations/pi/README.md) is a [Pi](https://pi.dev)

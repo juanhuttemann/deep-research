@@ -721,6 +721,25 @@ func TestHarnessKey(t *testing.T) {
 	}
 }
 
+// harness_costs takes the three channels, and is off by default: only the
+// harness knows whether it prices its calls.
+func TestHarnessCostsKey(t *testing.T) {
+	if loadIn(t, "harness: Pi\n").HarnessCosts {
+		t.Error("default: harness_costs is on")
+	}
+	if !loadIn(t, "harness_costs: true\n").HarnessCosts {
+		t.Error("config.yaml: harness_costs: true: still off")
+	}
+	t.Setenv("DEEP_RESEARCH_HARNESS_COSTS", "false")
+	if loadIn(t, "harness_costs: true\n").HarnessCosts {
+		t.Error("env false over config.yaml: still on")
+	}
+	t.Setenv("DEEP_RESEARCH_HARNESS_COSTS", "true")
+	if !loadIn(t, "harness_costs: false\n").HarnessCosts {
+		t.Error("env true over config.yaml: still off")
+	}
+}
+
 // report_pages takes the three channels; beside report_words it is refused
 // at load, naming both keys, since a report takes one length.
 func TestReportPagesKey(t *testing.T) {

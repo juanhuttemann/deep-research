@@ -49,7 +49,7 @@ func checkModelFallbacks(ctx context.Context, cfg Config, primary *Check) []Chec
 func (c Config) onFallback(fb ModelFallback) Config {
 	c.Provider, c.OpenAIBaseURL, c.OpenAIAPIKey, c.OpenAIModel = "openai", fb.BaseURL, fb.APIKey, fb.Model
 	c.Harness, c.UpstreamEndpoint, c.UpstreamTransport, c.KeySource = "", "", "", ""
-	c.ModelFallbacks = nil
+	c.ModelFallbacks, c.HarnessCosts = nil, false
 	return c
 }
 

@@ -214,6 +214,9 @@ export function chatUsage(u: Usage) {
 		total_tokens: u.totalTokens || u.input + u.cacheRead + u.cacheWrite + u.output,
 		prompt_tokens_details: { cached_tokens: u.cacheRead },
 		completion_tokens_details: { reasoning_tokens: u.reasoning ?? 0 },
+		// Pi's figure, in US dollars: it knows the model's cached and tiered
+		// rates. drsh counts it only when told to (DEEP_RESEARCH_HARNESS_COSTS).
+		cost: u.cost.total,
 	};
 }
 

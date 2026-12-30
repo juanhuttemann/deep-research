@@ -227,6 +227,7 @@ if (args[0] === "settings") {
 		delete settings.max_cost_usd;
 	}
 	// FAKE_RUN_PAGES=none is a drsh with no page for one run to watch.
+	if (process.env.FAKE_HARNESS_COSTS === "none") delete settings.harness_costs;
 	if (process.env.FAKE_RUN_PAGES === "none") delete settings.run_pages;
 	process.stdout.write(JSON.stringify(settings));
 	process.exit(0);
@@ -303,8 +304,9 @@ function replay(name, stem = "run") {
 	process.stdout.write(text);
 }
 
-// Given a dollar cap, it says first what drsh says on Pi's bridge.
-if (flag("max-cost-usd")) {
+// Given a dollar cap, it says first what drsh says when nothing prices the
+// run's calls.
+if (flag("max-cost-usd") && process.env.DEEP_RESEARCH_HARNESS_COSTS !== "true") {
 	const detail = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
 	process.stdout.write(JSON.stringify({ type: "info", phase: "Plan", code: "unpriced-cap", detail }) + "\n");
 }

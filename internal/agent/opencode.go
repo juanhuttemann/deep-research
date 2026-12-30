@@ -22,23 +22,26 @@ func openCodeGo(base string) bool {
 	return false
 }
 
-// openCodeCost reads the native completion usage retained by the agent
-// framework. Streams carry the billing fields in their final usage chunk.
-// The plan's list cost and allowance measure quota, not money charged.
+// openCodeCost is the balance charge a Go answer reports. The plan's list
+// cost and allowance measure quota, not money charged.
 // See https://opencode.ai/docs/console/api/inference#cost.
-func openCodeCost(raw any) float64 {
+func openCodeCost(raw any) float64 { return balanceCost(rawUsage(raw)) }
+
+// rawUsage is the native completion usage retained by the agent framework,
+// as JSON, "" for none. Streams carry it in their final usage chunk.
+func rawUsage(raw any) string {
 	if chunks, ok := raw.([]any); ok {
 		for i := len(chunks) - 1; i >= 0; i-- {
-			if usage := openCodeUsage(chunks[i]); usage != "" {
-				return balanceCost(usage)
+			if usage := completionUsage(chunks[i]); usage != "" {
+				return usage
 			}
 		}
-		return 0
+		return ""
 	}
-	return balanceCost(openCodeUsage(raw))
+	return completionUsage(raw)
 }
 
-func openCodeUsage(raw any) string {
+func completionUsage(raw any) string {
 	switch r := raw.(type) {
 	case *openai.ChatCompletion:
 		if r.JSON.Usage.Valid() {

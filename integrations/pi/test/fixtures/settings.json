@@ -464,5 +464,6 @@
   "search_source": "hosted",
   "max_tokens": 0,
   "max_cost_usd": 0,
-  "run_pages": true
+  "run_pages": true,
+  "harness_costs": true
 }

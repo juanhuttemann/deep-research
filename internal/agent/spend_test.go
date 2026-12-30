@@ -391,3 +391,135 @@ func TestCostCapReachedDespiteRounding(t *testing.T) {
 		t.Errorf("the provider was asked %d times, want %d: the call at the cap must not reach it", n, asked)
 	}
 }
+
+// newCostServer is a harness's endpoint: each answer, streamed or not,
+// carries the next of usages, and the last one is repeated.
+func newCostServer(t *testing.T, usages ...string) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
+	var calls atomic.Int64
+	srv := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		usage := usages[min(int(calls.Add(1)), len(usages))-1]
+		var body struct {
+			Stream bool `json:"stream"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		if body.Stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"answer\"}}]}\n\n")
+			fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[],\"usage\":%s}\n\ndata: [DONE]\n\n", usage)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"id":"1","object":"chat.completion","model":"m","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"answer"}}],"usage":%s}`, usage)
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &calls
+}
+
+func harnessConfig(base string) Config {
+	return Config{OpenAIAPIKey: "k", OpenAIBaseURL: base, OpenAIModel: "prov/m", Harness: "Pi", HarnessCosts: true,
+		ModelCallTimeout: 10 * time.Second, Budget: Budget{MaxCostUSD: 0.5}}
+}
+
+const pricedUsage = `{"prompt_tokens":100,"completion_tokens":25,"total_tokens":125,"cost":0.25}`
+
+// A dollar cap could not stop a run on one of Pi's models: the bridge is a
+// loopback address with no catalog price, though Pi had priced each call.
+func TestHarnessCostsReachTheCap(t *testing.T) {
+	for _, streamed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("streamed=%v", streamed), func(t *testing.T) {
+			srv, calls := newCostServer(t, `{"prompt_tokens":100,"completion_tokens":25,"total_tokens":125}`, pricedUsage)
+			cfg := harnessConfig(srv.URL)
+			a, factory, err := connect(cfg, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if note := cfg.Describe().CostNote + a.Spending().CostNote(); note != "" {
+				t.Errorf("a priced harness still warns: %q", note)
+			}
+			ag, stage := factory("test", "", nil), NewStage("test", time.Now())
+			ctx := WithStage(context.Background(), stage)
+			call := func() error {
+				if streamed {
+					_, err := a.callStreaming(ctx, ag, "p", "", func() streamProgress { return func(string, string) {} })
+					return err
+				}
+				_, err := a.call(ctx, ag, "p", "")
+				return err
+			}
+			for i, want := range []float64{0, 0.25, 0.5} {
+				if err := call(); err != nil {
+					t.Fatalf("call %d: %v", i+1, err)
+				}
+				if got := a.Spending().CostUSD; got != want || stage.Stats().CostUSD != want {
+					t.Fatalf("call %d: run $%v, stage $%v, want $%v", i+1, got, stage.Stats().CostUSD, want)
+				}
+			}
+			if err := call(); !errors.Is(err, ErrBudgetExceeded) {
+				t.Errorf("call past the cap: %v", err)
+			}
+			if n := calls.Load(); n != 3 {
+				t.Errorf("%d calls sent, want 3", n)
+			}
+		})
+	}
+}
+
+// usage.cost counts only where the harness says it is money spent: a
+// subscription's list price, or another server's figure, is not.
+func TestReportedCostNeedsAHarnessThatPrices(t *testing.T) {
+	for name, change := range map[string]func(*Config){
+		"harness without harness_costs": func(c *Config) { c.HarnessCosts = false },
+		"harness_costs with no harness": func(c *Config) { c.Harness = " " },
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv, _ := newCostServer(t, pricedUsage)
+			cfg := harnessConfig(srv.URL)
+			change(&cfg)
+			a, factory, err := connect(cfg, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.call(context.Background(), factory("test", "", nil), "p", ""); err != nil {
+				t.Fatal(err)
+			}
+			s := a.Spending()
+			if s.CostUSD != 0 || s.CostNote() != UnpricedCapNotice || cfg.Describe().CostNote != UnpricedCapNotice {
+				t.Errorf("spending %+v, note %q, configured note %q", s, s.CostNote(), cfg.Describe().CostNote)
+			}
+		})
+	}
+}
+
+// A backup model is called at its own provider, not through the harness: its
+// price is the catalog's, and one with none leaves the cap unenforced.
+func TestHarnessCostsLeaveTheBackupsPricing(t *testing.T) {
+	primary := newChatServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":{"message":"quota exceeded"}}`, http.StatusTooManyRequests)
+	}))
+	t.Cleanup(primary.Close)
+	backup, _ := newCostServer(t, pricedUsage)
+	for _, c := range []struct {
+		pricing Pricing
+		cost    float64
+		note    string
+	}{
+		{Pricing{InPer1M: 100, OutPer1M: 200}, 0.015, ""},
+		{Pricing{}, 0, UnpricedCapNotice},
+	} {
+		cfg := harnessConfig(primary.URL)
+		cfg.ModelFallbacks = []ModelFallback{{Provider: "backup", BaseURL: backup.URL, APIKey: "k", Model: "b", Pricing: c.pricing}}
+		a, factory, err := connect(cfg, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.call(context.Background(), factory("test", "", nil), "p", ""); err != nil {
+			t.Fatal(err)
+		}
+		if s := a.Spending(); math.Abs(s.CostUSD-c.cost) > 1e-9 || s.CostNote() != c.note || cfg.Describe().CostNote != c.note {
+			t.Errorf("backup at %+v: cost $%v, note %q; want $%v, %q", c.pricing, s.CostUSD, s.CostNote(), c.cost, c.note)
+		}
+	}
+}

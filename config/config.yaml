@@ -142,6 +142,9 @@ max_cost_usd: 0
 # local endpoint (the Pi extension sets Pi through DEEP_RESEARCH_HARNESS).
 # Reports then say "Pi <id> (<provider>)" rather than the endpoint's host.
 # harness: Pi
+# Set by that program too, when it returns each call's cost in US dollars as
+# usage.cost: max_cost_usd then counts it. Ignored without a harness.
+# harness_costs: true
 
 # Or Claude: your Claude subscription through Claude Code when it is signed in
 # (claude auth login), ANTHROPIC_API_KEY otherwise or once the subscription's

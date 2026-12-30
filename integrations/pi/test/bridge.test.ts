@@ -201,6 +201,88 @@ drshTest("drsh's clarify and plan calls run on the bridge", async () => {
 	}
 });
 
+// webServer is a SearXNG with one result and the Firecrawl that reads it, so
+// that a run on the real drsh gathers a page with no network.
+async function webServer(): Promise<{ env: Record<string, string>; close(): void }> {
+	const url = "https://example.com/tides";
+	const server = createServer((req, res) => {
+		res.writeHead(200, { "content-type": "application/json" });
+		if (req.url === "/v2/scrape") {
+			const markdown = `# Tides\n\n${"The Moon's gravity raises two tidal bulges in the ocean each day. ".repeat(20)}`;
+			res.end(JSON.stringify({ success: true, data: { markdown, metadata: { title: "Tides", sourceURL: url, statusCode: 200 } } }));
+			return;
+		}
+		res.end(JSON.stringify({ results: [{ title: "Tides", url, content: "The Moon raises the ocean tides", engine: "test" }] }));
+	});
+	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+	const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+	return {
+		env: { DEEP_RESEARCH_SEARCH_ENGINE: "searxng", SEARXNG_URL: base, DEEP_RESEARCH_SCRAPER: "firecrawl", FIRECRAWL_URL: base },
+		close: () => server.close(),
+	};
+}
+
+// A dollar cap could not stop a run on a Pi model: drsh saw a loopback
+// address with no price. Every fake answer costs $0.003.
+drshTest("a dollar cap stops a run on a priced Pi model, counting its clarify and plan, and delivers what it gathered", async () => {
+	const web = await webServer();
+	const calls: Call[] = [];
+	const plan = JSON.stringify({ subtopics: [{ name: "Ocean tides", query: "ocean tides moon", terms: ["tides"] }] });
+	// The clarifier's call is the first, and has nothing to ask.
+	const answer = () => ({ text: calls.length === 1 ? JSON.stringify({ questions: [] }) : plan });
+	const b = await startBridge({ model, priced: true, stream: fakeStream(answer, calls) });
+	try {
+		const reports = tempDir("drsh-reports-");
+		const env = { ...isolated(), ...web.env, ...b.env };
+		const run = async (cap: string, ...args: string[]) => {
+			const out = await promisify(execFile)(drsh, ["--jsonl", `--reports=${reports}`, `--max-cost-usd=${cap}`, ...args], { env, timeout: 60_000 })
+				.then((r) => r.stdout, (e) => e.stdout as string);
+			return out.trim().split("\n").map((l) => JSON.parse(l));
+		};
+		const asked = await run("0.007", "--prompt=How do ocean tides work?", "--clarify-only");
+		const cost = asked.find((e) => e.type === "clarify").cost;
+		assert.equal(cost.cost_usd, 0.003, "the clarifier's cost is Pi's figure");
+		const planned = await run("0.007", "--prompt=How do ocean tides work?", "--plan-only", `--answers=${JSON.stringify({ questions: [], answers: [], cost })}`);
+		const made = planned.find((e) => e.type === "plan").plan;
+		assert.equal(made.cost.cost_usd, 0.006, "the plan carries the clarifier's cost and its own");
+		const file = join(reports, "plan.json");
+		writeFileSync(file, JSON.stringify(made));
+
+		const events = await run("0.007", `--plan=${file}`);
+		assert.ok(![...asked, ...planned, ...events].some((e) => e.code === "unpriced-cap"), "a priced model is not warned about");
+		assert.equal(calls.length, 3, "the call that crosses the cap finishes, and none starts after it");
+		const done = events.at(-1);
+		assert.equal(done.status, "incomplete", JSON.stringify(done));
+		const saved = JSON.parse(readFileSync(done.artifacts.find((f: string) => f.endsWith(".json")), "utf8"));
+		assert.ok(Math.abs(saved.cost_usd - 0.009) < 1e-9, `cost ${saved.cost_usd}`);
+		assert.match(JSON.stringify(saved), /spending cap reached[^"]*max_cost_usd/);
+		assert.ok(saved.citations.some((c: { url: string }) => c.url === "https://example.com/tides"), "the page it read is delivered");
+
+		// Spent before the run started: none of its calls is made.
+		const over = await run("0.006", `--plan=${file}`);
+		assert.equal(calls.length, 3);
+		assert.match(JSON.stringify(over), /spending cap reached/);
+	} finally {
+		await b.close();
+		web.close();
+	}
+});
+
+drshTest("a Pi model with no price is warned about, and its costs are not counted", async () => {
+	const plan = JSON.stringify({ subtopics: [{ name: "Ocean tides", query: "ocean tides moon", terms: ["tides"] }] });
+	const b = await startBridge({ model, stream: fakeStream(() => ({ text: plan })) });
+	try {
+		// The bridge's word wins over one left in the user's environment.
+		const env = { ...isolated(), DEEP_RESEARCH_HARNESS_COSTS: "true", ...b.env };
+		const out = await exec(drsh, ["--jsonl", `--reports=${tempDir("drsh-reports-")}`, "--max-cost-usd=0.001", "--prompt=q", "--clarify=off", "--plan-only"], env);
+		const events = out.trim().split("\n").map((l) => JSON.parse(l));
+		assert.ok(events.some((e) => e.code === "unpriced-cap"));
+		assert.equal(events.find((e) => e.type === "plan").plan.cost.cost_usd, undefined);
+	} finally {
+		await b.close();
+	}
+});
+
 drshTest("drsh's concurrency is a setting with no auto, stamped on the plan and held to the configured ceiling", async () => {
 	const env = isolated();
 	const printed = JSON.parse(spawnSync(drsh, ["settings"], { env, encoding: "utf8" }).stdout) as { settings: Setting[] };

@@ -3,6 +3,8 @@
 // carries: a cap is an open amount, and drsh keeps it on no plan and no
 // checkpoint, so every step of a run is given it again.
 
+import type { Api, Model } from "@earendil-works/pi-ai";
+
 export type CapKey = "max_tokens" | "max_cost_usd";
 
 // Caps are amounts by key. In a run's, 0 or absent is the cap drsh is
@@ -48,9 +50,46 @@ export const capList: readonly Cap[] = [
 	},
 ];
 
-// unpricedCap is why a dollar cap does not stop a run on one of Pi's models:
-// drsh sees the bridge, an endpoint it knows no price for.
-export const unpricedCap = "drsh does not know the price of Pi's models: only max tokens can stop a run on one";
+// Why a dollar cap does not stop a run on one of Pi's models: the model has
+// no price (hasPrice), or drsh is too old to count the costs Pi reports.
+export const unpricedCap = "This model has no known price, or a subscription pays for it: only max tokens can stop a run on it";
+export const oldCap = "This drsh cannot count what Pi's models cost: run `drsh update`, or use max tokens";
+
+// planProviders are Pi's providers paid by a monthly plan whatever the
+// sign-in, an API key included, which Pi's catalog still gives per-token
+// prices: those are not what a call costs.
+const planProviders = new Set(["kimi-coding", "opencode-go", "zai", "zai-coding-cn"]);
+
+// SignIns is the part of ctx.modelRegistry that tells a subscription.
+export interface SignIns {
+	isUsingOAuth?(model: Model<Api>): boolean;
+	getProvider?(provider: string): { auth?: { oauth?: { isSubscription?: boolean } } } | undefined;
+}
+
+// onSubscription is whether a plan pays for model's calls. Not every OAuth
+// sign-in is one; a sign-in whose provider Pi does not give counts as one,
+// for a warning too many is better than a cap wrongly trusted.
+function onSubscription(model: Model<Api>, signIns: SignIns): boolean {
+	if (planProviders.has(model.provider)) return true;
+	if (!signIns.isUsingOAuth?.(model)) return false;
+	const provider = signIns.getProvider?.(model.provider);
+	return !provider || provider.auth?.oauth?.isSubscription === true;
+}
+
+// hasPrice is whether what Pi says model's calls cost is money spent, and so
+// whether a dollar cap can stop a run on it. A price of 0 is unknown and
+// free alike (a local model).
+export function hasPrice(model: Model<Api>, signIns: SignIns): boolean {
+	const c = model.cost;
+	const rates = c ? [c, ...(c.tiers ?? [])] : [];
+	return rates.some((r) => r.input > 0 || r.output > 0) && !onSubscription(model, signIns);
+}
+
+// parseHarnessCosts is whether this drsh counts the costs Pi reports, from
+// `drsh settings`; an older one does not say.
+export function parseHarnessCosts(json: string): boolean {
+	return (JSON.parse(json) as { harness_costs?: unknown }).harness_costs === true;
+}
 
 // readCap is a typed amount of c, with why it is not one.
 export function readCap(c: Cap, v: string): number {

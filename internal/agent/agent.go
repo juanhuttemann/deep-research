@@ -73,6 +73,10 @@ type Config struct {
 	Harness           string
 	UpstreamEndpoint  string
 	UpstreamTransport string
+	// HarnessCosts says that the harness prices each call and returns it as
+	// usage.cost (harness_costs). It counts only with a Harness: another
+	// endpoint's usage.cost need not be dollars, or what the call cost.
+	HarnessCosts bool
 	// Provider is "openai" (any OpenAI-compatible endpoint, the OpenAI*
 	// settings) or "claude" (the Claude* and Anthropic* settings).
 	Provider         string
@@ -829,6 +833,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 	}
 	impl.model, impl.baseURL, impl.harness = cfg.OpenAIModel, cfg.OpenAIBaseURL, cfg.harness()
 	impl.reportedCost = openCodeGo(cfg.OpenAIBaseURL)
+	impl.harnessCosts = cfg.harnessCosts()
 	impl.keyEnv, impl.urlEnv = "OPENAI_API_KEY", "OPENAI_BASE_URL"
 	impl.contextEndpoint = cfg.OpenAIBaseURL
 	if impl.harness != "" {
@@ -989,6 +994,9 @@ type impl struct {
 	// reportedCost is set for Go, where only balance charges cost money
 	// and each completion reports its own price.
 	reportedCost bool
+	// harnessCosts is Config.harnessCosts: the primary's calls are priced by
+	// the harness, in each answer.
+	harnessCosts bool
 	// cost is the estimated cost so far, each call priced by the transport
 	// that served it. Under costMu, apart from usageMu: the usage callback
 	// reads it while usageMu is held.
@@ -2329,7 +2337,8 @@ func (p *partialText) add(messages int, s string) string {
 
 // addUsage folds one response's provider-reported token usage into the running
 // total, and returns what it cost, priced by the transport that served the
-// attempt (activePricing) or Go's reported balance charge.
+// attempt (activePricing), a harness's reported cost or Go's reported
+// balance charge.
 func (a *impl) addUsage(ctx context.Context, resp *agent.Response, viaAPI bool) float64 {
 	u := resp.Usage()
 	n := u.TotalTokenCount
@@ -2343,7 +2352,10 @@ func (a *impl) addUsage(ctx context.Context, resp *agent.Response, viaAPI bool) 
 	a.usageMu.Lock()
 	defer a.usageMu.Unlock()
 	usd := a.activePricing(ctx, viaAPI).cost(u.InputTokenCount, u.OutputTokenCount)
-	if openCodeGo(a.activeBaseURL(ctx)) {
+	switch {
+	case a.harnessCosts && onPrimary(ctx):
+		usd = harnessCost(resp.RawRepresentation)
+	case openCodeGo(a.activeBaseURL(ctx)):
 		usd = openCodeCost(resp.RawRepresentation)
 	}
 	cost := a.price(usd)
@@ -2372,6 +2384,9 @@ func (c Config) harness() string {
 	}
 	return strings.TrimSpace(c.Harness)
 }
+
+// harnessCosts is whether the harness a run goes through prices its calls.
+func (c Config) harnessCosts() bool { return c.HarnessCosts && c.harness() != "" }
 
 // Harness is Config.Harness, for the run's record.
 func (a *impl) Harness() string { return a.harness }

@@ -13,6 +13,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - When a `model_fallback` provider has no stored key and an address was pasted as its model, the error and `drsh doctor` no longer show the address, which could hold a password or token. They say to correct the model instead.
 - `drsh login --keep-model` no longer replaces the key runs use when their `custom` or `ollama` address comes from the environment or `config.yaml`. It refuses and saves nothing, as it did for a model picked with `drsh login`.
 - `drsh audit` and `/audit` in a terminal keep their colours when a long page address wraps, and a revisited page's address continues in its own column.
+- `max_cost_usd` now stops runs on Pi's models that have a price, and their estimated cost shows in the live view, the report's `.json`, the history and `drsh list`. A program that answers drsh's model calls turns this on with `harness_costs` (`DEEP_RESEARCH_HARNESS_COSTS`) and returns each call's `usage.cost`; `drsh settings` prints `harness_costs: true`.
 
 ## [0.94.0] - 2026-12-29
 

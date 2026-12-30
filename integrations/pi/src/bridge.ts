@@ -78,7 +78,9 @@ async function readBody(req: IncomingMessage): Promise<string> {
 	return Buffer.concat(parts).toString("utf8");
 }
 
-export async function startBridge(o: { model: Model<Api>; stream: StreamFn; session?: ModelThinkingLevel; signal?: AbortSignal }): Promise<Bridge> {
+// priced says whether the costs Pi gives the model's calls are money spent
+// (hasPrice): drsh then holds the run to its dollar cap with them.
+export async function startBridge(o: { model: Model<Api>; stream: StreamFn; priced?: boolean; session?: ModelThinkingLevel; signal?: AbortSignal }): Promise<Bridge> {
 	const token = randomBytes(24).toString("hex");
 	const modelName = `${o.model.provider}/${o.model.id}`;
 	// Pi can send "none" when reasoning is absent. Only supply a default
@@ -175,6 +177,9 @@ export async function startBridge(o: { model: Model<Api>; stream: StreamFn; sess
 		// The endpoint is this bridge on loopback, which names no provider:
 		// drsh names the run "Pi <id> (<provider>)" from OPENAI_MODEL instead.
 		DEEP_RESEARCH_HARNESS: "Pi",
+		// Said either way, over one the user's environment holds. A drsh too
+		// old to know it warns that the cap cannot stop the run.
+		DEEP_RESEARCH_HARNESS_COSTS: String(o.priced === true),
 		...(o.model.baseUrl ? { DEEP_RESEARCH_UPSTREAM_ENDPOINT: o.model.baseUrl } : {}),
 		...(o.model.api ? { DEEP_RESEARCH_UPSTREAM_TRANSPORT: o.model.api } : {}),
 	};
