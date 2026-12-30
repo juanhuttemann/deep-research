@@ -73,8 +73,8 @@ func (c Config) checkModelFallback(list string) error {
 	n := 0 // the entries before g
 	for _, g := range groupFallbacks(ps, list) {
 		p, _, bad := readFallbackEntry(ps, g[0], n+1, g.hidesFirst())
-		if bad == nil && len(g) > 1 {
-			_, _, bad = readFallbackEntry(ps, g[1], n+2, g.address())
+		if bad == nil {
+			bad = g.refuseRest(ps, n+1)
 		}
 		if bad != nil {
 			return fmt.Errorf("--fallback %s: %s; %s", bad.shown, bad.why, name)

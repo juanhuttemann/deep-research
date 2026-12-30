@@ -202,6 +202,14 @@ func TestModelFallbackHidesAPastedAddress(t *testing.T) {
 		"nvidia:user:a,dummysecret:@example.invalid/model",
 		"nvidia:example.invalid/model?token=a,dummysecret",
 		"nvidia:qwen3:32b,user:dummysecret@example.invalid/model",
+		"nvidia:user:dummy,ollama:dummysecret@example.invalid/model",
+		"nvidia:https://user:dummy,ollama:dummysecret@example.invalid/model",
+		"nvidia:https://user:dummy,ollama:dummysecret@localhost",
+		"nvidia:user:dummy,nvidia,ollama:dummysecret,b@example.invalid/model",
+		"nvidia:user:dummy,ollama:x:dummysecret@example.invalid/model",
+		"nvidia:example.invalid/model?token=a,ollama:dummysecret",
+		"nvidia:user,ollama:dummysecret@example.invalid/model",
+		"ollama:user:dummy,NVIDIA:dummysecret@example.invalid/model",
 		":user:dummysecret@example.invalid/model",
 		"user:dummysecret@example.invalid/model",
 		"https://user:dummysecret@example.invalid/model",
@@ -247,7 +255,7 @@ func TestModelFallbackHidesAPastedAddress(t *testing.T) {
 
 func TestModelFallbackShowsOrdinaryModels(t *testing.T) {
 	dir := inspectDir(t)
-	want := []string{"ollama:qwen3:32b", "nvidia:@cf/meta/llama", "google-ai-studio:claude@20250101"}
+	want := []string{"ollama:qwen3:32b", "nvidia:@cf/meta/llama", "google-ai-studio:claude@20250101", "ollama:qwen3:8b"}
 	writeFile(t, filepath.Join(dir, "config.yaml"), "model_fallback: ollama:other:7b,nvidia:@cf/meta/llama\n")
 	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", strings.Join(want, ","))
 	in := inspect(t)
@@ -277,11 +285,47 @@ func TestModelFallbackNamesAMistypedProvider(t *testing.T) {
 		"ollama:claude@1,nvidai":                `"nvidai": unknown provider`,
 		"ollama:qwen3:32b,:foo":                 `":foo": want <provider>`,
 		"ollama:a:1,ollama:u:dummy,b@host/m":    `entry 3 (not shown: it looks like part of an address): unknown provider`,
+		"ollama:u:dummy,ollama:x@host/m":        `entry 2 (not shown: it looks like part of an address): an address is no model; want <provider>`,
 	} {
 		inspectDir(t)
 		t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", entry)
 		if _, err := LoadSettings(); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want %s", entry, err, want)
 		}
+	}
+}
+
+// A piece of the password that starts with a known provider was read as a
+// backup of its own, and both halves of the password were shown.
+func TestAddressCutBeforeAProviderIsNotShown(t *testing.T) {
+	for _, scheme := range []string{"", "https://"} {
+		inspectDir(t)
+		raw := "nvidia:" + scheme + "user:dummy,ollama:secret@example.invalid/model"
+		hidden := func(what, got string) {
+			t.Helper()
+			if got == "" || strings.Contains(got, "dummy") || strings.Contains(got, "secret") {
+				t.Errorf("%s: %s is empty or shows the password: %s", raw, what, got)
+			}
+		}
+		_, err := DraftModelFallback(raw)
+		hidden("setup's refusal", fmt.Sprint(err))
+		if err == nil {
+			t.Errorf("setup takes %s", raw)
+		}
+		t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", raw)
+		_, err = Load()
+		hidden("the missing key", fmt.Sprint(err))
+		if err == nil || !strings.Contains(err.Error(), "nvidia has no stored API key") {
+			t.Errorf("err = %v, want the missing key", err)
+		}
+		d, err := DraftModelFallback("off")
+		if err != nil || len(d.Overrides) != 1 {
+			t.Fatalf("draft = %+v, %v; want one override", d, err)
+		}
+		hidden("the override", d.Overrides[0].Value)
+	}
+	const list = "nvidia,ollama:qwen3:8b,openrouter:vendor/model:free,nvidia:@cf/meta/llama"
+	if got := safeModelFallback(list); got != list {
+		t.Errorf("safeModelFallback(%s) = %s", list, got)
 	}
 }

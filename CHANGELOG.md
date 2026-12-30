@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh config`, `drsh doctor` and `drsh setup model --fallback` no longer show the password of an address pasted as a `model_fallback` model when the part after a comma in it starts with a provider's name, as in `ollama:`. Such a list is now refused.
+
 ## [0.95.0] - 2026-12-30
 
 - `drsh setup model --fallback nvidia,google-ai-studio` checks and saves your `model_fallback` backups in `config.yaml`, and `--fallback off` turns them off. The selected model and stored keys stay as they are.

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,9 +54,8 @@ func applyModelFallbacks(cfg *Config, store *auth.Store, keys storedKeys) error 
 		if err != nil {
 			return err
 		}
-		if len(g) > 1 {
-			_, _, err := parseFallbackEntry(ps, g[1], n+2, g.address())
-			return err
+		if bad := g.refuseRest(ps, n+1); bad != nil {
+			return rejectedKey("model_fallback", bad.shown, bad.why)
 		}
 		n += len(g)
 		if !skip && !containsFallback(out, fb) {
@@ -66,22 +66,91 @@ func applyModelFallbacks(cfg *Config, store *auth.Store, keys storedKeys) error 
 	return nil
 }
 
-// fallbackGroup is a model_fallback entry and those after it that name no
-// known provider. Each of these is a mistyped provider, or the rest of an
-// address pasted as the first one's model and cut at a comma in its password.
+// fallbackGroup is a model_fallback entry and those after it that are no
+// entries of their own: a mistyped provider, or the rest of an address pasted
+// as a model and cut at a comma in its password or query. That rest can start
+// with a known provider too.
 type fallbackGroup []string
 
 func groupFallbacks(ps []catalog.Provider, setting string) []fallbackGroup {
+	entries := splitList(setting, ",")
+	inAddress := addressRest(ps, entries)
 	var out []fallbackGroup
-	for _, entry := range splitList(setting, ",") {
-		id, _, _ := strings.Cut(entry, ":")
-		if _, known := catalog.Find(ps, strings.ToLower(strings.TrimSpace(id))); known || len(out) == 0 {
+	for i, entry := range entries {
+		if len(out) == 0 || knownFallback(ps, entry) && !inAddress(i) {
 			out = append(out, fallbackGroup{entry})
 			continue
 		}
 		out[len(out)-1] = append(out[len(out)-1], entry)
 	}
 	return out
+}
+
+// knownFallback reports whether entry names a provider of ps.
+func knownFallback(ps []catalog.Provider, entry string) bool {
+	id, _, _ := strings.Cut(entry, ":")
+	_, known := catalog.Find(ps, strings.ToLower(strings.TrimSpace(id)))
+	return known
+}
+
+// addressRest tells which entries can continue an address begun in an earlier
+// one: those up to the last @ that can end a password, from the first entry
+// that can begin an address, and all after a query or a fragment. Which comma is part of
+// the password cannot be told, so every one that can be is taken for it.
+func addressRest(ps []catalog.Provider, entries []string) func(int) bool {
+	first := slices.IndexFunc(entries, func(e string) bool { return beginsAddress(e, knownFallback(ps, e)) })
+	query := slices.IndexFunc(entries, func(e string) bool { return strings.ContainsAny(e, "?#") })
+	last := -1
+	for i, e := range entries {
+		if endsPassword(e, knownFallback(ps, e)) {
+			last = i
+		}
+	}
+	return func(i int) bool {
+		return first >= 0 && i > first && i <= last || query >= 0 && i > query
+	}
+}
+
+// beginsAddress reports whether entry can be an address up to a comma in its
+// user or password. A model such as vendor/model:free is none: without a
+// scheme, the slash before its colon ends the host.
+func beginsAddress(entry string, known bool) bool {
+	if !known {
+		return true
+	}
+	_, model, _ := strings.Cut(entry, ":")
+	user, _, _ := strings.Cut(model, ":")
+	return strings.Contains(model, "://") || user != "" && !strings.Contains(user, "/")
+}
+
+// modelVersion is the end of a model ID with a version, as in
+// claude-haiku-4-5@20251001, whose @ ends no password.
+var modelVersion = regexp.MustCompile(`@(\d+|default|latest)$`)
+
+// endsPassword reports whether entry has an @ that can come before a host.
+func endsPassword(entry string, known bool) bool {
+	entry = cloudflareID.Replace(entry)
+	if known {
+		entry = modelVersion.ReplaceAllString(entry, "")
+	}
+	return strings.Contains(entry, "@")
+}
+
+// refuseRest is why a run cannot use g, whose first entry is the nth of the
+// setting: the entries after the first are none a run can take. The error
+// names the first that has no known provider, else the last, which ends the
+// address. It is nil for a group of one.
+func (g fallbackGroup) refuseRest(ps []catalog.Provider, n int) *badFallback {
+	if len(g) == 1 {
+		return nil
+	}
+	for i, entry := range g[1:] {
+		if !knownFallback(ps, entry) {
+			_, _, bad := readFallbackEntry(ps, entry, n+1+i, g.address())
+			return bad
+		}
+	}
+	return &badFallback{hiddenEntry(n + len(g) - 1), "an address is no model; " + wantFallback}
 }
 
 // cloudflareID is a provider's colon before a Cloudflare model, whose @ ends
@@ -157,6 +226,13 @@ func parseFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool
 // badFallback is why an entry is refused, and the entry as an error shows it.
 type badFallback struct{ shown, why string }
 
+const wantFallback = "want <provider> or <provider>:<model>"
+
+// hiddenEntry is how an error calls the nth entry without showing it.
+func hiddenEntry(n int) string {
+	return fmt.Sprintf("entry %d (not shown: it looks like part of an address)", n)
+}
+
 // readFallbackEntry is parseFallbackEntry before the refusal says where the
 // entry was written: in the settings, or in setup's --fallback.
 func readFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool) (catalog.Provider, string, *badFallback) {
@@ -165,12 +241,12 @@ func readFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool)
 	model = strings.TrimSpace(model)
 	shown := func(v string) string {
 		if hide {
-			return fmt.Sprintf("entry %d (not shown: it looks like part of an address)", n)
+			return hiddenEntry(n)
 		}
 		return strconv.Quote(v)
 	}
 	if provID == "" || (hasModel && model == "") {
-		return catalog.Provider{}, "", &badFallback{shown(rawEntry), "want <provider> or <provider>:<model>"}
+		return catalog.Provider{}, "", &badFallback{shown(rawEntry), wantFallback}
 	}
 	p, ok := catalog.Find(ps, provID)
 	if !ok {

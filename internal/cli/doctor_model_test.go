@@ -303,9 +303,11 @@ func TestDoctorHidesAnAddressSetAsBackupModel(t *testing.T) {
 func TestBackupModelAddressIsNotShown(t *testing.T) {
 	url, _ := lmStudio(t, 32768)
 	for name, model := range map[string]string{
-		"no scheme":        "user:dummysecret@example.invalid/model",
-		"comma":            "https://user:dummy,secret@example.invalid/model",
-		"no scheme, comma": "user:dummy,secret@example.invalid/model",
+		"no scheme":           "user:dummysecret@example.invalid/model",
+		"comma":               "https://user:dummy,secret@example.invalid/model",
+		"no scheme, comma":    "user:dummy,secret@example.invalid/model",
+		"provider":            "https://user:dummy,ollama:secret@example.invalid/model",
+		"no scheme, provider": "user:dummy,ollama:secret@example.invalid/model",
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := modelEnv(t, url)
