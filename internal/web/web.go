@@ -775,7 +775,8 @@ func numberRuns(out []run) {
 // /resume's picker keeps them, searched over the whole directory before the
 // cut to 50: a filter in the page would never see a run past the cut. model, mode,
 // confidence, blocked, incomplete, since and until filter the same way
-// (runFilter).
+// (runFilter). The body stays the bare array; what the cut leaves out is
+// told in headers (setRunTotals).
 func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 	filter, err := parseRunFilter(r.URL.Query(), s.RunFilters, time.Now())
 	if err != nil {
@@ -795,6 +796,7 @@ func (s *Server) runs(w http.ResponseWriter, r *http.Request) {
 	if filter != (runFilter{}) {
 		out = s.filterRuns(out, filter)
 	}
+	s.setRunTotals(w.Header(), out)
 	w.Header().Set("Content-Type", "application/json")
 	out = out[:min(len(out), 50)]
 	for i := range out {

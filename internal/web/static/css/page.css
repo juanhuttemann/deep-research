@@ -218,6 +218,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
 .runs .when { color: var(--dim); white-space: nowrap; }
 .runs .saved .when { max-width: 60%; white-space: normal; overflow-wrap: anywhere; }
 .runs .empty { overflow-wrap: anywhere; }
+.runs-summary { margin: 0; padding: 4px 1ch 0; color: var(--dim); }
 .empty { padding: 8px 1ch; color: var(--dim); list-style: none; }
 .runs-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 2ch; }
 .run-filters { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 1ch; }

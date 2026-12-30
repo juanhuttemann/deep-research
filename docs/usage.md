@@ -730,6 +730,14 @@ full report address and `opened` says whether the browser opened it.
   the run a question. Interrupted runs keep their own
   list, which neither changes. Returning to the start screen clears the
   search and filters.
+  With a search or filter, or more runs than the list shows, a line over it
+  counts all the matching finished runs with their tokens and estimated cost,
+  such as
+  `Showing 50 of 127 matching runs · 1.2M tokens · ~$3.40 (100 of 127 runs priced)`.
+  The cost covers only the runs with a known price, and is left out when none
+  has one. `GET /api/runs` sends the same in the headers `X-Total-Count`,
+  `X-Total-Tokens`, `X-Priced-Runs` and, when a run is priced,
+  `X-Total-Cost-USD`; its body is still the array of up to 50 runs.
   **delete** removes a run's folder (files you added by hand stay) and its
   [knowledge base](#kb) pages after asking; the history keeps a `[deleted]`
   record (`DELETE /api/runs/<name>%2F<name>.json`).

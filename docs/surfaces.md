@@ -174,7 +174,11 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   in each row when present. The model filter matches any part of that name
   in any case. `/resume` has no filters. Typing there already matches the
   confidence and blocked count each row says, and `drsh list` has all six
-  as flags (its `--since` and `--until` are the date). `filters.spec.js` tests the page.
+  as flags (its `--since` and `--until` are the date). A line over the page's
+  list counts the matching runs, those past the 50 listed included, with their
+  tokens and estimated cost (`runsSummary`, the server's `setRunTotals`), as
+  `drsh list --totals` does; `/resume` lists every run and totals nothing.
+  `filters.spec.js` tests the page.
 - **Opening the earlier run the plan's review names.** The terminal says how
   after the hint: in the session "Esc, then /resume to open it" (or "to
   continue it" for a stopped run), and from `drsh -p` the `drsh ask` or

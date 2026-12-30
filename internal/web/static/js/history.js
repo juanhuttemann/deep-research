@@ -63,9 +63,27 @@ async function loadRunFilters() {
     }
   } catch {}
 }
-// noRuns is what an empty list says: what was asked for, or that there is
-// nothing yet.
-function noRuns(query) {
+// runsSummary is the line over the list: how many finished runs match, those
+// the server cut from the list included, and what they used in all, from the
+// answer's headers. It is "" when the list already shows every run there is.
+// The cost says how many runs it covers when some have no known price.
+function runsSummary(headers, shown, query) {
+  const total = Number(headers.get("X-Total-Count"));
+  if (!total || (!query && shown >= total)) return "";
+  const noun = (query ? "matching " : "") + (total === 1 ? "run" : "runs");
+  const tokens = Number(headers.get("X-Total-Tokens")), priced = Number(headers.get("X-Priced-Runs"));
+  // No tokens is said, as `drsh list --totals` does: only a cost is unknown.
+  const parts = [(shown < total ? "Showing " + shown + " of " : "") + total + " " + noun, fmtNum(tokens) + " tokens"];
+  const cost = fmtCost(Number(headers.get("X-Total-Cost-USD")));
+  if (cost) parts.push(cost + (priced < total ? " (" + priced + " of " + total + " runs priced)" : ""));
+  return parts.join(" · ");
+}
+function showSummary(text) { $("runs-summary").textContent = text; $("runs-summary").hidden = !text; }
+// noRuns is what an empty list says: what was asked for, that the runs there
+// are were cut from it (summary, when interrupted ones fill it), or that there
+// is nothing yet.
+function noRuns(query, summary) {
+  if (!query && summary) return "The newest 50 are all interrupted runs. Search or filter to find the finished ones.";
   if (!query) return "No runs yet. Your reports will appear here.";
   const p = new URLSearchParams(query), q = p.get("q"), model = p.get("model");
   p.delete("q");
@@ -96,7 +114,7 @@ async function loadRuns() {
     if (r.status === 400) {
       // A filter it refuses, such as dates in the wrong order: it says which.
       const why = (await r.text()).trim();
-      if (seq === runsSeq) { runsShown = keepRun = null; ul.replaceChildren(el("li", "empty", why)); }
+      if (seq === runsSeq) { runsShown = keepRun = null; showSummary(""); ul.replaceChildren(el("li", "empty", why)); }
       return;
     }
     const all = await r.json();
@@ -106,7 +124,9 @@ async function loadRuns() {
     runsShown = query;
     keepRun = null; // its row goes with the list
     ul.replaceChildren();
-    if (!runs.length) { ul.append(el("li", "empty", noRuns(query))); return; }
+    const summary = runsSummary(r.headers, runs.length, query);
+    showSummary(summary);
+    if (!runs.length) { ul.append(el("li", "empty", noRuns(query, summary))); return; }
     for (const r of runs) {
       const a = el("a"); a.href = "/?run=" + encodeURIComponent(r.name);
       // The run's headline when it has one; the file name read back otherwise.
@@ -130,7 +150,7 @@ async function loadRuns() {
       }));
       ul.append(li);
     }
-  } catch { if (seq === runsSeq) { runsShown = null; ul.replaceChildren(el("li", "empty", "Could not list the reports directory.")); } }
+  } catch { if (seq === runsSeq) { runsShown = null; showSummary(""); ul.replaceChildren(el("li", "empty", "Could not list the reports directory.")); } }
 }
 // qualityNote is a finished run's confidence and, when the fact-check blocked
 // any, how many of its conclusions and recommendations: "high confidence · 2

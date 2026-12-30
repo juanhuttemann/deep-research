@@ -131,6 +131,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <button id="run-incomplete" class="btn sm ghost" type="button" aria-pressed="false" title="Only runs that ended with an error">incomplete</button>
       </span>
     </div>
+    <p id="runs-summary" class="runs-summary" role="status" hidden></p>
     <ul id="runs" class="runs" data-feature="run-numbers run-validation run-quality"><li class="empty">loading…</li></ul>
   </section>
 
