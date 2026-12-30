@@ -339,10 +339,16 @@ The brief lets you rename, add and delete sub-topics. For a script or
 editor:
 
 ```bash
-drsh -p "question" --plan-only > plan.json   # one model request
+drsh -p "question" --plan-only > plan.json   # one planner request; images on can add a vision check
 $EDITOR plan.json                            # sub_topics: add, delete, rename
 drsh --plan plan.json
 ```
+
+With images on, by `--images on` or `report_images`, `--plan-only` first
+checks that the model can see images, unless a pass is cached. The check is
+one request besides the planner's, two if the model misreads the test image,
+and a failed check stops the command before planning
+([Report images](#report-images)).
 
 A plan holds the question, `sub_topics`, the tier (`depth.key`),
 `pinned_per_topic`, `no_follow_ups`, `report` (`{"format": "brief",

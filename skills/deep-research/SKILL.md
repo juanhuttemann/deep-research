@@ -238,7 +238,11 @@ cmd /c "drsh -p ""QUESTION"" --jsonl --reports ""$dir"" > ""$dir\events.jsonl"""
   fact-check and citations are in every format.
 - `--images on|off` overrides the `report_images` setting (off by default).
   Use `--images on` when the user wants illustrations in a checked report.
-  The research model must pass a vision check. drsh looks for licensed
+  The research model must pass a vision check before planning, or the
+  command stops. With images on by the flag or the setting, the check is one
+  extra model request, and one more if the model misreads the test image.
+  A pass is cached for that provider, model and endpoint, so later commands
+  skip the check. drsh looks for licensed
   Wikimedia Commons images and checks each against a report passage.
   The report can finish with none. `--mode instant` rejects `--images on`.
   Keep the `<basename>.assets/` folder beside the Markdown for its images.
@@ -251,7 +255,7 @@ cmd /c "drsh -p ""QUESTION"" --jsonl --reports ""$dir"" > ""$dir\events.jsonl"""
 To let the user review sub-topics before searching, make the plan first:
 
 ```bash
-drsh -p "QUESTION" --plan-only > plan.json   # one model request
+drsh -p "QUESTION" --plan-only > plan.json   # one planner request; images on can add a vision check
 # edit sub_topics; clear query and terms of a renamed one
 drsh --plan plan.json --jsonl --reports "$dir" > "$dir/events.jsonl"
 ```
@@ -260,6 +264,11 @@ Put `--domains`, and `--revisit` with its `--kb`, on the first command, the
 one with `--plan-only`: the plan keeps the sites and pages, and the second
 command refuses those flags. To request images, pass `--images on` there too,
 or set `report.images` to `true` in the plan.
+
+With images on, by `--images on` or the `report_images` setting, the first
+command also makes the vision check unless a pass is cached: one request
+before the planner's, two if the model misreads the test image. With
+`report.images` set in the plan instead, the second command makes it.
 
 `--plan` carries its own question, tier, follow-up setting
 (`no_follow_ups`), report shape (`report`), sites, pages to revisit and
