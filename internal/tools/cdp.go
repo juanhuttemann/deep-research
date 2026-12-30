@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 )
@@ -116,6 +117,9 @@ func (c *cdpClient) call(ctx context.Context, session, method string, params, ou
 		}
 		return nil
 	case <-c.done:
+		if errors.Is(c.err, context.DeadlineExceeded) || errors.Is(c.err, context.Canceled) {
+			return c.err
+		}
 		return fmt.Errorf("devtools %s: connection lost: %w", method, c.err)
 	case <-ctx.Done():
 		return ctx.Err()

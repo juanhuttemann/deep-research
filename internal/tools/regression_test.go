@@ -2803,3 +2803,32 @@ func TestCheckDomainsUsesAPagesOtherAddress(t *testing.T) {
 		})
 	}
 }
+
+// When the parent context ends, dialWebSocket's AfterFunc can close the
+// connection before renderPage's child context is marked done; the read
+// must still report the context timeout as the page not settling rather than
+// a lost browser connection.
+func TestRenderPageReportsTimeoutWhenSocketClosesFirst(t *testing.T) {
+	for range 10 {
+		f := newFakeCDP(t)
+		f.html["https://tides.example/app"] = []string{appShell}
+		f.html["https://tides.example/next"] = []string{renderedTide}
+		f.scriptNav = "https://tides.example/next"
+		f.scriptNavNoLoad = true
+		ctx, cancel := context.WithTimeout(context.Background(), 250*time.Millisecond)
+		// Extra child contexts stretch parent.children iteration so
+		// dialWebSocket's AfterFunc runs before renderPage's child is cancelled.
+		cancels := make([]context.CancelFunc, 2000)
+		for i := range cancels {
+			_, cancels[i] = context.WithCancel(ctx)
+		}
+		page, err := renderPage(ctx, dialFake(t, ctx, f), "https://tides.example/app", f.opts(nil))
+		cancel()
+		for _, c := range cancels {
+			c()
+		}
+		if page != nil || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("page %+v, err %v; want context.DeadlineExceeded", page, err)
+		}
+	}
+}

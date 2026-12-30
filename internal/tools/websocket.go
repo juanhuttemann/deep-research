@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 )
 
 // wsConn is the client half of a WebSocket (RFC 6455), only as much as the
@@ -27,6 +28,10 @@ type wsConn struct {
 	wmu  sync.Mutex
 	// unwatch stops the close dialWebSocket set to follow ctx.
 	unwatch func() bool
+	// ctx is the context dialWebSocket watched; ctxEnded marks that its
+	// AfterFunc closed the connection before a child context saw it.
+	ctx      context.Context
+	ctxEnded atomic.Bool
 }
 
 // wsGUID is the constant RFC 6455 mixes into the handshake's accept key.
@@ -65,8 +70,11 @@ func dialWebSocket(ctx context.Context, raw string) (*wsConn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("websocket: %w", err)
 	}
-	ws := &wsConn{conn: conn, br: bufio.NewReader(conn)}
-	ws.unwatch = context.AfterFunc(ctx, func() { _ = conn.Close() })
+	ws := &wsConn{conn: conn, br: bufio.NewReader(conn), ctx: ctx}
+	ws.unwatch = context.AfterFunc(ctx, func() {
+		ws.ctxEnded.Store(true)
+		_ = conn.Close()
+	})
 	if err := ws.handshake(u); err != nil {
 		_ = ws.Close()
 		if ctx.Err() != nil {
@@ -145,6 +153,15 @@ func (w *wsConn) writeFrame(op byte, payload []byte) error {
 	w.wmu.Lock()
 	defer w.wmu.Unlock()
 	_, err := w.conn.Write(frame)
+	return w.connError(err)
+}
+
+func (w *wsConn) connError(err error) error {
+	if err != nil && w.ctxEnded.Load() {
+		if cerr := w.ctx.Err(); cerr != nil {
+			return cerr
+		}
+	}
 	return err
 }
 
@@ -155,7 +172,7 @@ func (w *wsConn) ReadMessage() ([]byte, error) {
 	for {
 		fin, op, payload, err := w.readFrame()
 		if err != nil {
-			return nil, err
+			return nil, w.connError(err)
 		}
 		switch op {
 		case wsClose:

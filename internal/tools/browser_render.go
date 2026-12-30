@@ -142,6 +142,9 @@ func (n *browserNav) run(ctx context.Context, target string) (*ScrapedContent, e
 			if ctx.Err() != nil {
 				return nil, fmt.Errorf("page did not settle: %w", ctx.Err())
 			}
+			if errors.Is(n.cdp.err, context.DeadlineExceeded) || errors.Is(n.cdp.err, context.Canceled) {
+				return nil, fmt.Errorf("page did not settle: %w", n.cdp.err)
+			}
 			return nil, fmt.Errorf("browser connection lost: %w", n.cdp.err)
 		case err := <-step:
 			if err := n.stepped(ctx, err, target, step); err != nil {
