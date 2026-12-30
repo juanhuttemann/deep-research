@@ -11,7 +11,8 @@ demo.py cut DIR      re-time DIR/cap.json into DIR/demo.tty and DIR/demo.timing
 Both leave what drsh wrote alone. The cut changes the delays, sped up where
 nothing but a clock moves, and shows the finished report as three screens (the
 run's header, the answer, the first section with a table) instead of letting it
-scroll past; the parts between them are not shown.
+scroll past; the parts between them are not shown. The third starts at the
+section's heading, or at the table when both do not fit in one screen.
 """
 import base64
 import fcntl
@@ -29,6 +30,7 @@ import time
 QUESTION = "How do mixture-of-experts LLMs cut inference cost?"
 CHANGE = "compare with quantization too"
 ROWS, COLS = 39, 113
+TABLE_ROWS = 26  # of the report, on the screen that shows its table
 CSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LEFT_ALT = b"\x1b[?1049l"  # the live frame is over; the report follows
 CLEAR = b"\x1b[2J\x1b[H"
@@ -172,16 +174,31 @@ def cut(d):
     tail = whole[left:]
     lines = [ln.rstrip(b"\r") for ln in tail[len(LEFT_ALT):].split(b"\n")]
 
+    def plain(i):
+        return CSI.sub("", lines[i].decode("utf8", "replace"))
+
     def find(text, start=0):
         for i in range(start, len(lines)):
-            if text in CSI.sub("", lines[i].decode("utf8", "replace")):
+            if text in plain(i):
                 return i
         return -1
 
     def heading_before(i):
-        while not CSI.sub("", lines[i].decode("utf8", "replace")).strip().startswith("#"):
+        while not plain(i).strip().startswith("#"):
             i -= 1
         return i
+
+    def table_screen(rule):
+        """The first line to show of the table whose header rule is given."""
+        # A wrapped cell makes its row, the header's too, several lines; each
+        # has the column separators.
+        first, end = rule, rule + 1
+        while "│" in plain(first - 1):
+            first -= 1
+        while end < len(lines) and "│" in plain(end):
+            end += 1
+        heading = heading_before(first)
+        return heading if end - heading <= TABLE_ROWS else first
 
     answer = find("## Answer")
     if answer < 0:
@@ -191,8 +208,8 @@ def cut(d):
     out.append((0.1, LEFT_ALT + b"\x1b[?25l" + screen(0, answer)))
     out.append((2.2, screen(answer, answer + 24)))
     if table >= 0:
-        table = heading_before(table)
-        out.append((5.5, screen(table, table + 26)))
+        table = table_screen(table)
+        out.append((5.5, screen(table, table + TABLE_ROWS)))
     out.append((3.2, b"\x1b[0m\x1b[?25h\x1b[?1000l\x1b[?1006l\x1b[?2004l\r\n"))
     with open(os.path.join(d, "demo.tty"), "wb") as f:
         # scriptreplay skips the typescript's first line.
