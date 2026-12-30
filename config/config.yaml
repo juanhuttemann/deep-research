@@ -134,7 +134,8 @@ max_cost_usd: 0
 # hits a daily limit, auth/billing error, outage or repeated failure. Each
 # entry is a catalog provider ID or provider:model (e.g. nvidia,
 # google-ai-studio, nvidia:moonshotai/kimi-k3.1-pro). Store each provider's key
-# with "drsh login --keep-model", which leaves your model as it is. Unset
+# with "drsh login --keep-model", which leaves your model as it is;
+# "drsh setup model --fallback <list>" then checks and writes this line. Unset
 # (or "off"), no backup provider is called.
 # model_fallback: nvidia,google-ai-studio
 # The program drsh runs inside, when it answers drsh's model calls on its own

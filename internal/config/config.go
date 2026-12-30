@@ -621,6 +621,9 @@ const (
 	modelKey
 	scraperKey
 	allKeys
+	// noFallbacks is noKeys with model_fallback left unresolved: setup replaces
+	// it, so one that is refused must not stop the load.
+	noFallbacks
 )
 
 // readConfigYAML reads config.yaml alone, without the environment.
@@ -780,6 +783,8 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 	cfg.degoog.Config.Home = store.FallbackHome(ServiceDegoog, auth.FromConfig)
 	cfg.DegoogAPIKey = cfg.degoog.At(cfg.DegoogURL)
 	switch keys {
+	case noFallbacks:
+		return nil
 	case noKeys:
 		return applyModelFallbacks(cfg, store, keys)
 	case scraperKey:

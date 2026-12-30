@@ -28,6 +28,7 @@ type sections struct{ model, search, scraper bool }
 // errSetupTerminal is setup without a terminal: each part has a scripted form.
 var errSetupTerminal = errors.New("setup needs a terminal; without one, script each part:\n" +
 	"  echo \"$KEY\" | drsh login --provider <id> --model <id> --key-stdin\n" +
+	"  drsh setup model --fallback nvidia,google-ai-studio     (backups whose keys are stored; --fallback off for none)\n" +
 	"  echo \"$KEY\" | drsh setup search --engine exa --key-stdin     (or --engine searxng --url URL, --engine off)\n" +
 	"  drsh setup scraper --scraper firecrawl --url http://localhost:3002   (or --scraper direct, none, exa, tavily)")
 
@@ -49,14 +50,23 @@ func setupCmd() *cobra.Command {
 			return runSetup(cmd, sections{model: true, search: true, scraper: true})
 		},
 	}
-	cmd.AddCommand(&cobra.Command{
+	cmd.AddCommand(setupModelCmd(), setupSearchCmd(), setupScraperCmd())
+	return cmd
+}
+
+func setupModelCmd() *cobra.Command {
+	cmd := &cobra.Command{
 		Use:   "model",
-		Short: "choose the model",
+		Short: "choose the model, or its backups with --fallback",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("fallback") {
+				return scriptedModelFallback(cmd)
+			}
 			return runSetup(cmd, sections{model: true})
 		},
-	}, setupSearchCmd(), setupScraperCmd())
+	}
+	cmd.Flags().String("fallback", "", "for a script: backup providers to try, in order, when the model's fails (model_fallback), comma-separated, each a provider or provider:model with its key stored already (drsh login --keep-model); off for none")
 	return cmd
 }
 

@@ -9,7 +9,7 @@ directory:
 | ---- | ----- | ---------- |
 | `auth.json` | API keys: the model provider's, Exa's, Tavily's, Brave's, a protected degoog's and hosted Firecrawl's | `setup`, `login` |
 | `model.json` | provider, endpoint and model; no secrets | `setup`, `setup model`, `login`, `model` |
-| `config.yaml` | everything else; setup changes only `search_engine`, `search_fallback`, `searxng_url`, `degoog_url`, `openserp_url`, `scraper` and `firecrawl_url` | `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
+| `config.yaml` | everything else; setup changes only `model_fallback`, `search_engine`, `search_fallback`, `searxng_url`, `degoog_url`, `openserp_url`, `scraper` and `firecrawl_url` | `setup model --fallback`, `setup search`, `setup scraper`, `init` (`init --docker` writes local SearXNG here), you |
 | `.env` | environment variables, read at start; `serve` rereads it for each run and question | you (`init` writes a template) |
 
 ## Precedence
@@ -285,7 +285,10 @@ Store each backup provider's key once with `drsh login --keep-model` (picking
 for a free key from <https://aistudio.google.com/apikey>, or scripted with
 `echo "$KEY" | drsh login --provider nvidia --key-stdin --keep-model`). With
 `--keep-model` your primary model stays selected; without it, `drsh login`
-switches to the backup. A local `ollama:<model>` needs no key. Every key
+switches to the backup. A local `ollama:<model>` needs no key. Then
+`drsh setup model --fallback nvidia,google-ai-studio` checks that each entry is
+valid and has a key, and writes the list to `config.yaml`; `--fallback off`
+turns backups off. Every key
 stays bound to its own endpoint and is never sent to another provider, and
 fallback requests never forward primary custom headers or organization/project
 headers. When a provider fails, drsh rests it (2 minutes for rate limits,

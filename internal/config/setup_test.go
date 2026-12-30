@@ -36,7 +36,7 @@ func clearSearchEnv(t *testing.T) {
 func TestPatchYAMLKeepsTheRest(t *testing.T) {
 	in := "# my settings\nparallelism: 6\n\nsearxng_url: http://old:8888 # the old box\n" +
 		"# scraper: firecrawl\nmodel_call_timeout: 300s\n"
-	out, err := patchYAML(in, [][2]string{{"searxng_url", "auto"}, {"scraper", "none"}, {"search_engine", "off"}})
+	out, err := patchYAML(in, [][2]string{{"searxng_url", "auto"}, {"scraper", "none"}, {"search_engine", "off"}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,6 +44,38 @@ func TestPatchYAMLKeepsTheRest(t *testing.T) {
 		"scraper: \"none\"\nmodel_call_timeout: 300s\nsearch_engine: \"off\"\n"
 	if out != want {
 		t.Errorf("patched:\n%s\nwant:\n%s", out, want)
+	}
+}
+
+// A list with an item per line stayed below the value that replaced it, and
+// the file no longer parsed.
+func TestPatchYAMLReplacesAWholeList(t *testing.T) {
+	for name, list := range map[string]string{
+		"indented": "model_fallback:\n  - nvidia\n  # not now\n\n  - google-ai-studio:gemini-3.5-flash\n",
+		"flush":    "model_fallback:\n- nvidia\n  # not now\n\n-\n  ollama:m\n",
+		"flow":     "model_fallback: [nvidia,\n  # not now\n\n  ollama:m\n]\n",
+	} {
+		out, err := patchYAML("concurrency: 2\n"+list+"# next\nharness: Pi\npdf_font:\n  - a.ttf\n", [][2]string{{"model_fallback", "off"}}, true)
+		want := "concurrency: 2\nmodel_fallback: \"off\"\n  # not now\n\n# next\nharness: Pi\npdf_font:\n  - a.ttf\n"
+		if err != nil || out != want {
+			t.Errorf("%s: %v\n%s\nwant:\n%s", name, err, out, want)
+		}
+	}
+}
+
+// setup model --fallback deleted what the reader had noted beside the value.
+func TestPatchYAMLKeepsNotes(t *testing.T) {
+	for in, want := range map[string]string{
+		"model_fallback: nvidia # free tier only\n":          "model_fallback: \"off\" # free tier only\n",
+		"model_fallback: 'it''s #1, a' \t# don't \"drop\"\n": "model_fallback: \"off\" # don't \"drop\"\n",
+		"model_fallback: \"a \\\" # b\" # c\n":               "model_fallback: \"off\" # c\n",
+		"model_fallback: don't#1\n":                          "model_fallback: \"off\"\n",
+		"model_fallback: # mine\n  - nvidia # free\n  # later\n  - 'a #1'\n  - ollama:m   # local\nharness: Pi # x\n": "model_fallback: \"off\" # mine\n  # free\n  # later\n  # local\nharness: Pi # x\n",
+		"model_fallback: [nvidia, # free\n  ollama:m # local\n] # end\nharness: Pi\n":                                 "model_fallback: \"off\" # free\n  # local\n  # end\nharness: Pi\n",
+	} {
+		if out, err := patchYAML(in, [][2]string{{"model_fallback", "off"}}, true); err != nil || out != want {
+			t.Errorf("%q: %v\n%s\nwant:\n%s", in, err, out, want)
+		}
 	}
 }
 

@@ -95,6 +95,14 @@ func (g fallbackGroup) address() bool {
 	return tools.AddressLike(model) || strings.ContainsAny(rest, "@?#")
 }
 
+// hidesFirst reports whether an error must not show g's first entry. Before
+// the first colon is a provider or, with none, at worst the user of an
+// address: only an entry that has no provider can show a password.
+func (g fallbackGroup) hidesFirst() bool {
+	id, _, _ := strings.Cut(strings.Join(g, ","), ":")
+	return strings.ContainsAny(id, "@?#") || strings.TrimSpace(id) == "" && g.address()
+}
+
 // safeModelFallback is a model_fallback setting as written, valid or not,
 // without the credentials of an address in it.
 func safeModelFallback(raw string) string {
@@ -117,11 +125,7 @@ func safeModelFallback(raw string) string {
 
 // resolveModelFallback resolves g's first entry, the nth of the setting.
 func resolveModelFallback(cfg *Config, store *auth.Store, ps []catalog.Provider, g fallbackGroup, n int, needKeys bool) (agent.ModelFallback, bool, error) {
-	// Before the first colon is a provider or, with none, at worst the user of
-	// an address: only an entry that has no provider can show a password.
-	id, _, _ := strings.Cut(strings.Join(g, ","), ":")
-	hide := strings.ContainsAny(id, "@?#") || strings.TrimSpace(id) == "" && g.address()
-	p, model, err := parseFallbackEntry(ps, g[0], n, hide)
+	p, model, err := parseFallbackEntry(ps, g[0], n, g.hidesFirst())
 	if err != nil {
 		return agent.ModelFallback{}, false, err
 	}
@@ -143,6 +147,19 @@ func resolveModelFallback(cfg *Config, store *auth.Store, ps []catalog.Provider,
 // parseFallbackEntry reads the nth entry. With hide, an error calls it by its
 // position: it can be part of an address, with a password in it.
 func parseFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool) (catalog.Provider, string, error) {
+	p, model, bad := readFallbackEntry(ps, rawEntry, n, hide)
+	if bad != nil {
+		return catalog.Provider{}, "", rejectedKey("model_fallback", bad.shown, bad.why)
+	}
+	return p, model, nil
+}
+
+// badFallback is why an entry is refused, and the entry as an error shows it.
+type badFallback struct{ shown, why string }
+
+// readFallbackEntry is parseFallbackEntry before the refusal says where the
+// entry was written: in the settings, or in setup's --fallback.
+func readFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool) (catalog.Provider, string, *badFallback) {
 	provID, model, hasModel := strings.Cut(rawEntry, ":")
 	provID = strings.ToLower(strings.TrimSpace(provID))
 	model = strings.TrimSpace(model)
@@ -153,25 +170,25 @@ func parseFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool
 		return strconv.Quote(v)
 	}
 	if provID == "" || (hasModel && model == "") {
-		return catalog.Provider{}, "", rejectedKey("model_fallback", shown(rawEntry), "want <provider> or <provider>:<model>")
+		return catalog.Provider{}, "", &badFallback{shown(rawEntry), "want <provider> or <provider>:<model>"}
 	}
 	p, ok := catalog.Find(ps, provID)
 	if !ok {
-		return catalog.Provider{}, "", rejectedKey("model_fallback", shown(provID), `unknown provider (run "drsh login" to list providers)`)
+		return catalog.Provider{}, "", &badFallback{shown(provID), `unknown provider (run "drsh login" to list providers)`}
 	}
 	if p.Transport != catalog.TransportOpenAI {
-		return catalog.Provider{}, "", rejectedKey("model_fallback", fmt.Sprintf("%q", provID),
-			fmt.Sprintf("uses the %s transport; model_fallback supports OpenAI-compatible providers only", p.Transport))
+		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID),
+			fmt.Sprintf("uses the %s transport; model_fallback supports OpenAI-compatible providers only", p.Transport)}
 	}
 	if p.ID == catalog.Custom {
-		return catalog.Provider{}, "", rejectedKey("model_fallback", fmt.Sprintf("%q", provID), `"custom" has no fixed endpoint; name a catalog provider`)
+		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID), `"custom" has no fixed endpoint; name a catalog provider`}
 	}
 	if model == "" {
 		model = p.DefaultModel
 	}
 	if model == "" {
-		return catalog.Provider{}, "", rejectedKey("model_fallback", fmt.Sprintf("%q", provID),
-			fmt.Sprintf("has no default model; specify one as %s:<model>", provID))
+		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID),
+			fmt.Sprintf("has no default model; specify one as %s:<model>", provID)}
 	}
 	return p, model, nil
 }

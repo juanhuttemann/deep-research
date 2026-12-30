@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh setup model --fallback nvidia,google-ai-studio` checks and saves your `model_fallback` backups in `config.yaml`, and `--fallback off` turns them off. The selected model and stored keys stay as they are.
+- `drsh setup search` can now replace a `search_fallback` written in `config.yaml` as a list with one engine per line.
 - `drsh config` shows where each `model_fallback` backup's key comes from, offline and without running a stored `!command` (`model.fallback_keys` in `--json`). A key variable that only a backup uses is no longer marked `(not used)`.
 - `drsh kb list --since` and `--until` limit the list and its `total` to a period, with the same dates, times and ages as `drsh list`. A stopped run counts by when its checkpoint was last written.
 - `drsh config`, `drsh doctor` and run messages no longer show the password of an address pasted as a `model_fallback` model without `http://`, or with a comma in the password. An entry that can be part of such an address is called by its position in the unknown-provider error.

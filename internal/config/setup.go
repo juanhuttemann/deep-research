@@ -630,6 +630,18 @@ func (p PendingFile) Write() error {
 // missing file starts from the default one, whose commented-out examples
 // become the settings.
 func SearchFile(dir string, s SearchSettings) (PendingFile, error) {
+	var kv [][2]string
+	for _, st := range searchSettings {
+		if v := st.get(s); v != "" {
+			kv = append(kv, [2]string{st.key, v})
+		}
+	}
+	return settingsFile(dir, kv, false)
+}
+
+// settingsFile is dir's config.yaml with the top-level keys of kv set in it.
+// keepNotes is patchYAML's.
+func settingsFile(dir string, kv [][2]string, keepNotes bool) (PendingFile, error) {
 	p := PendingFile{Path: filepath.Join(dir, "config.yaml"), mode: 0o644}
 	content := embeddedConfig("config.yaml")
 	b, err := os.ReadFile(p.Path)
@@ -645,13 +657,7 @@ func SearchFile(dir string, s SearchSettings) (PendingFile, error) {
 	if err := parseYAML(content); err != nil {
 		return p, fmt.Errorf("%s does not parse (%w); fix it, then run drsh setup again", p.Path, err)
 	}
-	var kv [][2]string
-	for _, st := range searchSettings {
-		if v := st.get(s); v != "" {
-			kv = append(kv, [2]string{st.key, v})
-		}
-	}
-	out, err := patchYAML(content, kv)
+	out, err := patchYAML(content, kv, keepNotes)
 	if err != nil {
 		return p, fmt.Errorf("%s: %w", p.Path, err)
 	}
@@ -668,8 +674,8 @@ func parseYAML(content string) error {
 // patchYAML sets each top-level key of kv in content: in place on the line
 // that sets it, else on its commented-out example, else at the end. The
 // result is read back, so a line this got wrong is an error, not a setting
-// quietly lost.
-func patchYAML(content string, kv [][2]string) (string, error) {
+// quietly lost. With keepNotes, a comment beside a replaced value stays too.
+func patchYAML(content string, kv [][2]string, keepNotes bool) (string, error) {
 	lines := strings.Split(content, "\n")
 	for _, p := range kv {
 		// JSON strings are YAML double-quoted strings, so "off" stays a
@@ -678,6 +684,12 @@ func patchYAML(content string, kv [][2]string) (string, error) {
 		line := p[0] + ": " + string(q)
 		switch i := keyLine(lines, p[0]); {
 		case i >= 0:
+			if !strings.HasPrefix(lines[i], "#") {
+				lines = dropValueLines(lines, i+1, keepNotes)
+				if note := inlineComment(lines[i]); keepNotes && note != "" {
+					line += " " + note
+				}
+			}
 			lines[i] = line
 		default:
 			if len(lines) > 0 && lines[len(lines)-1] == "" {
@@ -698,6 +710,46 @@ func patchYAML(content string, kv [][2]string) (string, error) {
 		}
 	}
 	return out, nil
+}
+
+// dropValueLines is lines without the rest of the value set on the line before
+// from: a list with an item per line stayed below the new value, and the file
+// no longer parsed. Comments and blank lines among the items are kept, and with
+// keepNotes a comment beside an item, on a line of its own.
+func dropValueLines(lines []string, from int, keepNotes bool) []string {
+	out := slices.Clone(lines[:from])
+	for i, l := range lines[from:] {
+		text := strings.TrimSpace(l)
+		switch {
+		case text == "" || text[0] == '#':
+			out = append(out, l)
+		case l[0] == ' ' || l[0] == '\t' || text == "-" || strings.HasPrefix(l, "- ") || strings.Trim(inlineValue(text), "]}, \t") == "":
+			if note := inlineComment(l); keepNotes && note != "" {
+				out = append(out, "  "+note)
+			}
+		default:
+			return append(out, lines[from+i:]...)
+		}
+	}
+	return out
+}
+
+// inlineComment is the comment at the end of a line of YAML, from its #, or "".
+func inlineComment(line string) string {
+	return strings.TrimSpace(line[len(inlineValue(line)):])
+}
+
+// yamlComment matches a line of YAML up to its comment, then the comment. A #
+// starts one only after a space and outside quotes, and a quote opens only
+// where a value can start: the one in don't is a letter.
+var yamlComment = regexp.MustCompile(`^((?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s\[{,"'#][^\s\[{,]*|[\s\[{,])*?)((?:^|\s)#.*)$`)
+
+// inlineValue is a line of YAML up to its comment.
+func inlineValue(line string) string {
+	if m := yamlComment.FindStringSubmatch(line); m != nil {
+		return m[1]
+	}
+	return line
 }
 
 // keyLine is the line that sets key at the top level, else the first

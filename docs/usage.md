@@ -1216,6 +1216,7 @@ settings; an engine whose own key is locked cannot be checked.
 
 ```bash
 echo "$KEY" | drsh login --provider openrouter --model openrouter/free --key-stdin
+drsh setup model --fallback nvidia,google-ai-studio      # backups, tried in order when the model's provider fails
 drsh setup search --engine searxng                       # public instances
 drsh setup search --engine searxng --url http://localhost:8888
 drsh setup search --engine degoog --url http://localhost:4444
@@ -1233,6 +1234,7 @@ drsh setup scraper --scraper none
 | ---- | ------- |
 | `--engine` | `setup search`: `searxng`, `degoog`, `openserp`, `exa`, `tavily`, `brave` or `off` |
 | `--fallback` | `setup search`: engines to ask, in order, when the first fails, or `off`; each needs its address or key saved already. Without `--engine`, the first engine stays |
+| `--fallback` | `setup model`: [backup providers](configuration.md#falling-back-to-another-model-provider) to try, in order, each `provider` or `provider:model`, or `off`. Each needs its key stored already ([`drsh login --keep-model`](#login-model-logout)), or `OPENAI_API_KEY` set for it; `ollama` needs none. The model and the keys stay as they are. No request is made: `drsh doctor --only model` checks the backups |
 | `--scraper` | `setup scraper`: `direct`, `none`, `firecrawl`, `exa` or `tavily`; needs web search on |
 | `--url` | SearXNG address(es), degoog's, OpenSERP's or Firecrawl's |
 | `--key-stdin` | read the service's key from stdin (a degoog needs one only when it protects its search routes) |
@@ -1242,7 +1244,7 @@ A failed check saves nothing.
 
 ### Where it saves
 
-Keys in `auth.json`, the model in `model.json`, search settings in
+Keys in `auth.json`, the model in `model.json`, its backups and search settings in
 `config.yaml`, all in the config directory; never `.env`. See
 [configuration](configuration.md#what-drsh-setup-writes).
 
