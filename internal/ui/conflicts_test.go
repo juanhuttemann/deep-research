@@ -609,14 +609,34 @@ func TestServedSearchIsNoNewsOfTheEngine(t *testing.T) {
 	served := &agent.ResearchDetail{SearchStatus: "rate-limited", Findings: []agent.Finding{{URL: "https://a.example/"}},
 		Signals: []agent.SourceSignal{{Status: "ok"}}}
 	d := NewDriver(&fakeAssistant{}, nil, nil, 1)
-	d.noteSearch(time.Now(), nil, served)
+	d.noteSearch(d.beginSearch(), nil, served)
 	if out := d.engineOutage(); out != "" {
 		t.Errorf("outage %q from an earlier run's search", out)
 	}
 	d.engineOut = searchUnreachable
-	d.noteSearch(time.Now(), nil, served)
+	d.noteSearch(d.beginSearch(), nil, served)
 	if d.engineOutage() != searchUnreachable {
 		t.Error("an earlier run's search ended the outage")
+	}
+}
+
+// An answered search started before an engine outage does not clear it, while
+// one started after it does immediately regardless of clock resolution.
+func TestEngineOutageOrderingIsCausal(t *testing.T) {
+	stopped := httptest.NewServer(http.NotFoundHandler())
+	stopped.Close()
+	_, err := tools.NewSearXNGClient(stopped.URL, 0).Search(t.Context(), "q")
+	d := NewDriver(&fakeAssistant{}, nil, nil, 1)
+	before := d.beginSearch()
+	outage := d.beginSearch()
+	d.noteSearch(outage, err, nil)
+	d.noteSearch(before, nil, &agent.ResearchDetail{Findings: []agent.Finding{{URL: "https://a.example/"}}})
+	if d.engineOutage() != searchUnreachable {
+		t.Errorf("engineOutage = %q, want %q after concurrent earlier search", d.engineOutage(), searchUnreachable)
+	}
+	d.noteSearch(d.beginSearch(), nil, &agent.ResearchDetail{Findings: []agent.Finding{{URL: "https://a.example/"}}})
+	if out := d.engineOutage(); out != "" {
+		t.Errorf("engineOutage = %q, want cleared after subsequent answered search", out)
 	}
 }
 
@@ -645,7 +665,7 @@ func TestConflictRoundStopsShortOfTheCaps(t *testing.T) {
 		"cost left":    {t.Context(), cost(0.5), nil, ""},
 		"time short":   {soon, tokens(0), timeout(30 * time.Minute), "less than 25% of run_timeout is left"},
 		"time left":    {soon, tokens(0), timeout(10 * time.Minute), ""},
-		"search down":  {t.Context(), tokens(0), func(d *Driver) { d.searchDown, d.downAt = true, time.Now().Add(time.Hour) }, "search is refusing queries (rate-limited or challenged)"},
+		"search down":  {t.Context(), tokens(0), func(d *Driver) { d.searchDown, d.downSeq = true, ^uint64(0) }, "search is refusing queries (rate-limited or challenged)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			k := newKilnRun(sheetSearch)

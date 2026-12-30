@@ -2107,6 +2107,17 @@ func TestPipedRunLogsEachEvent(t *testing.T) {
 // recomputing a pure function of the page. A pass over the claims
 // normalises each page once, so forty quotes cost about what one does.
 func TestLocatingQuotesNormalisesEachPageOnce(t *testing.T) {
+	// ReadMemStats counts heap allocations across the whole process, so earlier
+	// tests' asynchronous cleanup can push forty quotes past 3x under load.
+	// Measure in an isolated subprocess of the same test binary.
+	if os.Getenv("DRSH_QUOTE_ALLOC_CHILD") != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestLocatingQuotesNormalisesEachPageOnce$")
+		cmd.Env = append(os.Environ(), "DRSH_QUOTE_ALLOC_CHILD=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("isolated quote allocation check: %v\n%s", err, out)
+		}
+		return
+	}
 	var page strings.Builder
 	for i := range 500 {
 		fmt.Fprintf(&page, "**Node %d** reports [replication lag](https://example.com/%d) of _%d ms_ under load.\n\n", i, i, i*3)
@@ -2176,7 +2187,7 @@ func TestPublicSearchRefusalIsExplainedOnce(t *testing.T) {
 	sink := &MultiSink{}
 	d := NewDriver(nil, sink, nil, 1)
 	for range 3 {
-		d.noteSearch(time.Now(), searchErr, nil)
+		d.noteSearch(d.beginSearch(), searchErr, nil)
 	}
 	hints := 0
 	for _, e := range sink.TimelineSnapshot() {
@@ -2211,14 +2222,14 @@ func TestSuggestedURLsStandInForARefusedSearchOnlyWhenOneLoads(t *testing.T) {
 	dropped := &agent.ResearchDetail{SearchErr: searchErr,
 		Findings: []agent.Finding{{URL: "https://a.example/gone"}},
 		Signals:  []agent.SourceSignal{{URL: "https://a.example/gone", Status: "dropped", Code: "404"}}}
-	d.noteSearch(time.Now(), nil, dropped)
+	d.noteSearch(d.beginSearch(), nil, dropped)
 	if d.searchesFailed != 1 || d.searchesOK != 0 {
 		t.Errorf("failed=%d ok=%d, want the search counted as failed", d.searchesFailed, d.searchesOK)
 	}
 	read := &agent.ResearchDetail{SearchErr: searchErr,
 		Findings: []agent.Finding{{URL: "https://a.example/doc", Content: "text"}},
 		Signals:  []agent.SourceSignal{{URL: "https://a.example/doc", Status: "ok"}}}
-	d.noteSearch(time.Now(), nil, read)
+	d.noteSearch(d.beginSearch(), nil, read)
 	if d.searchesOK != 1 {
 		t.Errorf("ok=%d, want the read pages counted as an answer", d.searchesOK)
 	}
@@ -2342,8 +2353,8 @@ func TestRunOnMostlyFailedSearchIsReportedIncomplete(t *testing.T) {
 	a := newRefusedPool(t, 3)
 	sink := &MultiSink{}
 	d := NewDriver(a, sink, nil, 1)
-	d.noteSearch(time.Now(), errors.New("refused"), nil)
-	d.noteSearch(time.Now(), errors.New("refused"), nil)
+	d.noteSearch(d.beginSearch(), errors.New("refused"), nil)
+	d.noteSearch(d.beginSearch(), errors.New("refused"), nil)
 	res, err := d.Run(context.Background(), newTestPlan("quick", refusedTopics))
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -2367,9 +2378,9 @@ func TestRunOnMostlyFailedSearchIsReportedIncomplete(t *testing.T) {
 func TestSearchWithOnlyOffTopicResultsCountsAsGivingNothing(t *testing.T) {
 	d := NewDriver(&fakeAssistant{}, &MultiSink{}, nil, 1)
 	empty := &agent.ResearchDetail{Skipped: []agent.SkippedSource{{URL: "https://ruby-hotels.example", Domain: "ruby-hotels.example"}}}
-	d.noteSearch(time.Now(), nil, empty)
-	d.noteSearch(time.Now(), nil, empty)
-	d.noteSearch(time.Now(), errors.New("refused"), nil)
+	d.noteSearch(d.beginSearch(), nil, empty)
+	d.noteSearch(d.beginSearch(), nil, empty)
+	d.noteSearch(d.beginSearch(), errors.New("refused"), nil)
 	if why := d.thinSearch(); !strings.Contains(why, "3 of 3 searches gave nothing") || !strings.Contains(why, "2 found nothing on the subject") {
 		t.Errorf("thinSearch = %q", why)
 	}
@@ -2379,7 +2390,7 @@ func TestSearchWithOnlyOffTopicResultsCountsAsGivingNothing(t *testing.T) {
 // report the search failed to deliver evidence for, not for one refusal.
 func TestRunWithAFewFailedSearchesIsComplete(t *testing.T) {
 	d := NewDriver(&fakeAssistant{}, &MultiSink{}, nil, 1)
-	d.noteSearch(time.Now(), errors.New("one refusal"), nil)
+	d.noteSearch(d.beginSearch(), errors.New("one refusal"), nil)
 	res, err := d.Run(context.Background(), newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "A"}, {ID: "2", Name: "B"}}))
 	if err != nil || res.Error != "" {
 		t.Errorf("err=%v result error=%q, want a complete run", err, res.Error)
@@ -3890,15 +3901,13 @@ func TestSearchSentBeforeARefusalDoesNotClearIt(t *testing.T) {
 		t.Fatalf("pool error %v is not a refusal", err)
 	}
 	d := NewDriver(&fakeAssistant{}, &MultiSink{}, nil, 1)
-	before := time.Now()
-	d.noteSearch(time.Now(), err, nil)
+	before := d.beginSearch()
+	d.noteSearch(d.beginSearch(), err, nil)
 	d.noteSearch(before, nil, &agent.ResearchDetail{Findings: []agent.Finding{{URL: "https://a.example"}}})
 	if !d.isSearchDown() {
 		t.Error("a search sent before the refusal cleared it")
 	}
-	// Later by the clock: one that ticks every few milliseconds, as on
-	// Windows, reads the same here as at the refusal.
-	d.noteSearch(d.downAt.Add(time.Nanosecond), nil, &agent.ResearchDetail{Findings: []agent.Finding{{URL: "https://a.example"}}})
+	d.noteSearch(d.beginSearch(), nil, &agent.ResearchDetail{Findings: []agent.Finding{{URL: "https://a.example"}}})
 	if d.isSearchDown() {
 		t.Error("a search sent after the refusal did not clear it")
 	}
@@ -4288,7 +4297,7 @@ func TestRefusedSearchFailureIsLaidOutOnTheStartScreen(t *testing.T) {
 	c.Public = true
 	_, searchErr := c.Search(context.Background(), "q")
 	d := NewDriver(nil, &MultiSink{}, nil, 1)
-	d.noteSearch(time.Now(), searchErr, nil)
+	d.noteSearch(d.beginSearch(), searchErr, nil)
 	err := fmt.Errorf("research failed: %w", d.searchFailure(nil))
 
 	line := err.Error()

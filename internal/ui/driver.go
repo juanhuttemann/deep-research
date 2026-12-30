@@ -105,20 +105,24 @@ type Driver struct {
 	// instantDropped counts fetched pages rejected by instant mode's
 	// zero-overlap guardrail before claiming or citing them.
 	instantDropped int
+	// searchSeq orders searches as they start so causal checks between
+	// concurrent and sequential searches do not depend on clock resolution.
+	searchSeq uint64
 	// searchDown is set while search is refusing: asked nothing, every
 	// instance resting, or answered with a limit or a challenge. Queries
-	// sent then fail too, and push the limit further. downAt is when the
-	// last refusal came back: only a search sent after it clears the flag.
-	// Sub-agents search at once, and a search sent before the refusal and
-	// answered after it said nothing about the pool now, but cleared it.
+	// sent then fail too, and push the limit further. downSeq is searchSeq
+	// when the last refusal came back: only a search started after it clears
+	// the flag. Sub-agents search at once, and a search started before the
+	// refusal and answered after it said nothing about the pool now, but
+	// cleared it.
 	searchDown bool
-	downAt     time.Time
+	downSeq    uint64
 	// engineOut is why the engine gives no answer (outageOf), "" while it
 	// does. Unlike searchDown it is set also when pages the model suggested
 	// loaded in the search's place, and for a server nothing answers at. Only
-	// an answered search sent after engineOutAt clears it.
-	engineOut   string
-	engineOutAt time.Time
+	// an answered search started after engineOutSeq clears it.
+	engineOut    string
+	engineOutSeq uint64
 	// refusalHinted is set once the run has said what to do about public
 	// SearXNG instances refusing it. Every sub-agent hits the same wall, and
 	// the advice repeated per failed search would bury the activity log.
@@ -1843,9 +1847,18 @@ func searchRefused(err error) bool {
 	return false
 }
 
+// beginSearch returns a monotonic sequence number for a search that is about
+// to start.
+func (d *Driver) beginSearch() uint64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.searchSeq++
+	return d.searchSeq
+}
+
 // search asks the agent for query and records the outcome.
 func (d *Driver) search(ctx context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
-	started := time.Now()
+	seq := d.beginSearch()
 	det, err := d.Agent.ResearchDetail(ctx, query, terms)
 	if err == nil && det == nil {
 		// An answer with nothing in it, as a replayed trace can hold: read
@@ -1853,7 +1866,7 @@ func (d *Driver) search(ctx context.Context, query string, terms []string) (*age
 		det = &agent.ResearchDetail{}
 	}
 	err = searchOutcome(det, err)
-	d.noteSearch(started, err, det)
+	d.noteSearch(seq, err, det)
 	return det, err
 }
 
@@ -1909,8 +1922,8 @@ func (d *Driver) settleTried(det *agent.ResearchDetail, id string) {
 	}
 }
 
-// noteSearch records the outcome of one search.
-func (d *Driver) noteSearch(started time.Time, err error, det *agent.ResearchDetail) {
+// noteSearch records the outcome of the search started at seq.
+func (d *Driver) noteSearch(seq uint64, err error, det *agent.ResearchDetail) {
 	var bypassed error
 	if det != nil {
 		bypassed = det.SearchErr
@@ -1931,11 +1944,11 @@ func (d *Driver) noteSearch(started time.Time, err error, det *agent.ResearchDet
 		d.searchesOK++
 	}
 	if tools.SearchResting(err) || searchRefused(err) || tools.SettingStopped(err) {
-		d.searchDown, d.downAt = true, time.Now()
-	} else if started.After(d.downAt) {
+		d.searchDown, d.downSeq = true, max(d.searchSeq, seq)
+	} else if seq > d.downSeq {
 		d.searchDown = false
 	}
-	d.noteEngineLocked(started, cmp.Or(err, bypassed), det)
+	d.noteEngineLocked(seq, cmp.Or(err, bypassed), det)
 	d.mu.Unlock()
 	if hint {
 		d.emit(Event{Type: Error, Detail: publicRefusalHint})
@@ -1944,15 +1957,15 @@ func (d *Driver) noteSearch(started time.Time, err error, det *agent.ResearchDet
 
 // noteEngineLocked keeps whether the engine answers: err is its own failure,
 // also when other pages stood in for its results.
-func (d *Driver) noteEngineLocked(started time.Time, err error, det *agent.ResearchDetail) {
+func (d *Driver) noteEngineLocked(seq uint64, err error, det *agent.ResearchDetail) {
 	if out := outageOf(err); out != "" {
-		d.engineOut, d.engineOutAt = out, time.Now()
+		d.engineOut, d.engineOutSeq = out, max(d.searchSeq, seq)
 		return
 	}
 	// A status with no error is a search the checkpoint recorded as failed:
 	// how the engine was then, and no answer now.
 	answered := err == nil && (det == nil || det.SearchStatus == "")
-	if answered && started.After(d.engineOutAt) {
+	if answered && seq > d.engineOutSeq {
 		d.engineOut = ""
 	}
 }
