@@ -12,6 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/juanhuttemann/deep-research/internal/tools"
+	"github.com/openai/openai-go/v3"
 )
 
 func TestModelFallbackSwitchesOnDailyLimitAndIsolatesCredentials(t *testing.T) {
@@ -322,4 +325,131 @@ func TestModelFallbackRestMonotonicExhaustedRetryAndCostNote(t *testing.T) {
 		t.Errorf("fallback hit %d times, want 2 (initial + 1 retry)", fbHits.Load())
 	}
 	assertNoSecretInLogs(t, logs, "sk-echoed-secret")
+}
+
+// A run's messages about a backup named its model as it was set, with the
+// password of an address that has no scheme.
+func TestBackupErrorsHideAnAddressAsModel(t *testing.T) {
+	const model = "user:dummysecret@example.invalid/model"
+	ctx := withModelAttempt(t.Context(), &modelAttempt{index: 1, target: modelTarget{provider: "nvidia", baseURL: "https://example.invalid", model: model}})
+	a := &impl{}
+	for name, err := range map[string]error{
+		"daily limit":  a.finalErrorFor(ctx, errors.New(dailyLimitMarker)),
+		"rejected key": rejectedFallbackKey("nvidia", model, "k", "expired"),
+	} {
+		if err == nil || strings.Contains(err.Error(), "dummysecret") || !strings.Contains(err.Error(), "example.invalid/model") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	var logged string
+	a = &impl{logf: func(s string) { logged += s }}
+	a.modelChain = newModelFallbackChain(modelTarget{baseURL: "https://main.invalid", model: "m"},
+		[]ModelFallback{{Provider: "nvidia", BaseURL: "https://example.invalid", APIKey: "k", Model: model}}, nil)
+	var budget time.Duration
+	if !a.switchModelFallback(t.Context(), "plan", &modelAttempt{target: a.modelChain.targets[0]}, map[int]bool{}, errSilent, &budget, &tries{}) {
+		t.Fatal("no switch")
+	}
+	if strings.Contains(logged, "dummysecret") || !strings.Contains(logged, "switching to fallback example.invalid/model (nvidia)") {
+		t.Errorf("log = %q", logged)
+	}
+}
+
+// runOnBackup makes one call whose primary has reached its daily limit, so it
+// is answered by the backup, which handler plays.
+func runOnBackup(t *testing.T, model string, handler http.HandlerFunc) (a *impl, out string, logs []string, err error) {
+	t.Helper()
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"message":"Rate limit exceeded: free-models-per-day."}}`))
+	}))
+	defer primary.Close()
+	backup := httptest.NewServer(handler)
+	defer backup.Close()
+	made, err := New(Config{Provider: "openai", OpenAIAPIKey: "k", OpenAIBaseURL: primary.URL + "/v1", OpenAIModel: "m",
+		ModelCallTimeout: 5 * time.Second, ModelCallRetries: 1, SearchEngine: "off", Scraper: "none",
+		ModelFallbacks: []ModelFallback{{Provider: "nvidia", BaseURL: backup.URL + "/v1", APIKey: "k2", Model: model}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a = made.(*impl)
+	a.SetProgress(func(s string) { logs = append(logs, s) })
+	out, err = a.summarizer(t.Context(), "write report")
+	return a, out, logs, err
+}
+
+func requestedModel(r *http.Request) string {
+	var body struct {
+		Model string `json:"model"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	return body.Model
+}
+
+// A provider's error repeats the model it was sent, and the retry log and the
+// run's error quoted it with the password.
+func TestBackupResponseHidesAnAddressAsModel(t *testing.T) {
+	const schemeless = "user:dummysecret@example.invalid/model"
+	const full = "https://user:dummysecret@example.invalid/model?a=1&token=dummyquery"
+	for name, tc := range map[string]struct {
+		model  string
+		status int
+		echo   func(model string) string
+		hits   int32
+	}{
+		"refused model":     {schemeless, 400, func(m string) string { return m + " is not a valid model ID" }, 2},
+		"with a scheme":     {full, 400, func(m string) string { return m + " is not a valid model ID" }, 2},
+		"cut at the slash":  {schemeless, 400, func(m string) string { v, _, _ := strings.Cut(m, "/"); return "no provider " + v }, 2},
+		"cut at the colon":  {schemeless, 400, func(m string) string { _, v, _ := strings.Cut(m, ":"); return "no variant " + v }, 2},
+		"rejected key":      {schemeless, 401, func(m string) string { return "no access to " + m }, 1},
+		"no tool calls":     {schemeless, 404, func(m string) string { return "No endpoints found that support tool use: " + m }, 1},
+		"daily limit":       {schemeless, 429, func(m string) string { return "free-models-per-day for " + m }, 1},
+		"ordinary model ID": {"qwen3:32b", 400, func(m string) string { return m + " is not a valid model ID" }, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var hits atomic.Int32
+			_, _, logs, err := runOnBackup(t, tc.model, func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				model := requestedModel(r)
+				if model != tc.model {
+					t.Errorf("the backup was asked for %q", model)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": tc.echo(model)}})
+			})
+			if err == nil {
+				t.Fatal("the call passed")
+			}
+			if tc.status != http.StatusUnauthorized { // its error keeps only the reason
+				if apiErr, ok := errors.AsType[*openai.Error](err); !ok || apiErr.StatusCode != tc.status {
+					t.Errorf("err = %#v, want the provider's %d", err, tc.status)
+				}
+			}
+			if hits.Load() != tc.hits {
+				t.Errorf("the backup was asked %d times, want %d", hits.Load(), tc.hits)
+			}
+			shown := strings.Join(append(logs, err.Error()), "\n")
+			if strings.Contains(shown, "dummy") {
+				t.Errorf("the credentials are shown:\n%s", shown)
+			}
+			if !tools.AddressLike(tc.model) && !strings.Contains(err.Error(), tc.echo(tc.model)) {
+				t.Errorf("the provider's reason is gone: %v", err)
+			}
+		})
+	}
+}
+
+// The model a response names is saved with the run.
+func TestBackupServedModelHidesAnAddress(t *testing.T) {
+	a, out, _, err := runOnBackup(t, "user:dummysecret@example.invalid/model", func(w http.ResponseWriter, r *http.Request) {
+		model := requestedModel(r)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprintf(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"model\":%q,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Answer\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n", model)
+	})
+	if err != nil || out != "Answer" {
+		t.Fatalf("out = %q, err = %v", out, err)
+	}
+	if got := a.ServedModels(); len(got) != 1 || got[0] != "example.invalid/model" {
+		t.Errorf("served models = %q", got)
+	}
 }

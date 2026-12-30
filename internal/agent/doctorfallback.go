@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // checkModelFallbacks checks each model_fallback entry as doctor checks the
@@ -29,7 +31,7 @@ func checkModelFallbacks(ctx context.Context, cfg Config, primary *Check) []Chec
 			// load a model, and could unload the other's before it is read.
 			addFallbackContext(ctx, cfg.onFallback(fb), c)
 			if passed == "" {
-				passed = fb.Provider + ":" + safeModelLabel(fb.Model)
+				passed = fb.Provider + ":" + tools.SafeModel(fb.Model)
 			}
 		case primary.OK:
 			c.OK, c.Warn, c.Down = true, true, true
@@ -59,7 +61,7 @@ func checkModelFallback(ctx context.Context, cfg Config, fb ModelFallback) Check
 	}
 	c.Name = "fallback"
 	// A model can be given as an address, with a password in it.
-	c.Detail = fb.Provider + ": " + strings.ReplaceAll(c.Detail, fb.Model, safeModelLabel(fb.Model))
+	c.Detail = fb.Provider + ": " + strings.ReplaceAll(c.Detail, fb.Model, tools.SafeModel(fb.Model))
 	if !c.OK {
 		c.Fix = modelFallbackFix(c, err, fb)
 	}

@@ -132,6 +132,9 @@ type configKey struct {
 	saved      func(auth.Selection) string // model.json's value
 	// same compares two values where kind alone cannot.
 	same func(c Config, a, b string) bool
+	// redact is a file's value as it may be printed, where kind alone cannot
+	// tell. A key with it has a value that is redacted already.
+	redact func(string) string
 	// read is what a run takes from config.yaml's value, for a key whose text
 	// the load converts. That is compared with what the run did take: "true "
 	// is false to the load and "6 " no number, which the text does not show.
@@ -152,7 +155,8 @@ func configKeys() []configKey {
 			value: func(c Config) any { return tools.SafeAddress(c.OpenAIBaseURL) }, saved: func(s auth.Selection) string { return openai(s).BaseURL }},
 		{key: "openai_model", kind: kindExact, env: []string{"OPENAI_MODEL", "OPENROUTER_MODEL"},
 			value: func(c Config) any { return c.OpenAIModel }, saved: func(s auth.Selection) string { return openai(s).Model }},
-		{key: "model_fallback", kind: kindList, value: func(c Config) any { return nonNil(c.ModelFallbackNames()) }, same: sameModelFallbacks},
+		{key: "model_fallback", kind: kindList, redact: safeModelFallback,
+			value: func(c Config) any { return safeFallbackNames(c.ModelFallbackNames()) }, same: sameModelFallbacks},
 		{key: "openai_api_key", kind: kindSecret, env: []string{"OPENAI_API_KEY", "OPENROUTER_API_KEY"}},
 		{key: "anthropic_base_url", kind: kindAddress, env: []string{"ANTHROPIC_BASE_URL"},
 			value: func(c Config) any { return tools.SafeAddress(c.AnthropicBaseURL) }, saved: func(s auth.Selection) string { return claude(s).BaseURL }},
@@ -427,13 +431,20 @@ func (k configKey) environment(cfg Config, file *viper.Viper, sel auth.Selection
 	}
 	e := EnvironmentSetting{Setting: k.key, Variable: name, Source: envSource(name)}
 	if k.value != nil {
-		e.Value = safeValue(k.value(cfg))
+		e.Value = k.value(cfg)
+		if k.redact == nil {
+			e.Value = safeValue(e.Value)
+		}
 	}
 	if old == "" {
 		from, old = agent.KeyFromConfig, k.inFile(file)
 	}
 	if old != "" && !k.unchanged(cfg, file, os.Getenv(name), old) {
-		e.Replaces = &Replaced{File: from, Value: k.kind.shown(old)}
+		shown := k.kind.shown
+		if k.redact != nil {
+			shown = k.redact
+		}
+		e.Replaces = &Replaced{File: from, Value: shown(old)}
 	}
 	return e, true
 }
@@ -483,12 +494,8 @@ func sameModelFallbacks(c Config, a, b string) bool {
 func safeFallbackNames(names []string) []string {
 	out := make([]string, len(names))
 	for i, n := range names {
-		prov, model, ok := strings.Cut(n, ":")
-		if ok {
-			out[i] = prov + ":" + safeText(model)
-		} else {
-			out[i] = safeText(n)
-		}
+		prov, model, _ := strings.Cut(n, ":")
+		out[i] = prov + ":" + tools.SafeModel(model)
 	}
 	return out
 }

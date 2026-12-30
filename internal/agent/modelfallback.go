@@ -261,7 +261,7 @@ func rejectedFallbackKey(provider, model, apiKey, reason string) error {
 // it the rejected key would be used again.
 func newFallbackKey(provider, model string) string {
 	return fmt.Sprintf(`replace it with: echo "$KEY" | drsh login --provider %s --model %s --key-stdin --keep-model`,
-		provider, safeModelLabel(model))
+		provider, tools.SafeModel(model))
 }
 
 // modelFallbackMiddleware rewrites the model field of chat completion requests
@@ -311,7 +311,11 @@ func (t *fallbackTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		}
 	}
 	r.Header.Set("Authorization", "Bearer "+ma.target.apiKey)
-	return t.base.RoundTrip(r)
+	resp, err := t.base.RoundTrip(r)
+	if err == nil {
+		redactModel(resp, ma.target.model)
+	}
+	return resp, err
 }
 
 func replaceModelField(orig []byte, model string) []byte {
@@ -397,13 +401,6 @@ func safeFailoverReason(err error) string {
 	return "provider error"
 }
 
-func safeModelLabel(model string) string {
-	if strings.Contains(model, "://") {
-		return tools.SafeAddress(model)
-	}
-	return model
-}
-
 func (a *impl) switchModelFallback(ctx context.Context, call string, ma *modelAttempt, tried map[int]bool,
 	err error, budget *time.Duration, t *tries) bool {
 	if a.modelChain == nil || ma == nil {
@@ -425,7 +422,7 @@ func (a *impl) switchModelFallback(ctx context.Context, call string, ma *modelAt
 	t.silent, t.cause = 0, nil
 	t.switchedFallback = true
 	a.log(fmt.Sprintf("%s on %s (%s) failed (%s); switching to fallback %s (%s)",
-		call, safeModelLabel(ma.target.model), ma.target.label(), safeFailoverReason(err), safeModelLabel(next.model), next.label()))
+		call, tools.SafeModel(ma.target.model), ma.target.label(), safeFailoverReason(err), tools.SafeModel(next.model), next.label()))
 	a.callState(ctx, CallState{State: CallRetrying, Attempt: t.n + 1})
 	return true
 }

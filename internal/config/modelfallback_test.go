@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -163,6 +164,7 @@ func TestMissingFallbackKeyHidesAnAddress(t *testing.T) {
 		"no scheme":         {"user:dummysecret@example.invalid/model", bare},
 		"no scheme, query":  {"example.invalid/model?token=dummyquery", bare},
 		"comma in password": {"https://user:dummysecret,dummyquery@example.invalid/model", bare},
+		"no scheme, comma":  {"user:dummysecret,dummyquery@example.invalid/model", bare},
 		"model with an @":   {"@cf/meta/llama", "--provider nvidia --model @cf/meta/llama --key-stdin --keep-model"},
 		"model with a tag":  {"qwen3:32b", "--provider nvidia --model qwen3:32b --key-stdin --keep-model"},
 	} {
@@ -180,8 +182,106 @@ func TestMissingFallbackKeyHidesAnAddress(t *testing.T) {
 		})
 	}
 	// login needs --model for a provider with no default.
-	err := missingFallbackKey(catalog.Provider{ID: "backup"}, "https://user:dummysecret@example.invalid/")
+	err := missingFallbackKey(catalog.Provider{ID: "backup"}, "https://user:dummysecret@example.invalid/", true)
 	if got := err.Error(); !strings.Contains(got, "--provider backup --model <id> --key-stdin --keep-model") || strings.Contains(got, "dummysecret") {
 		t.Errorf("no default model: %v", err)
+	}
+}
+
+// Only a model with "://" was redacted, and a comma in the password cut the
+// address in two, the second half quoted as an unknown provider.
+func TestModelFallbackHidesAPastedAddress(t *testing.T) {
+	for i, entry := range []string{
+		"nvidia:user:dummysecret@example.invalid/model",
+		"nvidia:https://user:dummysecret@example.invalid/model",
+		"nvidia:https://user:12,dummysecret@example.invalid/model",
+		"nvidia:https://user:dummysecret,dummyquery@example.invalid/model",
+		"nvidia:user:dummysecret,dummyquery@example.invalid/model",
+		"nvidia:user:a,dummysecret,b@example.invalid/model",
+		"nvidia:user:a,:dummysecret@example.invalid/model",
+		"nvidia:user:a,dummysecret:@example.invalid/model",
+		"nvidia:example.invalid/model?token=a,dummysecret",
+		"nvidia:qwen3:32b,user:dummysecret@example.invalid/model",
+		":user:dummysecret@example.invalid/model",
+		"user:dummysecret@example.invalid/model",
+		"https://user:dummysecret@example.invalid/model",
+		"https://dummysecret@example.invalid/model",
+		"dummysecret@example.invalid/model",
+		"dummysecret,b@example.invalid/model",
+		"example.invalid/model?token=dummysecret",
+	} {
+		t.Run(fmt.Sprint("entry ", i), func(t *testing.T) {
+			dir := inspectDir(t)
+			seedFallbackKeys(t, dir)
+			hidden := func(what, got string) {
+				t.Helper()
+				if strings.Contains(got, "dummy") {
+					t.Errorf("%s: %s shows the credentials: %s", entry, what, got)
+				}
+			}
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", entry)
+			if _, err := Load(); err != nil {
+				hidden("the load error", err.Error())
+			}
+			if in, err := Inspect(); err != nil {
+				hidden("the Inspect error", err.Error())
+			} else {
+				hidden("Inspect", fmt.Sprintf("%+v", in))
+			}
+			// The same in config.yaml, where a variable replaces it.
+			writeFile(t, filepath.Join(dir, "config.yaml"), fmt.Sprintf("model_fallback: %q\n", entry))
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "nvidia")
+			replaced := false
+			for _, e := range inspect(t).Environment {
+				if e.Setting == "model_fallback" && e.Replaces != nil {
+					replaced = true
+					hidden("the replaced value", e.Replaces.Value)
+				}
+			}
+			if !replaced {
+				t.Error("no replaced value")
+			}
+		})
+	}
+}
+
+func TestModelFallbackShowsOrdinaryModels(t *testing.T) {
+	dir := inspectDir(t)
+	want := []string{"ollama:qwen3:32b", "nvidia:@cf/meta/llama", "google-ai-studio:claude@20250101"}
+	writeFile(t, filepath.Join(dir, "config.yaml"), "model_fallback: ollama:other:7b,nvidia:@cf/meta/llama\n")
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", strings.Join(want, ","))
+	in := inspect(t)
+	if !slices.Equal(in.ModelFallback, want) {
+		t.Errorf("ModelFallback = %v, want %v", in.ModelFallback, want)
+	}
+	for _, e := range in.Environment {
+		if e.Setting != "model_fallback" {
+			continue
+		}
+		if got, _ := e.Value.([]string); !slices.Equal(got, want) {
+			t.Errorf("environment value = %v, want %v", e.Value, want)
+		}
+		if e.Replaces == nil || e.Replaces.Value != "ollama:other:7b,nvidia:@cf/meta/llama" {
+			t.Errorf("replaces = %+v", e.Replaces)
+		}
+	}
+}
+
+func TestModelFallbackNamesAMistypedProvider(t *testing.T) {
+	for entry, want := range map[string]string{
+		"nvidai":                                `"nvidai": unknown provider`,
+		"nvidai:https://user:dummy@example.com": `"nvidai": unknown provider`,
+		"ollama:qwen3:32b,nvidai":               `"nvidai": unknown provider`,
+		"ollama:qwen3:32b,nvidai:some/model:1":  `"nvidai": unknown provider`,
+		"ollama:qwen3:32b,nvidai:@cf/meta/x":    `"nvidai": unknown provider`,
+		"ollama:claude@1,nvidai":                `"nvidai": unknown provider`,
+		"ollama:qwen3:32b,:foo":                 `":foo": want <provider>`,
+		"ollama:a:1,ollama:u:dummy,b@host/m":    `entry 3 (not shown: it looks like part of an address): unknown provider`,
+	} {
+		inspectDir(t)
+		t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", entry)
+		if _, err := LoadSettings(); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %s", entry, err, want)
+		}
 	}
 }

@@ -297,3 +297,34 @@ func TestDoctorHidesAnAddressSetAsBackupModel(t *testing.T) {
 		t.Errorf("the model server got %v", a)
 	}
 }
+
+// Doctor and config showed the password of an address set as a backup's model
+// when it had no scheme, or a comma that cut the setting in two.
+func TestBackupModelAddressIsNotShown(t *testing.T) {
+	url, _ := lmStudio(t, 32768)
+	for name, model := range map[string]string{
+		"no scheme":        "user:dummysecret@example.invalid/model",
+		"comma":            "https://user:dummy,secret@example.invalid/model",
+		"no scheme, comma": "user:dummy,secret@example.invalid/model",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := modelEnv(t, url)
+			seedBackups(t, dir)
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "backup-a:"+model)
+			check := func(what, got string) {
+				t.Helper()
+				if got == "" || strings.Contains(got, "dummy") || strings.Contains(got, "secret") {
+					t.Errorf("%s is empty or shows the password:\n%s", what, got)
+				}
+			}
+			text, _ := runModelOnly(t)
+			check("doctor", text)
+			r, _, _ := execDoctorJSON(t, New(LoadDeps), "--only", "model")
+			check("doctor --json", fmt.Sprintf("%+v", r))
+			for _, args := range [][]string{nil, {"--json"}} {
+				out, log, err := runConfig(t, args...)
+				check(fmt.Sprintf("config %v", args), out+log+fmt.Sprint(err))
+			}
+		})
+	}
+}

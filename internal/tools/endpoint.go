@@ -88,6 +88,23 @@ func SafeAddress(raw string) string {
 	return out
 }
 
+// AddressLike reports whether a model ID reads as an address pasted by mistake,
+// with a scheme or without (user:password@host). Real IDs have a colon
+// (qwen3:32b) or an @ (@cf/meta/llama), but no @ after a colon.
+func AddressLike(model string) bool {
+	_, rest, colon := strings.Cut(model, ":")
+	return strings.Contains(model, "://") || strings.ContainsAny(model, "?#") || colon && strings.Contains(rest, "@")
+}
+
+// SafeModel is a model ID as messages show it: an address pasted by mistake
+// goes through SafeAddress.
+func SafeModel(model string) string {
+	if AddressLike(model) {
+		return SafeAddress(model)
+	}
+	return model
+}
+
 // ServiceAddress is raw, a SearXNG's or a Firecrawl's address, as messages
 // name it: SafeAddress without the path. A gateway's key in the path can look
 // like anything, and which server failed, and how, is told without it.

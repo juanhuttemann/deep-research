@@ -1717,7 +1717,7 @@ func (a *impl) finalErrorFor(ctx context.Context, err error) error {
 	// retrying it spent the whole doubling budget on a certain failure.
 	if strings.Contains(err.Error(), dailyLimitMarker) {
 		return fmt.Errorf("the provider's daily request limit for %s is reached; it resets at 00:00 UTC"+
-			" — add credits, set model_fallback, or set OPENAI_MODEL to a paid model: %w", model, err)
+			" — add credits, set model_fallback, or set OPENAI_MODEL to a paid model: %w", tools.SafeModel(model), err)
 	}
 	// The same for a subscription's usage limit, which resets hours later.
 	if errors.Is(err, errSubscriptionLimit) {
@@ -1751,7 +1751,7 @@ func (a *impl) finalErrorFor(ctx context.Context, err error) error {
 	// ("try disabling read_source") names a tool, not the model to change.
 	if refusesTools(err) {
 		return fmt.Errorf("%s cannot call tools, which questions about a run need;"+
-			" set OPENAI_MODEL to a model that supports tool calls: %w", model, err)
+			" set OPENAI_MODEL to a model that supports tool calls: %w", tools.SafeModel(model), err)
 	}
 	return nil
 }

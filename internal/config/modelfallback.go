@@ -3,11 +3,13 @@ package config
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // parseModelFallbackRaw normalizes a raw model_fallback setting (comma-
@@ -45,22 +47,81 @@ func applyModelFallbacks(cfg *Config, store *auth.Store, keys storedKeys) error 
 	ps := catalog.Cached(catalog.CacheDir())
 	needKeys := keys == modelKey || keys == allKeys
 	var out []agent.ModelFallback
-	for _, rawEntry := range splitList(cfg.ModelFallback, ",") {
-		fb, skip, err := resolveModelFallback(cfg, store, ps, rawEntry, needKeys)
+	n := 0 // the entries before g
+	for _, g := range groupFallbacks(ps, cfg.ModelFallback) {
+		fb, skip, err := resolveModelFallback(cfg, store, ps, g, n+1, needKeys)
 		if err != nil {
 			return err
 		}
-		if skip || containsFallback(out, fb) {
-			continue
+		if len(g) > 1 {
+			_, _, err := parseFallbackEntry(ps, g[1], n+2, g.address())
+			return err
 		}
-		out = append(out, fb)
+		n += len(g)
+		if !skip && !containsFallback(out, fb) {
+			out = append(out, fb)
+		}
 	}
 	cfg.ModelFallbacks = out
 	return nil
 }
 
-func resolveModelFallback(cfg *Config, store *auth.Store, ps []catalog.Provider, rawEntry string, needKeys bool) (agent.ModelFallback, bool, error) {
-	p, model, err := parseFallbackEntry(ps, rawEntry)
+// fallbackGroup is a model_fallback entry and those after it that name no
+// known provider. Each of these is a mistyped provider, or the rest of an
+// address pasted as the first one's model and cut at a comma in its password.
+type fallbackGroup []string
+
+func groupFallbacks(ps []catalog.Provider, setting string) []fallbackGroup {
+	var out []fallbackGroup
+	for _, entry := range splitList(setting, ",") {
+		id, _, _ := strings.Cut(entry, ":")
+		if _, known := catalog.Find(ps, strings.ToLower(strings.TrimSpace(id))); known || len(out) == 0 {
+			out = append(out, fallbackGroup{entry})
+			continue
+		}
+		out[len(out)-1] = append(out[len(out)-1], entry)
+	}
+	return out
+}
+
+// cloudflareID is a provider's colon before a Cloudflare model, whose @ ends
+// no password.
+var cloudflareID = strings.NewReplacer(":@cf/", ":", ":@hf/", ":")
+
+// address reports whether g can hold an address.
+func (g fallbackGroup) address() bool {
+	_, model, _ := strings.Cut(cloudflareID.Replace(strings.Join(g, ",")), ":")
+	rest := cloudflareID.Replace(strings.Join(g[1:], ","))
+	return tools.AddressLike(model) || strings.ContainsAny(rest, "@?#")
+}
+
+// safeModelFallback is a model_fallback setting as written, valid or not,
+// without the credentials of an address in it.
+func safeModelFallback(raw string) string {
+	ps := catalog.Cached(catalog.CacheDir())
+	var out []string
+	for _, g := range groupFallbacks(ps, raw) {
+		whole := strings.Join(g, ",")
+		id, model, _ := strings.Cut(whole, ":")
+		_, known := catalog.Find(ps, strings.ToLower(strings.TrimSpace(id)))
+		switch {
+		case known && g.address():
+			whole = id + ":" + tools.SafeAddress(model)
+		case !known && (g.address() || tools.AddressLike(cloudflareID.Replace(whole)) || strings.Contains(id, "@")):
+			whole = tools.SafeAddress(whole)
+		}
+		out = append(out, whole)
+	}
+	return strings.Join(out, ",")
+}
+
+// resolveModelFallback resolves g's first entry, the nth of the setting.
+func resolveModelFallback(cfg *Config, store *auth.Store, ps []catalog.Provider, g fallbackGroup, n int, needKeys bool) (agent.ModelFallback, bool, error) {
+	// Before the first colon is a provider or, with none, at worst the user of
+	// an address: only an entry that has no provider can show a password.
+	id, _, _ := strings.Cut(strings.Join(g, ","), ":")
+	hide := strings.ContainsAny(id, "@?#") || strings.TrimSpace(id) == "" && g.address()
+	p, model, err := parseFallbackEntry(ps, g[0], n, hide)
 	if err != nil {
 		return agent.ModelFallback{}, false, err
 	}
@@ -69,7 +130,7 @@ func resolveModelFallback(cfg *Config, store *auth.Store, ps []catalog.Provider,
 	}
 	fb := agent.ModelFallback{Provider: p.ID, BaseURL: p.BaseURL, Model: model}
 	if needKeys {
-		key, err := fallbackAPIKey(cfg, store, p, model)
+		key, err := fallbackAPIKey(cfg, store, p, model, g.address())
 		if err != nil {
 			return agent.ModelFallback{}, false, err
 		}
@@ -79,16 +140,24 @@ func resolveModelFallback(cfg *Config, store *auth.Store, ps []catalog.Provider,
 	return fb, false, nil
 }
 
-func parseFallbackEntry(ps []catalog.Provider, rawEntry string) (catalog.Provider, string, error) {
+// parseFallbackEntry reads the nth entry. With hide, an error calls it by its
+// position: it can be part of an address, with a password in it.
+func parseFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool) (catalog.Provider, string, error) {
 	provID, model, hasModel := strings.Cut(rawEntry, ":")
 	provID = strings.ToLower(strings.TrimSpace(provID))
 	model = strings.TrimSpace(model)
+	shown := func(v string) string {
+		if hide {
+			return fmt.Sprintf("entry %d (not shown: it looks like part of an address)", n)
+		}
+		return strconv.Quote(v)
+	}
 	if provID == "" || (hasModel && model == "") {
-		return catalog.Provider{}, "", rejectedKey("model_fallback", fmt.Sprintf("%q", rawEntry), "want <provider> or <provider>:<model>")
+		return catalog.Provider{}, "", rejectedKey("model_fallback", shown(rawEntry), "want <provider> or <provider>:<model>")
 	}
 	p, ok := catalog.Find(ps, provID)
 	if !ok {
-		return catalog.Provider{}, "", rejectedKey("model_fallback", fmt.Sprintf("%q", provID), `unknown provider (run "drsh login" to list providers)`)
+		return catalog.Provider{}, "", rejectedKey("model_fallback", shown(provID), `unknown provider (run "drsh login" to list providers)`)
 	}
 	if p.Transport != catalog.TransportOpenAI {
 		return catalog.Provider{}, "", rejectedKey("model_fallback", fmt.Sprintf("%q", provID),
@@ -117,7 +186,7 @@ func fallbackPricing(ps []catalog.Provider, baseURL, model, key string) agent.Pr
 	return agent.Pricing{}
 }
 
-func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model string) (string, error) {
+func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model string, address bool) (string, error) {
 	key, from, err := store.KeyFor(p.BaseURL, p.ID)
 	if err != nil {
 		return "", fmt.Errorf("stored key for %s in %s: %w", from, store.Path(), err)
@@ -131,17 +200,17 @@ func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model st
 		key = auth.NoKey
 	}
 	if key == "" {
-		return "", missingFallbackKey(p, model)
+		return "", missingFallbackKey(p, model, address)
 	}
 	return key, nil
 }
 
-// missingFallbackKey says how to store p's key. A model that is an address can
-// hold a password or a token, so none of it is shown, not even redacted: it is
-// no model to log in with either.
-func missingFallbackKey(p catalog.Provider, model string) error {
+// missingFallbackKey says how to store p's key. address says that the
+// model is an address or the start of one: it can hold a password or a token,
+// so none of it is shown, not even redacted, as it is no model to log in with.
+func missingFallbackKey(p catalog.Provider, model string, address bool) error {
 	arg, instead := " --model "+model, fmt.Sprintf("or remove %s from model_fallback", p.ID)
-	if addressLike(model) {
+	if address {
 		// login --keep-model takes the provider's default model without --model.
 		arg = ""
 		if p.DefaultModel == "" {
@@ -151,14 +220,6 @@ func missingFallbackKey(p catalog.Provider, model string) error {
 	}
 	return fmt.Errorf("config: model_fallback: %s has no stored API key — store one with: echo \"$KEY\" | drsh login --provider %s%s --key-stdin --keep-model — %s",
 		p.ID, p.ID, arg, instead)
-}
-
-// addressLike reports whether a model ID reads as an address pasted by mistake,
-// with a scheme or without (user:password@host). Real IDs have a colon
-// (qwen3:32b) or an @ (@cf/meta/llama), but no @ after a colon.
-func addressLike(model string) bool {
-	_, rest, colon := strings.Cut(model, ":")
-	return strings.Contains(model, "://") || strings.ContainsAny(model, "?#") || colon && strings.Contains(rest, "@")
 }
 
 func containsFallback(list []agent.ModelFallback, fb agent.ModelFallback) bool {
