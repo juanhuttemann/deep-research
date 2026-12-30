@@ -56,10 +56,24 @@ func collectBackups(ctx context.Context, d setupDraft) (backupsDraft, bool, erro
 	}
 	b := backupsDraft{asked: true, entries: entries, changed: !from.Unchanged(entries), overrides: from.Overrides(entries), from: from}
 	list, _ := from.Read(strings.Join(entries, ","))
-	for _, e := range list {
-		b.names = append(b.names, e.Name+" · "+e.Model)
-	}
+	b.names = backupNames(list)
 	return b, true, nil
+}
+
+// backupNames is list as setup's screens name it.
+func backupNames(list []config.Backup) (names []string) {
+	for _, b := range list {
+		names = append(names, b.Name+" · "+b.Model)
+	}
+	return names
+}
+
+// backupsText is the backups named in the order they are tried.
+func backupsText(names []string) string {
+	if len(names) == 0 {
+		return "none"
+	}
+	return strings.Join(names, ", then ")
 }
 
 // backupOptions is the step on the backups picked, with config.yaml's and the
@@ -128,12 +142,8 @@ func backupMark(b config.Backup) string {
 
 // backupsLine is the review's backups and the note beside them.
 func backupsLine(b backupsDraft) (text, note string) {
-	text, note = "none", "→ config.yaml"
-	if len(b.names) > 0 {
-		text = strings.Join(b.names, ", then ")
-	}
 	if !b.changed {
-		note = "(unchanged)"
+		return backupsText(b.names), "(unchanged)"
 	}
-	return text, note
+	return backupsText(b.names), "→ config.yaml"
 }

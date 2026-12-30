@@ -280,16 +280,27 @@ func settingOf(entries []string) string {
 	return strings.Join(entries, ",")
 }
 
-// DescribeSetup is Config.Describe of the saved settings, and whether the
-// model has the key it needs, without running a stored key's command.
-func DescribeSetup() (s agent.Setup, keyed bool, err error) {
+// SavedSetup is what a run uses once setup has saved.
+type SavedSetup struct {
+	agent.Setup
+	// Keyed is whether the model has the key it needs.
+	Keyed bool
+	// Backups is the model_fallback a run reads, the environment's before
+	// config.yaml's, in the order they are tried and without their Entry.
+	// Only DescribeSetup fills it.
+	Backups []Backup
+}
+
+// DescribeSetup is the saved settings as a run reads them, without running a
+// stored key's command.
+func DescribeSetup() (s SavedSetup, err error) {
 	c, err := LoadSettings()
 	if err != nil {
-		return s, false, err
+		return s, err
 	}
 	store, sel, err := loadLogin()
 	if err != nil {
-		return s, false, err
+		return s, err
 	}
 	for _, o := range c.serviceKeyOrigins(store) {
 		for _, slot := range c.serviceSlots() {
@@ -299,12 +310,18 @@ func DescribeSetup() (s agent.Setup, keyed bool, err error) {
 			}
 		}
 	}
+	ps := catalog.Cached(catalog.CacheDir())
 	for _, fb := range c.ModelFallbacks {
-		if fb.Provider != catalog.Ollama && c.keyOriginAt(store, fb.BaseURL, fb.Provider, "openai", "openai_api_key").Source == KeyNone {
-			return s, false, fmt.Errorf("model_fallback: %s has no stored API key", fb.Provider)
+		p, _ := catalog.Find(ps, fb.Provider)
+		b := Backup{Provider: fb.Provider, Name: p.Name, Model: tools.SafeModel(fb.Model),
+			Key: c.keyOriginAt(store, fb.BaseURL, fb.Provider, "openai", "openai_api_key").Source}
+		if !b.Usable() {
+			return s, fmt.Errorf("model_fallback: %s has no stored API key", fb.Provider)
 		}
+		s.Backups = append(s.Backups, b)
 	}
-	keyed = c.Provider == catalog.TransportClaude || c.modelKeyOrigin(store, sel).Source != KeyNone ||
+	s.Keyed = c.Provider == catalog.TransportClaude || c.modelKeyOrigin(store, sel).Source != KeyNone ||
 		sel.Provider == catalogOllama && auth.SameEndpoint(sel.BaseURL, c.OpenAIBaseURL)
-	return c.Describe(), keyed, nil
+	s.Setup = c.Describe()
+	return s, nil
 }

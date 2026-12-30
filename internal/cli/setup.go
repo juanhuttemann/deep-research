@@ -884,41 +884,43 @@ func saveKeys(st loginState, d setupDraft) (saved int, err error) {
 	return saved, nil
 }
 
-// describeSaved is what a run now uses, and whether its model lacks a key.
+// describeSaved is what a run now uses, and whether its model has its key.
 //
 // A model with no key was listed as ready beside two checked services,
 // with a run as the next step: the run then failed on its first call.
 // Only an OpenAI-compatible endpoint is known to need one here; Claude
 // may answer through the Claude Code sign-in, which this does not read.
-func describeSaved(d setupDraft) (s agent.Setup, noKey bool, err error) {
+func describeSaved(d setupDraft) (s config.SavedSetup, err error) {
 	if d.backups.asked {
 		// Loading for a run would run the command behind each backup's key.
-		s, keyed, err := config.DescribeSetup()
-		return s, !keyed, err
+		return config.DescribeSetup()
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return s, false, err
+		return s, err
 	}
-	return cfg.Describe(), cfg.Provider != "claude" && strings.TrimSpace(cfg.OpenAIAPIKey) == "", nil
+	return config.SavedSetup{Setup: cfg.Describe(), Keyed: cfg.Provider == "claude" || strings.TrimSpace(cfg.OpenAIAPIKey) != ""}, nil
 }
 
 // setupDone says what a run now uses, read back the way a run reads it, and
 // what is left to do.
 func setupDone(out io.Writer, st loginState, d setupDraft) {
-	s, noKey, err := describeSaved(d)
+	s, err := describeSaved(d)
 	if err != nil {
 		fmt.Fprintf(out, "\nsaved, but the configuration does not load: %v\n", err)
 		return
 	}
 	unkeyed := ""
-	if noKey {
+	if !s.Keyed {
 		unkeyed = "   (no API key yet)"
 	}
 	fmt.Fprintln(out, "\nA run now uses:")
-	fmt.Fprintf(out, "  %-8s %s%s\n", "model", modelLabel(s), unkeyed)
+	fmt.Fprintf(out, "  %-8s %s%s\n", "model", modelLabel(s.Setup), unkeyed)
 	if d.model.Note != "" {
 		fmt.Fprintf(out, "  %-8s note: %s\n", "", d.model.Note)
+	}
+	if d.backups.asked {
+		fmt.Fprintf(out, "  %-8s %s\n", "fallback", backupsText(backupNames(s.Backups)))
 	}
 	fmt.Fprintf(out, "  %-8s %s\n", "search", s.Search)
 	fmt.Fprintf(out, "  %-8s %s\n", "pages", s.Pages)
@@ -927,7 +929,7 @@ func setupDone(out io.Writer, st loginState, d setupDraft) {
 		fmt.Fprintf(out, "  docker compose -f %s up -d\n", filepath.Join(st.dir, "docker-compose.yml"))
 		fmt.Fprintln(out, "Then give it a few seconds and check that it answers: drsh doctor")
 	}
-	if noKey {
+	if !s.Keyed {
 		fmt.Fprintln(out, "\nNext: drsh setup, to pick a model and its key   (drsh doctor checks the whole setup)")
 	} else {
 		fmt.Fprintln(out, "\nNext: drsh -p \"your question\"   (drsh doctor checks the whole setup again)")

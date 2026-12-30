@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- After saving, `drsh setup model` lists the `model_fallback` backups under "A run now uses", in the order they are tried, or `none`. A list set in `DEEP_RESEARCH_MODEL_FALLBACK` is shown in place of the saved one.
+
 ## [0.96.0] - 2026-12-30
 
 - `drsh setup model` now has a step for the `model_fallback` backups after the model: pick the providers with a stored key, or a local Ollama model, in the order to try them, or no fallback. The review shows them before anything is saved, and warns when a Claude model is picked while `model_fallback` is set.

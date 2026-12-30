@@ -504,3 +504,54 @@ func TestEditDropsABackupThatLosesItsKey(t *testing.T) {
 		}
 	}
 }
+
+// TestSetupModelSummaryNamesTheBackups: the closing summary of what a run uses
+// left out the backups, the only thing that may have changed.
+func TestSetupModelSummaryNamesTheBackups(t *testing.T) {
+	const (
+		nvidia = "NVIDIA NIM · z-ai/glm-5.3-flash"
+		google = "Google AI Studio · gemini-x"
+	)
+	for _, c := range []struct {
+		name, yaml, env string
+		answer          []string
+		want            string
+	}{
+		{"in the order picked", "", "", []string{"nvidia", "google-ai-studio:gemini-x"}, nvidia + ", then " + google},
+		{"in the other order", "", "", []string{"google-ai-studio:gemini-x", "nvidia"}, google + ", then " + nvidia},
+		{"unchanged", "model_fallback: nvidia\n", "", []string{"nvidia"}, nvidia},
+		{"no fallback", "model_fallback: nvidia\n", "", nil, "none"},
+		{"off in the environment", "", "off", []string{"nvidia"}, "none"},
+		{"another list in the environment", "", "google-ai-studio:gemini-x", []string{"nvidia"}, google},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := fallbackEnv(t)
+			ran := filepath.Join(t.TempDir(), "ran")
+			store, err := auth.Load(dir, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id, base := range map[string]string{catalog.NvidiaID: catalog.NvidiaBaseURL, catalog.GoogleAIStudioID: catalog.GoogleAIStudioBaseURL} {
+				if err := store.Set(id, auth.Credential{Key: "!echo x >> '" + ran + "'; echo k", BaseURL: base}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeSetupFile(t, dir, "config.yaml", c.yaml)
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", c.env)
+			answerBackups(t, c.answer...)
+			st, d := draftBackups(t, pickedOpenRouter)
+			_ = os.Remove(ran) // reading the setup at the start resolves the keys in use
+			var out bytes.Buffer
+			if err := saveSetup(&out, st, d); err != nil {
+				t.Fatal(err)
+			}
+			_, summary, _ := strings.Cut(out.String(), "A run now uses:")
+			if !strings.Contains(summary, "\n  fallback "+c.want+"\n") {
+				t.Errorf("want the fallback %q in:\n%s", c.want, out.String())
+			}
+			if _, err := os.Stat(ran); err == nil {
+				t.Error("a backup's key command ran")
+			}
+		})
+	}
+}
