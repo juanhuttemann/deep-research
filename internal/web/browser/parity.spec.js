@@ -498,6 +498,17 @@ test("[cost-note] OpenCode Go explains the conditional cap on setup and in the l
   await expect(page.locator("#throttles .cost-cap")).toHaveText("! " + note);
 });
 
+test("[cost-note] a backup the cap does not count is named in full on a phone's setup and in the live run", async ({ page }) => {
+  const note = "max_cost_usd counts the main model's calls, but not those a backup with no known price answers (ollama, nvidia): max_tokens counts both";
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openSetup(page, { cost_note: note });
+  await expect(page.locator("#home .cost-note")).toBeVisible();
+  await expect(page.locator("#home .cost-note")).toHaveText("! " + note);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await serve(page, before(e => e.type === "report"), [{ type: "info", phase: "Plan", code: "unpriced-cap", detail: note, time: run[0].time }]);
+  await expect(page.locator("#throttles .cost-cap")).toHaveText("! " + note);
+});
+
 test("[cost-note] a live run keeps the notice above the limit lines, and the next run starts without it", async ({ page }) => {
   const note = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run";
   await serve(page, before(e => e.type === "report"), [{ type: "info", phase: "Plan", code: "unpriced-cap", detail: note, time: run[0].time }]);

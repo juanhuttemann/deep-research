@@ -115,6 +115,18 @@ func TestUnpricedCapWarnedBeforeTheRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const backupNote = "a backup with no known price answers (ollama)"
+	backed, err := agent.New(agent.Config{OpenAIAPIKey: "k", OpenAIBaseURL: "http://127.0.0.1:1/v1", OpenAIModel: "m",
+		Budget: agent.Budget{MaxCostUSD: 1}, Pricing: agent.Pricing{InPer1M: 1, OutPer1M: 1},
+		ModelFallbacks: []agent.ModelFallback{{Provider: "ollama", BaseURL: "http://127.0.0.1:2/v1", APIKey: "k", Model: "b"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, stderr := warnCmd(t)
+	warnUnpricedCap(cmd, backed)
+	if got := stderr.String(); !strings.Contains(got, backupNote) || strings.Contains(got, agent.UnpricedCapNotice) {
+		t.Errorf("an unpriced backup's warning on stderr = %q", got)
+	}
 	for _, tc := range []struct {
 		name   string
 		args   []string

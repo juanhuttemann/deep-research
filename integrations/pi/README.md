@@ -183,6 +183,12 @@ tokens there. The settings screen, the run's view and Pi's answer say so. On
 drsh's own model (`/research-model`) it works when drsh knows the model's
 price.
 
+With a [`model_fallback`](https://github.com/juanhuttemann/deep-research/blob/main/docs/configuration.md#falling-back-to-another-model-provider)
+backup that has no known price, the cap still counts the calls of a main model
+that has one, but not those the backup answers. Max tokens counts both. The run's view starts the
+warning but can cut it before the backup's name; Pi gets it whole, to pass on
+with its answer.
+
 ## Resuming a stopped run
 
 `/research-resume` continues the session's last run when it was stopped,

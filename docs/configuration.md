@@ -302,6 +302,10 @@ and, on a local server, model before a run needs it
 (`provider: openai`); set `DEEP_RESEARCH_MODEL_FALLBACK=off` for a run on
 `provider: claude`.
 
+`max_cost_usd` does not count calls answered by a backup with no known price,
+such as a local `ollama` model; it still counts those of a main model that has a
+price, and the run then names that backup before any call. Set `max_tokens` too, which counts both.
+
 ### Claude
 
 `provider: claude` (or `DEEP_RESEARCH_PROVIDER=claude`) runs on Claude, one
@@ -366,7 +370,7 @@ variables that replace its values.
 | `live_runs` | `false` | a run started with `--jsonl` (the skill, Pi, a script) also copies its events to `~/.deep-research/live` for `drsh serve` to show, watch-only; read when serve starts. The Pi extension turns it on for its own runs whatever this says; `DEEP_RESEARCH_LIVE_RUNS=false` in the environment Pi starts in keeps it off (`DEEP_RESEARCH_LIVE_RUNS`; [Watching runs started elsewhere](usage.md#watching-runs-started-elsewhere)) |
 | `pdf_font` | empty | font files (`.ttf`, `.otf`, `.ttc`) the PDF draws characters from that its bundled fonts lack, tried in order before the system's. A list, or one path; `DEEP_RESEARCH_PDF_FONT` joins paths with `:` (`;` on Windows); `~` is expanded. An unusable file or face (missing, CFF2 variable outlines) is reported and skipped ([Output and exports](usage.md#output-and-exports)) |
 | `max_tokens` | `0` (no cap) | stop a run's model calls once it has used this many tokens and deliver what it gathered, marked incomplete. Earlier steps (clarify, `--plan-only`, the serve page's review, its vision probe included) count. Questions about a finished run are uncapped. `--max-tokens` or a start screen's own cap replaces it for a run ([Spending caps](usage.md#spending-caps)) |
-| `max_cost_usd` | `0` (no cap) | the same cap in US dollars on the estimated cost (catalog prices; `1.5` or `$1.5`). On Pi's models it is the cost Pi reports. A model with no known price, or the Claude subscription, can't be held to it, and the run says so before any call. `--max-cost-usd` |
+| `max_cost_usd` | `0` (no cap) | the same cap in US dollars on the estimated cost (catalog prices; `1.5` or `$1.5`). On Pi's models it is the cost Pi reports. A model with no known price, or the Claude subscription, can't be held to it, and calls answered by a `model_fallback` backup with no known price are not counted; the run says so before any call. `--max-cost-usd` |
 | `browser_path` | off | [a local browser](#script-built-pages-a-local-browser) |
 | `liteparse_path`, `liteparse_max_pages`, `liteparse_timeout` | off, `50`, `60s` | [PDFs](#pdfs-built-in-fallback-and-liteparse) |
 | `reasoning_effort.<phase>` | see below | `default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |

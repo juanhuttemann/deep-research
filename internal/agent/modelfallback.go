@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -65,6 +66,9 @@ type modelFallbackChain struct {
 	mu      sync.Mutex
 	now     func() time.Time
 	targets []modelTarget
+	// unpriced is unpricedBackups of the targets, read before every attempt
+	// while other calls rest theirs: prices do not change during a run.
+	unpriced string
 }
 
 type modelAttemptKey struct{}
@@ -118,7 +122,7 @@ func newModelFallbackChain(primary modelTarget, fallbacks []ModelFallback, clien
 	if len(targets) < 2 {
 		return nil
 	}
-	return &modelFallbackChain{now: time.Now, targets: targets}
+	return &modelFallbackChain{now: time.Now, targets: targets, unpriced: unpricedBackups(targets[1:])}
 }
 
 // pick returns the highest-priority target not in tried whose rest has
@@ -191,15 +195,19 @@ func (c *modelFallbackChain) rest(index int, d time.Duration) {
 	c.mu.Unlock()
 }
 
-func (c *modelFallbackChain) hasUnpricedFallback() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, t := range c.targets[1:] {
-		if !t.pricing.Known() && !openCodeGo(t.baseURL) {
-			return true
+// unpricedBackups names, each once and joined by ", ", the providers of the
+// backups whose calls have no known price. OpenCode Go reports its own
+// charges. A backup is named by provider, never by model, which can be an
+// address pasted with a password in it.
+func unpricedBackups(backups []modelTarget) string {
+	var names []string
+	for _, t := range backups {
+		if t.pricing.Known() || openCodeGo(t.baseURL) || slices.Contains(names, t.label()) {
+			continue
 		}
+		names = append(names, t.label())
 	}
-	return false
+	return strings.Join(names, ", ")
 }
 
 func (c *modelFallbackChain) hasReportedFallback() bool {

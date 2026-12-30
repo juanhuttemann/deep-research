@@ -115,7 +115,8 @@ pdf_font: []
 # Spending caps for one research run, 0 for none. max_tokens counts every
 # token the provider reports; max_cost_usd is in US dollars, estimated from
 # the model's price in the provider catalog, so it cannot stop a model with
-# no known price (a run says so when it starts). A provider reports usage
+# no known price, and does not count calls a model_fallback backup with none
+# answers (a run says so when it starts). A provider reports usage
 # when a call ends: the call that crosses a cap finishes, no call starts
 # after it, and the run delivers a report from what it gathered, marked
 # incomplete. --max-tokens and --max-cost-usd set them for one run.

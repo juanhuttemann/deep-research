@@ -38,10 +38,11 @@ func FormatCost(usd float64) string {
 }
 
 // UnpricedCapNotice is said as the run's first event when its cost cap
-// cannot stop it.
+// cannot stop it. Spending.CostNote has other wordings of that event, for a
+// cap that counts only some of the calls.
 const UnpricedCapNotice = agent.UnpricedCapNotice
 
-// UnpricedCap is the Code of the info event UnpricedCapNotice is sent as:
+// UnpricedCap is the Code of the info event a cost-cap notice is sent as:
 // the live frame keeps it under the tree, where the limit lines stay, and
 // not only among the activity rows, which start hidden.
 const UnpricedCap = "unpriced-cap"
@@ -49,7 +50,7 @@ const UnpricedCap = "unpriced-cap"
 // startSpending starts the run's counters from what the steps before this
 // one spent (handed), so a run split into steps has one allowance and one
 // total, and says, as the run's first event, before any model call, when
-// its cost cap cannot be enforced.
+// its cost cap cannot be enforced on every call.
 func startSpending(a agent.Assistant, sink Sink, handed agent.StageStats) {
 	if c, ok := a.(interface{ CarrySpending(agent.StageStats) }); ok {
 		c.CarrySpending(handed)
@@ -176,8 +177,14 @@ func (r *Renderer) costNoteRows() []string {
 	if r.setup.CostNote == "" {
 		return nil
 	}
+	return r.costRows(r.setup.CostNote)
+}
+
+// costRows is note in yellow, wrapped: cut at the screen's edge, it would
+// lose which calls the cap does not count.
+func (r *Renderer) costRows(note string) []string {
 	var out []string
-	for _, l := range wrapWords("! "+r.setup.CostNote, max(r.width-4, 1)) {
+	for _, l := range wrapWords("! "+note, max(r.width-4, 1)) {
 		out = append(out, "  "+r.T.yellow(l))
 	}
 	return out

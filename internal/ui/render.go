@@ -136,8 +136,8 @@ type Renderer struct {
 	sources int
 	// cost is the run's estimated cost so far, 0 when its price is unknown.
 	cost float64
-	// costNote is UnpricedCapNotice once the run said it, kept under the
-	// tree with the limit lines (throttleLines).
+	// costNote is the cost-cap notice once the run said it, kept under the
+	// tree, above the limit lines (costLines).
 	costNote string
 	// revisited are the sources the run's revisits cited, which belong to
 	// no topic (applySourceEvent).
@@ -504,13 +504,18 @@ func (r *Renderer) applyThrottle(e Event) {
 	r.pushInfo("", e.Detail)
 }
 
-// throttleLines are the limit lines, model calls first, after a cost cap
-// the run cannot be held to.
+// costLines are the notice of a cost cap the run cannot be held to on every
+// call, once the run said it.
+func (r *Renderer) costLines() []string {
+	if r.costNote == "" {
+		return nil
+	}
+	return r.costRows(r.costNote)
+}
+
+// throttleLines are the limit lines, model calls first.
 func (r *Renderer) throttleLines() []string {
 	var out []string
-	if r.costNote != "" {
-		out = append(out, "  "+r.T.yellow("! "+r.costNote))
-	}
 	for _, res := range []string{"model", "search"} {
 		if t := r.throttles[res]; t != "" {
 			out = append(out, "  "+r.T.dim("⇣ "+t))
@@ -1336,6 +1341,11 @@ func (r *Renderer) treeLines() []string {
 func (r *Renderer) treeCap(room int) int {
 	most := max(r.rows/2, 3)
 	if len(r.calls) == 0 {
+		if r.costNote != "" {
+			// The rows kept for the notice are not the tree's to take: room
+			// is without them, and holds the status and a divider too.
+			most = max(min(most, room-2), 1)
+		}
 		return most
 	}
 	left := room - 1 - len(r.calls)
@@ -1348,12 +1358,23 @@ func (r *Renderer) treeCap(room int) int {
 	return max(min(most, left), 1)
 }
 
-// agentLines renders one fixed row per sub-agent, plus an overflow marker when
+// agentLines are the run's rows, then the cost-cap notice, then the limit
+// lines, in room rows. The notice's rows are set aside before the run's are
+// laid out: given what was left, it lost its last row, which names the backup
+// the cap does not count. Only a frame too short for one row each of the
+// tree, the status and the calls cuts it.
+func (r *Renderer) agentLines(room int) []string {
+	cost := r.costLines()
+	cost = cost[:max(min(len(cost), room-3), 0)]
+	return r.withThrottles(append(r.runLines(room-len(cost)), cost...), room)
+}
+
+// runLines renders one fixed row per sub-agent, plus an overflow marker when
 // the plan is wider than the space available, and what the run is doing. room
 // is the rows they have between them.
-func (r *Renderer) agentLines(room int) []string {
+func (r *Renderer) runLines(room int) []string {
 	if len(r.order) == 0 {
-		return r.withThrottles([]string{r.T.dim("  waiting for the planner…")}, room)
+		return []string{r.T.dim("  waiting for the planner…")}
 	}
 	nameCol := minNameCol
 	for _, id := range r.order {
@@ -1405,7 +1426,7 @@ func (r *Renderer) agentLines(room int) []string {
 			r.T.cyan(spinnerFrames[r.frame%len(spinnerFrames)]), text))
 		out = append(out, r.callLines(room-len(out))...)
 	}
-	return r.withThrottles(out, room)
+	return out
 }
 
 // withThrottles is out with the limit lines under it, as many as room has.

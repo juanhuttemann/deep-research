@@ -7,6 +7,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 - `drsh config`, `drsh doctor` and `drsh setup model --fallback` no longer show the password of an address pasted as a `model_fallback` model when the part after a comma in it starts with a provider's name, as in `ollama:`. Such a list is now refused.
 - `drsh login --keep-model` no longer replaces the key a configured `model_fallback` backup uses, as a key for a second `ollama` address did. It refuses and saves nothing.
+- With `max_cost_usd` set, a priced model and a `model_fallback` backup with no known price, the warning now says that the cap counts the main model's calls and not those the named backup answers. It said the model's price was unknown and that only `max_tokens` could stop the run.
+- The live view in a terminal wraps the spending-cap warning instead of cutting it at the screen's edge.
 
 ## [0.95.0] - 2026-12-30
 

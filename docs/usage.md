@@ -246,7 +246,12 @@ a reshape. `/api/info` carries the caps in force as `max_tokens` and
 `max_cost_usd`, `0` for none.
 
 A dollar cap can't be enforced on calls with no price (an unpriced model,
-the subscription), and depends on billing fields for OpenCode Go. The run
+the subscription), and depends on billing fields for OpenCode Go. When the
+main model has a price and a
+[`model_fallback`](configuration.md#falling-back-to-another-model-provider)
+backup has none, the cap still stops the run on the main model's calls, but
+calls that backup answers are not counted, and the warning names it;
+`max_tokens` counts both. The run
 warns before any model call: under the model on the terminal's start screen,
 by the launch button on the serve page (start screen, clarifying questions and
 plan review), as an `info` event with `code` `unpriced-cap` (`--jsonl` too), and on

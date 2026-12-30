@@ -222,7 +222,8 @@ delivers what the run gathered. Questions about a finished run are not capped.
 
 A run made in steps (clarify, plan, then run) counts as one. Each step hands
 its recorded cost to the next. A cost cap that cannot be enforced, because the
-price is unknown, is announced before the first call.
+price is unknown, or that leaves out the calls of an unpriced `model_fallback`
+backup, is announced before the first call.
 
 ## Concurrency and rate limits
 

@@ -50,10 +50,14 @@ type Spending struct {
 	// CostUSD is the cost of the run's priced calls, those of the steps
 	// before it included; 0 when none was priced.
 	CostUSD float64
-	// Priced is whether the next call is priced, and so whether a dollar
-	// cap can stop the run from here: a plan carried from a paid API into a
-	// run on a local model brings its cost, not a price for what follows.
+	// Priced is whether the main model's next call is priced, and so whether
+	// a dollar cap can stop the run from here: a plan carried from a paid API
+	// into a run on a local model brings its cost, not a price for what
+	// follows.
 	Priced bool
+	// UnpricedBackups names the model_fallback providers whose calls have no
+	// known price, joined by ", ": a dollar cap does not count those calls.
+	UnpricedBackups string
 	// ReportedCost means calls can be priced from their returned billing
 	// fields, even though there is no fixed per-token price for the run.
 	ReportedCost bool
@@ -83,6 +87,14 @@ func micros(usd float64) int64 { return int64(math.Round(usd * 1e6)) }
 // first event and the setup beside the model (Setup.CostNote) say it.
 const UnpricedCapNotice = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run"
 
+// unpricedBackupNotice says what a cost cap leaves out when the main model
+// has a price and the backups named do not: the cap still stops the run on
+// the main model's calls, so UnpricedCapNotice would be false of it.
+func unpricedBackupNotice(backups string) string {
+	return "max_cost_usd counts the main model's calls, but not those a backup with no known price answers (" +
+		backups + "): max_tokens counts both"
+}
+
 // OpenCodeCapNotice describes a cap whose accounting depends on the
 // provider returning the billing fields on each balance-billed call.
 const OpenCodeCapNotice = "max_cost_usd counts OpenCode Go's reported balance charges. Calls without billing fields have unknown cost"
@@ -93,31 +105,33 @@ func (c Config) costNote() string {
 	reported := c.Provider != "claude" && openCodeGo(c.OpenAIBaseURL)
 	subscription := c.Provider == "claude" && useClaudeCode(c)
 	priced := c.harnessCosts() || c.Pricing.Known() && !subscription && !reported
+	var backups []modelTarget
 	if c.Provider != "claude" {
 		for _, fb := range c.ModelFallbacks {
+			backups = append(backups, modelTarget{provider: fb.Provider, baseURL: fb.BaseURL, pricing: fb.Pricing})
 			if openCodeGo(fb.BaseURL) {
 				reported, priced = true, false
-			} else if !fb.Pricing.Known() {
-				priced = false
 			}
 		}
 	}
-	return (Spending{Budget: c.Budget, Priced: priced, ReportedCost: reported}).CostNote()
+	return (Spending{Budget: c.Budget, Priced: priced, ReportedCost: reported, UnpricedBackups: unpricedBackups(backups)}).CostNote()
 }
 
-// Unenforced reports a cost cap set for a model with no fixed price.
+// Unenforced reports a cost cap set for a main model with no fixed price.
 // The cap can still stop the run on carried costs or reported charges.
 func (s Spending) Unenforced() bool { return s.Budget.MaxCostUSD > 0 && !s.Priced }
 
 // CostNote describes the limits of the dollar cap before a run starts.
 func (s Spending) CostNote() string {
-	if !s.Unenforced() {
-		return ""
-	}
-	if s.ReportedCost {
+	switch {
+	case s.Unenforced() && s.ReportedCost:
 		return OpenCodeCapNotice
+	case s.Unenforced():
+		return UnpricedCapNotice
+	case s.Budget.MaxCostUSD > 0 && s.UnpricedBackups != "":
+		return unpricedBackupNotice(s.UnpricedBackups)
 	}
-	return UnpricedCapNotice
+	return ""
 }
 
 // Spending is what the run has spent so far. Like SetUsage it is not part
@@ -125,11 +139,15 @@ func (s Spending) CostNote() string {
 func (a *impl) Spending() Spending {
 	a.costMu.Lock()
 	defer a.costMu.Unlock()
-	unpricedFB := a.modelChain != nil && a.modelChain.hasUnpricedFallback()
-	reportedFB := a.modelChain != nil && a.modelChain.hasReportedFallback()
-	priced := (a.harnessCosts || a.pricingNow().Known()) && !unpricedFB && !reportedFB
+	var backups string
+	reportedFB := false
+	if a.modelChain != nil {
+		backups = a.modelChain.unpriced
+		reportedFB = a.modelChain.hasReportedFallback()
+	}
+	priced := (a.harnessCosts || a.pricingNow().Known()) && !reportedFB
 	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget,
-		Priced: priced, ReportedCost: a.reportedCost || reportedFB}
+		Priced: priced, ReportedCost: a.reportedCost || reportedFB, UnpricedBackups: backups}
 }
 
 // pricingNow is the price of the transport the next call goes to: none on

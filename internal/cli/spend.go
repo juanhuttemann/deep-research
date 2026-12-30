@@ -147,7 +147,7 @@ func markStartScreen(cmd *cobra.Command) {
 }
 
 // warnUnpricedCap says on stderr, before the run's first call, that its
-// cost cap cannot stop it. Drawn or not: the brief and the live frame take
+// cost cap cannot stop it, or leaves a backup's calls out. Drawn or not: the brief and the live frame take
 // the alternate screen after it, and the line is on the terminal under
 // them, and after them, where an interactive --plan-only or --clarify-only
 // run, which draws nothing of the run, leaves it too. --jsonl has it as the

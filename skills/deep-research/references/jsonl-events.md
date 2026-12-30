@@ -36,7 +36,8 @@ a failed refinement.
 
 - On `info`, `code` is `plan-grown` when refinement takes the plan past its
   tier or `unpriced-cap` when the model's unknown price prevents enforcing
-  the cost cap. `sub_id` identifies the sub-topic for its progress lines.
+  the cost cap, or a `model_fallback` backup's calls are not counted in it
+  (`detail` says which). `sub_id` identifies the sub-topic for its progress lines.
 - Each chosen page gets an `info` line with `revisit.id`, `revisit.url` and
   `revisit.outcome` (`read`, `gone`, `refused`, `unreadable`, `out_of_scope`,
   `target_rejected`, `duplicate`, `budget_skipped`, `cancelled`). The object

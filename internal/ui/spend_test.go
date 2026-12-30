@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -139,6 +140,8 @@ func TestUnpricedCostCapIsAnnouncedFirst(t *testing.T) {
 	}{
 		{agent.Spending{Budget: agent.Budget{MaxCostUSD: 1}}, UnpricedCapNotice},
 		{agent.Spending{ReportedCost: true, Budget: agent.Budget{MaxCostUSD: 1}}, agent.OpenCodeCapNotice},
+		{agent.Spending{Priced: true, UnpricedBackups: "ollama", Budget: agent.Budget{MaxCostUSD: 1}}, "a backup with no known price answers (ollama)"},
+		{agent.Spending{Priced: true, UnpricedBackups: "ollama"}, ""},
 		{agent.Spending{Priced: true, Budget: agent.Budget{MaxCostUSD: 1}}, ""},
 		{agent.Spending{Budget: agent.Budget{MaxTokens: 1000}}, ""},
 	} {
@@ -202,10 +205,67 @@ func TestStartScreenShowsTheCostNote(t *testing.T) {
 // The live frame keeps the notice under the tree, where the limit lines
 // stay: the activity rows, where it also goes, start hidden.
 func TestLiveFrameKeepsTheCostNote(t *testing.T) {
-	r := NewRenderer(&bytes.Buffer{}, Theme{})
-	r.Emit(Event{Type: Info, Phase: "Plan", Code: UnpricedCap, Detail: UnpricedCapNotice})
-	if got := strings.Join(r.throttleLines(), "\n"); !strings.Contains(got, "! "+UnpricedCapNotice) {
-		t.Errorf("limit lines lack the note: %q", got)
+	backup := agent.Spending{Priced: true, UnpricedBackups: "ollama", Budget: agent.Budget{MaxCostUSD: 1}}.CostNote()
+	for _, note := range []string{UnpricedCapNotice, backup} {
+		r := NewRenderer(&bytes.Buffer{}, Theme{})
+		r.Emit(Event{Type: Info, Phase: "Plan", Code: UnpricedCap, Detail: note})
+		rows := r.costLines()
+		if got := strings.Join(strings.Fields(strings.Join(rows, " ")), " "); got != "! "+note {
+			t.Errorf("notice rows = %q, want the note %q", got, note)
+		}
+		// The frame clips a row at the screen's edge, which cut the end off.
+		for _, row := range rows {
+			if dispWidth(row) >= r.width {
+				t.Errorf("row %q is wider than the %d-column frame shows", row, r.width)
+			}
+		}
+	}
+}
+
+// The frame gave the notice only the rows the tree and the calls left, and
+// cut the one that names the backup.
+func TestCrowdedFrameKeepsTheCostNote(t *testing.T) {
+	note := agent.Spending{Priced: true, UnpricedBackups: "ollama", Budget: agent.Budget{MaxCostUSD: 1}}.CostNote()
+	check := func(t *testing.T, r *Renderer, rows int, want string) {
+		t.Helper()
+		r.mu.Lock()
+		r.rows = rows
+		lines := r.frameLines()
+		r.mu.Unlock()
+		frame := strings.Join(lines, "\n")
+		flat := strings.Join(strings.Fields(frame), " ")
+		// The key hints are the footer's last row: a frame laid out too tall
+		// is cut there.
+		if !strings.Contains(flat, "! "+note) || !strings.Contains(flat, want) || !strings.Contains(flat, "[esc] cancel") {
+			t.Errorf("%d rows: want the whole notice, %q and the footer:\n%s", rows, want, frame)
+		}
+	}
+	for _, cols := range []int{80, 100} {
+		for _, topics := range []int{6, 9, 14} {
+			crowd := func(r *Renderer, state string) {
+				r.Emit(Event{Type: Info, Phase: "Plan", Code: UnpricedCap, Detail: note})
+				for i := 1; i <= topics; i++ {
+					r.Emit(Event{Type: SubAgent, SubID: fmt.Sprint(i), SubName: "Topic", SubState: state})
+				}
+				r.Emit(Event{Type: SubAgent, SubID: "f1", SubName: "Follow-up", SubState: state})
+			}
+			t.Run(fmt.Sprintf("%d topics, %d columns", topics, cols), func(t *testing.T) {
+				checking, _ := callFrame(t, 24, cols)
+				crowd(checking, "done")
+				searching := liveRenderer(&bytes.Buffer{}, 24, cols)
+				t.Cleanup(func() { searching.Close() })
+				searching.T.Enabled = false
+				crowd(searching, "running")
+				for rows := 18; rows <= 40; rows++ {
+					want := "calls running"
+					if rows >= 19 {
+						want = "conclusions k2-k4"
+					}
+					check(t, checking, rows, want)
+					check(t, searching, rows, "Topic")
+				}
+			})
+		}
 	}
 }
 

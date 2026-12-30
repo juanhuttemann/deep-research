@@ -199,6 +199,8 @@ func TestModelFallbackChainsSecondProviderAndPreservesCutOffText(t *testing.T) {
 	}
 }
 
+// Capped, so that each attempt reads what the run spent and which backups the
+// cap leaves out, while other calls rest the primary and the first backup.
 func TestModelFallbackConcurrentRaceSafe(t *testing.T) {
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadGateway)
@@ -223,7 +225,10 @@ func TestModelFallbackConcurrentRaceSafe(t *testing.T) {
 		ModelCallRetries: 0,
 		SearchEngine:     "off",
 		Scraper:          "none",
+		Pricing:          Pricing{InPer1M: 1, OutPer1M: 1},
+		Budget:           Budget{MaxTokens: 1_000_000, MaxCostUSD: 5},
 		ModelFallbacks: []ModelFallback{
+			{Provider: "nvidia", BaseURL: primary.URL + "/v1", APIKey: "sk-down", Model: "down"},
 			{Provider: "google-ai-studio", BaseURL: fallback.URL + "/v1", APIKey: "sk-fb", Model: "gemini-2.5-flash"},
 		},
 	})
@@ -267,7 +272,7 @@ func TestModelFallbackRestMonotonicExhaustedRetryAndCostNote(t *testing.T) {
 		t.Fatalf("short rest overwrote 24h rest: got %v", chain.targets[0].restUntil)
 	}
 
-	// 2. Priced primary + unpriced fallback with max_cost_usd must surface UnpricedCapNotice.
+	// 2. Priced primary + unpriced fallback with max_cost_usd says which backup the cap leaves out.
 	cfg := Config{
 		Provider:       "openai",
 		OpenAIBaseURL:  "https://api.deepseek.com/v1",
@@ -275,8 +280,8 @@ func TestModelFallbackRestMonotonicExhaustedRetryAndCostNote(t *testing.T) {
 		Budget:         Budget{MaxCostUSD: 5},
 		ModelFallbacks: []ModelFallback{{Provider: "google-ai-studio", BaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", Model: "gemini-3.5-flash"}},
 	}
-	if note := cfg.costNote(); note != UnpricedCapNotice {
-		t.Fatalf("costNote = %q, want %q", note, UnpricedCapNotice)
+	if note, want := cfg.costNote(), unpricedBackupNotice("google-ai-studio"); note != want {
+		t.Fatalf("costNote = %q, want %q", note, want)
 	}
 
 	// 3. Exhausting the chain on retry stays on the last backup instead of bouncing back to a daily-capped primary.

@@ -507,7 +507,7 @@ func TestHarnessCostsLeaveTheBackupsPricing(t *testing.T) {
 		note    string
 	}{
 		{Pricing{InPer1M: 100, OutPer1M: 200}, 0.015, ""},
-		{Pricing{}, 0, UnpricedCapNotice},
+		{Pricing{}, 0, unpricedBackupNotice("backup")},
 	} {
 		cfg := harnessConfig(primary.URL)
 		cfg.ModelFallbacks = []ModelFallback{{Provider: "backup", BaseURL: backup.URL, APIKey: "k", Model: "b", Pricing: c.pricing}}
@@ -521,5 +521,86 @@ func TestHarnessCostsLeaveTheBackupsPricing(t *testing.T) {
 		if s := a.Spending(); math.Abs(s.CostUSD-c.cost) > 1e-9 || s.CostNote() != c.note || cfg.Describe().CostNote != c.note {
 			t.Errorf("backup at %+v: cost $%v, note %q; want $%v, %q", c.pricing, s.CostUSD, s.CostNote(), c.cost, c.note)
 		}
+	}
+}
+
+// With a priced main model and an unpriced backup, the notice said that the
+// model's price is unknown and that only max_tokens can stop the run, though
+// the dollar cap still counted, and stopped, the main model's calls.
+func TestUnpricedBackupNotice(t *testing.T) {
+	price := Pricing{InPer1M: 1000, OutPer1M: 1000}
+	const goBase = "https://opencode.ai/zen/go/v1"
+	backup := func(provider, base string, p Pricing) ModelFallback {
+		return ModelFallback{Provider: provider, BaseURL: base, APIKey: "k", Model: "http://u:secret@b", Pricing: p}
+	}
+	local := backup("ollama", "http://127.0.0.1:2/v1", Pricing{})
+	for _, c := range []struct {
+		name    string
+		main    Pricing
+		backups []ModelFallback
+		want    string
+	}{
+		{"no backup", price, nil, ""},
+		{"priced backup", price, []ModelFallback{backup("a", "http://127.0.0.1:3/v1", price)}, ""},
+		{"unpriced backup", price, []ModelFallback{local}, unpricedBackupNotice("ollama")},
+		{"each unpriced backup once", price, []ModelFallback{local, backup("a", "http://127.0.0.1:3/v1", price), local,
+			backup("nvidia", "http://127.0.0.1:4/v1", Pricing{})}, unpricedBackupNotice("ollama, nvidia")},
+		{"unpriced main", Pricing{}, nil, UnpricedCapNotice},
+		{"unpriced main and backup", Pricing{}, []ModelFallback{local}, UnpricedCapNotice},
+		{"unpriced main, priced backup", Pricing{}, []ModelFallback{backup("a", "http://127.0.0.1:3/v1", price)}, UnpricedCapNotice},
+		{"OpenCode Go backup", price, []ModelFallback{local, backup("opencode-go", goBase, Pricing{})}, OpenCodeCapNotice},
+	} {
+		cfg := Config{OpenAIAPIKey: "k", OpenAIBaseURL: "http://127.0.0.1:1/v1", OpenAIModel: "m", Pricing: c.main,
+			ModelFallbacks: c.backups, Budget: Budget{MaxCostUSD: 1}}
+		a, err := New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := cfg.Describe()
+		if run := spendingOf(t, a).CostNote(); run != c.want || s.CostNote != c.want || s.CostCapNote != c.want {
+			t.Errorf("%s: run %q, cost_note %q, cost_cap_note %q; want %q", c.name, run, s.CostNote, s.CostCapNote, c.want)
+		}
+		cfg.Budget = Budget{}
+		if s := cfg.Describe(); s.CostNote != "" || s.CostCapNote != c.want {
+			t.Errorf("%s, no cap: cost_note %q, cost_cap_note %q; want none and %q", c.name, s.CostNote, s.CostCapNote, c.want)
+		}
+	}
+	for _, wrong := range []string{"price is unknown", "only max_tokens"} {
+		if note := unpricedBackupNotice("ollama"); strings.Contains(note, wrong) {
+			t.Errorf("the backup's notice says %q: %q", wrong, note)
+		}
+	}
+}
+
+// The dollar cap stops a run on its priced main model, catalog-priced or
+// priced by the harness, with an unpriced backup configured, and the refused
+// call is not passed to that backup.
+func TestCostCapHoldsWithAnUnpricedBackup(t *testing.T) {
+	for _, harness := range []bool{false, true} {
+		t.Run(fmt.Sprintf("harness=%v", harness), func(t *testing.T) {
+			primary, calls := newCostServer(t, pricedUsage)
+			backup, backupCalls := newCostServer(t, pricedUsage)
+			cfg := harnessConfig(primary.URL)
+			cfg.Budget.MaxCostUSD = 0.25
+			if !harness {
+				cfg.Harness, cfg.HarnessCosts = "", false
+				cfg.Pricing = Pricing{InPer1M: 2000, OutPer1M: 2000} // 125 tokens cost $0.25
+			}
+			cfg.ModelFallbacks = []ModelFallback{{Provider: "backup", BaseURL: backup.URL, APIKey: "k", Model: "b"}}
+			a, factory, err := connect(cfg, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ag := factory("test", "", nil)
+			if _, err := a.call(context.Background(), ag, "p", ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.call(context.Background(), ag, "p", ""); !errors.Is(err, ErrBudgetExceeded) {
+				t.Errorf("the call past the cap returned %v, want ErrBudgetExceeded", err)
+			}
+			if n, b := calls.Load(), backupCalls.Load(); n != 1 || b != 0 {
+				t.Errorf("%d main and %d backup calls sent, want 1 and 0", n, b)
+			}
+		})
 	}
 }
