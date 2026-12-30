@@ -15,6 +15,19 @@ import (
 // selfUpdate is swapped out by tests, which must not replace the test binary.
 var selfUpdate = update.Run
 
+// managedBy is swapped out by tests, whose answer must not depend on how the
+// machine they run on installs its programs.
+var managedBy = update.ManagedBy
+
+// upgradeCommand is what installs a newer drsh over this one: a package
+// manager's file is the manager's to replace.
+func upgradeCommand() string {
+	if m := managedBy(); m.Upgrade != "" {
+		return m.Upgrade
+	}
+	return "drsh update"
+}
+
 func updateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -34,6 +47,11 @@ func updateCmd() *cobra.Command {
 func runUpdate(cmd *cobra.Command, _ []string) error {
 	version := cmd.Root().Version
 	check, _ := cmd.Flags().GetBool("check")
+	if !check {
+		if m := managedBy(); m.Name != "" {
+			return fmt.Errorf("update: %s installed this drsh, so nothing was changed; upgrade it with: %s", m.Name, m.Upgrade)
+		}
+	}
 	if !check && !update.Released(version) {
 		return fmt.Errorf("update: %q is a source build, not a release; rebuild from source or reinstall with the install script", version)
 	}
@@ -48,7 +66,11 @@ func runUpdate(cmd *cobra.Command, _ []string) error {
 	}
 	out := cmd.OutOrStdout()
 	color := wantsColor(out, noColor)
-	fmt.Fprintln(out, ui.UpdateStatus(updateOutcome(result), result.Current, result.Latest, color))
+	outcome, command := updateOutcome(result), ""
+	if outcome == ui.UpdateAvailable {
+		command = upgradeCommand()
+	}
+	fmt.Fprintln(out, ui.UpdateStatus(outcome, result.Current, result.Latest, command, color))
 	if result.Updated && result.LeftoverBackup != "" {
 		// Windows locks the running executable, so the update cannot
 		// delete its own backup. Saying so beats failing an update that

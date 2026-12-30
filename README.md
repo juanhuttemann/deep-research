@@ -62,6 +62,21 @@ installer adds its folder to your user `PATH`; on Unix, `install.sh` leaves
 shell files alone unless you pass `DEEP_RESEARCH_MODIFY_PATH=1` (delete the
 `# Added by the drsh installer` block to undo).
 
+With a package manager:
+
+```sh
+brew install juanhuttemann/tap/drsh        # Homebrew, macOS and Linux
+yay -S drsh-bin                            # Arch Linux (AUR), or any AUR helper
+# Debian, Ubuntu (arm64: drsh_linux_arm64.deb)
+curl -fLO https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.deb && sudo dpkg -i drsh_linux_amd64.deb
+# Fedora, RHEL (arm64: drsh_linux_arm64.rpm)
+sudo dnf install https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.rpm
+```
+
+`drsh update` leaves these to their package manager and prints the command
+that upgrades them. There is no apt or yum repository: install the newer file. For openSUSE see
+the [usage reference](https://drsh.app/docs/usage/#update).
+
 From source (Go 1.27+): `git clone https://github.com/juanhuttemann/deep-research.git && cd deep-research && make build`
 (builds `./drsh`). On Windows, the live terminal UI needs Windows 10+ in
 Windows Terminal or a console window; in Git Bash (`mintty`), runs log one line

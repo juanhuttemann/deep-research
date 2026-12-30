@@ -1,4 +1,7 @@
 version: 2
+# The Pi extension's tags share the repository; one must never name a drsh.
+git:
+  ignore_tags: ["pi-v*"]
 builds:
   - main: ./cmd/drsh
     # The command is drsh; the project, its archives and its checksums keep
@@ -19,6 +22,72 @@ archives:
     # dumped next to it on manual extraction) — documented GoReleaser hack.
     files:
       - none*
+# File names without the version, so releases/latest/download/... always works;
+# drsh update names these files too (internal/update/manager.go).
+nfpms:
+  - package_name: drsh
+    file_name_template: "{{ .PackageName }}_{{ .Os }}_{{ .Arch }}"
+    formats: [deb, rpm]
+    homepage: https://drsh.app/
+    maintainer: &maintainer Juan Huttemann <juanhuttemann@users.noreply.github.com>
+    description: &description Deep research agent that fact-checks its reports against the pages it read
+    license: MIT
+    section: utils
+    # The binary is static, but HTTPS needs the system's root certificates.
+    recommends: [ca-certificates]
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/drsh/copyright
+        file_info: {mode: 0644}
+        packager: deb
+      - src: LICENSE
+        dst: /usr/share/licenses/drsh/LICENSE
+        type: license
+        file_info: {mode: 0644}
+        packager: rpm
+# The cask and the PKGBUILD are only written to dist/ here. The release is a
+# draft at this point, so their download URLs do not work yet:
+# .github/workflows/packages.yml pushes them once it is published.
+homebrew_casks:
+  - name: drsh
+    binaries: [drsh]
+    homepage: https://drsh.app/
+    description: *description
+    skip_upload: true
+    repository:
+      owner: juanhuttemann
+      name: homebrew-tap
+    # The binaries are not signed or notarized, and macOS refuses to open a
+    # quarantined one. See "Homebrew" in RELEASING.md.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/drsh"]
+          end
+    # Caches only: settings, API keys and past research are the user's.
+    zap:
+      trash:
+        - "~/Library/Caches/deep-research"
+        - "~/.cache/deep-research"
+aurs:
+  - name: drsh-bin
+    homepage: https://drsh.app/
+    description: *description
+    maintainers: [*maintainer]
+    license: MIT
+    provides: [drsh]
+    conflicts: [drsh]
+    depends: [ca-certificates]
+    git_url: ssh://aur@aur.archlinux.org/drsh-bin.git
+    skip_upload: true
+    # The archive holds the binary alone, so the license Arch asks for is
+    # written from the text here. Not a heredoc: GoReleaser indents every line
+    # of this, the closing word too, so it would never end.
+    package: |-
+      install -Dm755 "./drsh" "${pkgdir}/usr/bin/drsh"
+      printf '%s\n' '{{ readFile "LICENSE" }}' | sed 's/^  //' |
+        install -Dm644 /dev/stdin "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 # Stable name so the installers can verify against releases/latest without
 # knowing the version.
 checksum:

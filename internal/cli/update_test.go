@@ -13,6 +13,21 @@ import (
 // selfUpdate replaced by fake. It never loads config.
 func runUpdateWith(t *testing.T, version string, fake func(context.Context, string, bool, func(update.Step)) (update.Result, error), args ...string) (string, error) {
 	t.Helper()
+	stubManager(t, update.Manager{})
+	return runManagedUpdate(t, version, fake, args...)
+}
+
+// stubManager answers which package manager installed this drsh.
+func stubManager(t *testing.T, m update.Manager) {
+	t.Helper()
+	orig := managedBy
+	managedBy = func() update.Manager { return m }
+	t.Cleanup(func() { managedBy = orig })
+}
+
+// runManagedUpdate is runUpdateWith under the manager stubManager named.
+func runManagedUpdate(t *testing.T, version string, fake func(context.Context, string, bool, func(update.Step)) (update.Result, error), args ...string) (string, error) {
+	t.Helper()
 	orig := selfUpdate
 	selfUpdate = fake
 	t.Cleanup(func() { selfUpdate = orig })
@@ -168,5 +183,30 @@ func TestUpdateAcceptsNoColor(t *testing.T) {
 	}, "--no-color")
 	if err != nil || out != "up to date (v0.6.0)\n" {
 		t.Errorf("got %q, %v; want the plain status line", out, err)
+	}
+}
+
+// update would overwrite a file Homebrew, dpkg, rpm or pacman keeps a record
+// of. It refuses before any request, and names the command that works.
+func TestUpdateLeavesAPackagedBinaryToItsManager(t *testing.T) {
+	stubManager(t, update.Manager{Name: "Homebrew", Upgrade: "brew upgrade drsh"})
+	_, err := runManagedUpdate(t, "0.5.0", func(context.Context, string, bool, func(update.Step)) (update.Result, error) {
+		t.Error("a packaged binary reached the updater")
+		return update.Result{}, nil
+	})
+	want := "update: Homebrew installed this drsh, so nothing was changed; upgrade it with: brew upgrade drsh"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+func TestUpdateCheckNamesTheManagersCommand(t *testing.T) {
+	stubManager(t, update.Manager{Name: "Homebrew", Upgrade: "brew upgrade drsh"})
+	out, err := runManagedUpdate(t, "0.5.0", func(context.Context, string, bool, func(update.Step)) (update.Result, error) {
+		return update.Result{Current: "v0.5.0", Latest: "v0.6.0", State: update.UpgradeAvailable}, nil
+	}, "--check")
+	want := "update available: v0.6.0 (current: v0.5.0); run `brew upgrade drsh` to install it\n"
+	if err != nil || out != want {
+		t.Errorf("got %q, %v; want %q", out, err, want)
 	}
 }

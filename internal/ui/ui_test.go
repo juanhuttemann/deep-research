@@ -2485,7 +2485,7 @@ func TestStartScreenFrame(t *testing.T) {
 func TestStartScreenUpdateNotice(t *testing.T) {
 	r := NewRenderer(&bytes.Buffer{}, Theme{Enabled: true})
 	r.width, r.rows, r.plain = 100, 30, false
-	note := "error: research failed: no key\n" + UpdateNote("v0.47.0", "v0.48.0")
+	note := "error: research failed: no key\n" + UpdateNote("v0.47.0", "v0.48.0", "drsh update")
 	r.RenderStart(agent.Setup{}, nil, "an example?", note)
 	frame := strings.Join(r.frameLines(), "\n")
 	line := "drsh v0.48.0 is available (you have v0.47.0): run drsh update"

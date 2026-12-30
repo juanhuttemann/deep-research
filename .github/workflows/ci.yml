@@ -81,6 +81,41 @@ jobs:
       - name: Test
         run: go test ./...
 
+  # What a tag will build, built without one: a packaging mistake is a red run
+  # on main, not a failed release.
+  packages:
+    name: Release packages
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+      - name: Build a snapshot
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: latest
+          args: release --snapshot --clean
+      - name: Check the packages
+        run: |
+          rpm -qip dist/drsh_linux_amd64.rpm dist/drsh_linux_arm64.rpm
+          ruby -c dist/homebrew/Casks/drsh.rb
+          bash -n dist/aur/drsh-bin.pkgbuild
+          dpkg-deb --info dist/drsh_linux_arm64.deb
+          sudo dpkg -i dist/drsh_linux_amd64.deb
+          drsh --version
+          # The package is dpkg's: update must refuse and say what works.
+          if out=$(drsh update 2>&1); then
+            echo "::error::drsh update ran on a packaged binary: $out"
+            exit 1
+          fi
+          grep -F 'sudo dpkg -i drsh_linux_amd64.deb' <<<"$out"
+
   # The Pi extension (integrations/pi): typecheck, unit tests, and its bridge
   # driving a drsh built from this commit with a scripted model, offline.
   pi:
@@ -199,3 +234,15 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Published from here once the draft is (packages.yml).
+      - name: Keep the Homebrew and AUR files
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: |
+            dist/homebrew/Casks/drsh.rb
+            dist/aur/drsh-bin.pkgbuild
+            dist/aur/drsh-bin.srcinfo
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90

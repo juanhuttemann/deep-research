@@ -38,6 +38,10 @@ type updateNotice struct {
 	path    string
 	now     func() time.Time
 	once    sync.Once
+	// command is asked only when there is a release to name: finding the
+	// package manager runs its commands. Its answer is kept, as the start
+	// screen opens after every run.
+	command func() string
 }
 
 // newUpdateNotice is nil, and checks nothing, when update_check is off, when
@@ -53,7 +57,7 @@ func newUpdateNotice(version string, c config.Config) *updateNotice {
 	if err != nil {
 		return nil
 	}
-	return &updateNotice{version: "v" + strings.TrimPrefix(version, "v"), path: path, now: time.Now}
+	return &updateNotice{version: "v" + strings.TrimPrefix(version, "v"), path: path, now: time.Now, command: sync.OnceValue(upgradeCommand)}
 }
 
 // latest is the newer release to name, or "" when there is none known yet.
@@ -75,7 +79,7 @@ func (n *updateNotice) note() string {
 	if latest == "" {
 		return ""
 	}
-	return ui.UpdateNote(n.version, latest)
+	return ui.UpdateNote(n.version, latest, n.command())
 }
 
 // line is the notice for serve's banner, or "".
@@ -84,7 +88,7 @@ func (n *updateNotice) line() string {
 	if latest == "" {
 		return ""
 	}
-	return ui.UpdateNotice(n.version, latest)
+	return ui.UpdateNotice(n.version, latest, n.command())
 }
 
 // serveNotice is serve's notice, or nil. Its banner goes to stderr, but the

@@ -178,19 +178,19 @@ func TestUpdateStatusTextIsTheSameInColour(t *testing.T) {
 		UpdateSourceBuild:    "latest release: v0.6.0 (current: v0.5.0, source build; rebuild from source or reinstall a release to update)",
 		UpdateUpToDate:       "up to date (v0.6.0)",
 	} {
-		if got := UpdateStatus(o, "v0.5.0", "v0.6.0", false); got != want {
+		if got := UpdateStatus(o, "v0.5.0", "v0.6.0", "drsh update", false); got != want {
 			t.Errorf("plain %d: %q, want %q", o, got, want)
 		}
-		colored := UpdateStatus(o, "v0.5.0", "v0.6.0", true)
+		colored := UpdateStatus(o, "v0.5.0", "v0.6.0", "drsh update", true)
 		if got := stripANSI(colored); got != want {
 			t.Errorf("coloured %d reads %q, want %q", o, got, want)
 		}
 	}
-	if got, want := UpdateStatus(UpdateSourceBuild, "", "v0.6.0", false),
+	if got, want := UpdateStatus(UpdateSourceBuild, "", "v0.6.0", "drsh update", false),
 		"latest release: v0.6.0 (source build; rebuild from source or reinstall a release to update)"; got != want {
 		t.Errorf("empty source version: %q, want %q", got, want)
 	}
-	colored := UpdateStatus(UpdateSourceBuild, "dev", "v0.6.0", true)
+	colored := UpdateStatus(UpdateSourceBuild, "dev", "v0.6.0", "drsh update", true)
 	for _, want := range []string{cCyan + "latest release:", cBold + "v0.6.0"} {
 		if !strings.Contains(colored, want) {
 			t.Errorf("coloured source build %q lacks %q", colored, want)

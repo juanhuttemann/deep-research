@@ -2,7 +2,42 @@
 
 Cutting a release is a changelog commit followed by an annotated tag. The tag
 push triggers CI to draft a GitHub release with binaries attached
-(GoReleaser); a human then publishes it.
+(GoReleaser); a human then publishes it, which publishes the Homebrew and AUR
+packages.
+
+## One-time setup: Homebrew and AUR
+
+The README tells people to `brew install juanhuttemann/tap/drsh` and to install
+`drsh-bin` from the AUR. **Do this setup before pushing the commit that adds
+those instructions to `main`**; the commands work from the next published
+release on. Each channel needs one repository secret, and is skipped with a
+warning while its secret is missing.
+
+Homebrew:
+
+1. Create the public repository `juanhuttemann/homebrew-tap` with a README, so
+   it has a `main` branch.
+2. Make a key of its own, with no passphrase:
+   `ssh-keygen -t ed25519 -N '' -C drsh-tap -f drsh-tap`.
+3. Add `drsh-tap.pub` to the tap under Settings → Deploy keys, with "Allow
+   write access".
+4. Save the private key here: `gh secret set HOMEBREW_TAP_KEY < drsh-tap`.
+   Then delete both files.
+
+AUR:
+
+1. Create an account at <https://aur.archlinux.org/register>.
+2. `ssh-keygen -t ed25519 -N '' -C drsh-aur -f drsh-aur`, and add
+   `drsh-aur.pub` to the account under My Account → SSH Public Key.
+3. `gh secret set AUR_KEY < drsh-aur`, then delete both files. The first
+   publish creates the `drsh-bin` package.
+
+The macOS binaries are not signed or notarized, so Gatekeeper refuses to open
+one that carries the quarantine flag Homebrew sets. The cask's install step
+removes that flag from drsh, which bypasses Apple's check: people trust the
+release's checksum instead. Signing and notarizing the binaries (a paid Apple
+developer account) would make the step unnecessary; drop
+`homebrew_casks.hooks` from `.goreleaser.yml` then.
 
 ## 1. Close the changelog entry
 
@@ -44,6 +79,15 @@ GoReleaser (`.goreleaser.yml`) and drafts a release with archives and
 - `deep-research_darwin_arm64.tar.gz`
 - `deep-research_windows_amd64.zip`
 - `deep-research_windows_arm64.zip`
+- `drsh_linux_amd64.deb`, `drsh_linux_arm64.deb`
+- `drsh_linux_amd64.rpm`, `drsh_linux_arm64.rpm`
+
+It also generates the Homebrew cask and the AUR `PKGBUILD`, and keeps them for
+90 days as the run's `packages` artifact; step 4 publishes them. To build
+everything locally without publishing, run
+`goreleaser release --snapshot --clean` (it empties `dist/`; add
+`--parallelism 2` if memory is short). CI does the same on every push to
+`main`.
 
 The tag's run skips `test`, `lint` and `pi`: they ran on `main` for the same
 commit, and the release job builds only once that run succeeded. The `test`
@@ -65,6 +109,17 @@ to publish.
 The one-liner installers (`scripts/install.sh`, `scripts/install.ps1`) and
 the `releases/latest/download/...` URLs only see the release after it is
 published.
+
+Publishing also runs `.github/workflows/packages.yml`, which pushes the cask to
+`juanhuttemann/homebrew-tap` and `drsh-bin` to the AUR. It skips pre-releases
+and anything but the latest release. Check it with
+`gh run list --workflow packages.yml`; if a channel failed or its secret was
+missing, fix that and run it again, which does nothing where the version is
+already published:
+
+```sh
+gh workflow run packages.yml -f tag=vX.Y.Z
+```
 
 ## 5. Publish the Pi extension
 

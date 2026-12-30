@@ -19,6 +19,7 @@ import (
 // and counts cache lookups and background checks instead of making them.
 func stubUpdateCheck(t *testing.T, check update.Check) (path string, lookups, refreshes *atomic.Int32, refreshed chan struct{}) {
 	t.Helper()
+	stubManager(t, update.Manager{})
 	path = filepath.Join(t.TempDir(), "update-check.json")
 	if !check.Checked.IsZero() {
 		b, err := json.Marshal(check)
@@ -224,5 +225,31 @@ func TestServeBannerShowsTheNoticeAsARow(t *testing.T) {
 	serveBanner(&b, "http://localhost:7777", "reports", agent.Setup{Model: "m"}, "", false)
 	if strings.Contains(b.String(), "update") {
 		t.Errorf("banner has an update row with nothing to say:\n%s", b.String())
+	}
+}
+
+// On a packaged drsh the notice names the manager's command, since drsh
+// update refuses there. The manager is asked once however often the start
+// screen opens, and not at all with nothing newer to name.
+func TestUpdateNoticeNamesTheManagersCommand(t *testing.T) {
+	recent := time.Now().Add(-time.Hour)
+	for latest, want := range map[string]struct {
+		asked int
+		line  string
+	}{
+		"v0.48.0": {1, "drsh v0.48.0 is available (you have v0.47.0): run brew upgrade drsh"},
+		"v0.47.0": {0, ""},
+	} {
+		stubUpdateCheck(t, update.Check{Checked: recent, Latest: latest})
+		asked := 0
+		managedBy = func() update.Manager {
+			asked++
+			return update.Manager{Name: "Homebrew", Upgrade: "brew upgrade drsh"}
+		}
+		n := newUpdateNotice("v0.47.0", config.Config{})
+		n.note()
+		if got := n.line(); got != want.line || asked != want.asked {
+			t.Errorf("latest %s: line %q after asking %d times, want %q after %d", latest, got, asked, want.line, want.asked)
+		}
 	}
 }

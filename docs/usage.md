@@ -1837,6 +1837,28 @@ It needs write access to the binary's directory (`sudo drsh update` for
 `/usr/local/bin`). It refuses source builds (`--check` still works). On
 Windows the old binary is left as `drsh.exe.old-*` until the next update.
 
+### Installed with a package manager
+
+`drsh update` never replaces a binary that Homebrew, dpkg, rpm or pacman
+installed: it changes nothing, exits non-zero and prints the command that
+upgrades it. `--check` works as usual, and its status line names that command.
+
+| installed with | install and upgrade |
+| --- | --- |
+| Homebrew (macOS, Linux) | `brew install juanhuttemann/tap/drsh`, then `brew upgrade drsh` |
+| `.deb` (Debian, Ubuntu) | `curl -fLO https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.deb && sudo dpkg -i drsh_linux_amd64.deb` |
+| `.rpm` (Fedora, RHEL) | `sudo dnf install https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.rpm` |
+| `.rpm` (openSUSE) | `sudo zypper install --allow-unsigned-rpm https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.rpm` |
+| AUR (Arch Linux) | `yay -S drsh-bin`, or without an AUR helper `cd "$(mktemp -d)" && git clone https://aur.archlinux.org/drsh-bin.git . && makepkg -si` |
+
+If you keep a checkout of the AUR package, upgrade from inside it instead:
+`git pull && makepkg -si`.
+
+On arm64 the files are `drsh_linux_arm64.deb` and `drsh_linux_arm64.rpm`.
+There is no apt or yum repository, so `apt upgrade` and `dnf upgrade` do not
+find new releases, and the packages are not signed. The macOS binary is not notarized by Apple; the Homebrew
+cask removes its quarantine flag so that it opens.
+
 ### The "is available" line
 
 ```
@@ -1847,7 +1869,8 @@ A released drsh shows this on the start screen and in `drsh serve`'s banner,
 from an anonymous background check at most once a day, cached in
 `deep-research/update-check.json` in the user cache directory. Never under
 `-p`, `--silent`, `--jsonl` or a pipe. `update_check: false` or
-`DEEP_RESEARCH_UPDATE_CHECK=false` turns it off.
+`DEEP_RESEARCH_UPDATE_CHECK=false` turns it off. On a drsh a package manager
+installed, it names that manager's command instead.
 
 ## Keys
 

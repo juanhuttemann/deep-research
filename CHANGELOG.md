@@ -9,6 +9,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Added a dedicated [Deep research in Pi](https://drsh.app/docs/pi/) guide on `drsh.app` and a **Pi** install tab on the landing page.
 - `drsh verify <run.json>` checks a finished run's fact-check quotes and cited sources again, offline against the page text the run saved, or with `--live` against the pages as they read now. It asks no model and never changes the run.
 - `drsh verify --json` prints a receipt of what was checked, `--save` keeps it beside the run as `<run>.verify.json`, and `--strict` exits non-zero on a mismatch or an unreachable page, or when nothing could be verified.
+- drsh installs with Homebrew (`brew install juanhuttemann/tap/drsh`), from the AUR (`drsh-bin`), or from the `.deb` and `.rpm` files attached to each release, for amd64 and arm64.
+- `drsh update` leaves a drsh installed by Homebrew, dpkg, rpm or pacman alone and prints the command that upgrades it. `drsh update --check` and the "is available" line name that command too.
 
 ## [0.99.0] - 2026-12-30
 

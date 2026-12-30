@@ -49,14 +49,15 @@ const (
 
 // UpdateStatus is the one line that answers drsh update. Its text is the
 // same with colour or without, so scripts and the docs keep matching it.
-func UpdateStatus(o UpdateOutcome, current, latest string, color bool) string {
+// command is what installs the release: drsh update, or a package manager's.
+func UpdateStatus(o UpdateOutcome, current, latest, command string, color bool) string {
 	t := Theme{Enabled: color}
 	switch o {
 	case UpdateInstalled:
 		return t.green("updated") + " " + current + " -> " + t.bold(latest)
 	case UpdateAvailable:
 		return t.yellow("update available:") + " " + t.bold(latest) + " (current: " + current + "); run " +
-			t.cyan("`drsh update`") + " to install it"
+			t.cyan("`"+command+"`") + " to install it"
 	case UpdateNewerInstalled:
 		return current + " is newer than the latest release " + latest
 	case UpdateSourceBuild:
@@ -73,8 +74,8 @@ func UpdateStatus(o UpdateOutcome, current, latest string, color bool) string {
 // UpdateNotice is the line a launch shows when a newer release exists: which
 // one, which is installed, and the command that installs it. It asks nothing
 // and waits for nothing; the person can read past it.
-func UpdateNotice(current, latest string) string {
-	return "drsh " + latest + " is available (you have " + current + "): run drsh update"
+func UpdateNotice(current, latest, command string) string {
+	return "drsh " + latest + " is available (you have " + current + "): run " + command
 }
 
 // updateNoteLead marks a start-screen note paragraph as the update notice, so
@@ -83,8 +84,8 @@ func UpdateNotice(current, latest string) string {
 const updateNoteLead = "↑ "
 
 // UpdateNote is UpdateNotice as a start-screen note paragraph.
-func UpdateNote(current, latest string) string {
-	return updateNoteLead + UpdateNotice(current, latest)
+func UpdateNote(current, latest, command string) string {
+	return updateNoteLead + UpdateNotice(current, latest, command)
 }
 
 type noteRelease struct {

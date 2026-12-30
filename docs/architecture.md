@@ -385,7 +385,7 @@ API, because their tools are Go functions.
 | `internal/store` | the run history |
 | `internal/tools` | search engines, page readers and excerpts |
 | `internal/ui` | the Driver, the terminal UI, governance, exports, the report editor |
-| `internal/update` | `drsh update` |
+| `internal/update` | `drsh update`, and which package manager owns the binary |
 | `internal/web` | `drsh serve` and its page |
 | `config` | the embedded default `config.yaml` and `agent.yaml` |
 | `integrations/pi` | the Pi extension, a TypeScript package |
