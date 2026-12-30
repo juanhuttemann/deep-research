@@ -196,6 +196,9 @@ func (b *Backups) offer() {
 // blocks is Backups.Blocks for a primary on Claude.
 func (b Backups) blocks() string {
 	if b.cfg.ModelFallback == "" {
+		if s := b.cfg.phaseSettings; len(s) > 0 {
+			return "Runs on Claude refuse to start while models." + s[0].phase + " is set: unset every models.<phase>"
+		}
 		return ""
 	}
 	const off = "drsh setup model --fallback off"

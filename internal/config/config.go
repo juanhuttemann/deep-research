@@ -79,6 +79,12 @@ type Config struct {
 	// ModelFallback is the raw model_fallback setting (comma-separated
 	// provider or provider:model entries), resolved into ModelFallbacks.
 	ModelFallback string
+	// phaseSettings are the models.<phase> settings as written, resolved into
+	// PhaseModels.
+	phaseSettings []phaseSetting
+	// FactCheckMaxCalls is the most calls the fact-check is split into
+	// (fact_check_max_calls); 0 leaves it to the check.
+	FactCheckMaxCalls int
 	// fallback is the key from the environment or config.yaml for each
 	// transport, with the endpoint it goes with: the one the environment and
 	// config.yaml name, before `drsh login`'s choice. See
@@ -122,6 +128,9 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # "drsh login --keep-model", which leaves your model as it is). Unset,
 # no backup provider is called:
 # DEEP_RESEARCH_MODEL_FALLBACK=nvidia,google-ai-studio
+# Optional model for one phase, its provider's key stored the same way. Unset,
+# every phase uses OPENAI_MODEL:
+# DEEP_RESEARCH_MODEL_FACT_CHECK=google-ai-studio:gemini-3.5-flash
 # Or Claude: your subscription via Claude Code (claude auth login), with this
 # key as the fallback.
 # DEEP_RESEARCH_PROVIDER=claude
@@ -720,6 +729,7 @@ func load(keys storedKeys) (Config, error) {
 	v.SetDefault("live_runs", false)
 	v.SetDefault("harness_costs", false)
 	v.SetDefault("pdf_font", []string{})
+	v.SetDefault("fact_check_max_calls", 0)
 	v.SetDefault("max_tokens", 0)
 	v.SetDefault("max_cost_usd", 0)
 	v.SetDefault("liteparse_max_pages", 50)
@@ -797,7 +807,7 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 	case noFallbacks:
 		return nil
 	case noKeys:
-		return applyModelFallbacks(cfg, store, keys)
+		return applyOtherModels(cfg, store, keys)
 	case scraperKey:
 		return applyServiceKeys(cfg, store, cfg.scrapesWith)
 	case allKeys:
@@ -808,7 +818,15 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 	if err := applyKeys(cfg, store, sel); err != nil {
 		return err
 	}
-	return applyModelFallbacks(cfg, store, keys)
+	return applyOtherModels(cfg, store, keys)
+}
+
+// applyOtherModels resolves the models a run can call besides the main one.
+func applyOtherModels(cfg *Config, store *auth.Store, keys storedKeys) error {
+	if err := applyModelFallbacks(cfg, store, keys); err != nil {
+		return err
+	}
+	return applyPhaseModels(cfg, store, keys)
 }
 
 // pdfFonts reads pdf_font: a list of paths in config.yaml, or one string
@@ -998,6 +1016,12 @@ func loadModelCalls(cfg *Config, v *viper.Viper) (err error) {
 		return err
 	}
 	if cfg.Budget, err = loadBudget(v); err != nil {
+		return err
+	}
+	if cfg.phaseSettings, err = loadPhaseModels(v); err != nil {
+		return err
+	}
+	if cfg.FactCheckMaxCalls, err = factCheckMaxCalls(v); err != nil {
 		return err
 	}
 	cfg.Effort, err = loadEffort(v)

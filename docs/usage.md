@@ -602,7 +602,8 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
 - `throttle`: a concurrency limit changed: `resource`, `from`, `to`,
   `reason` (`rate-limited`, `recovered`, `saved`), `retry_after_ms`,
   `since_s`, and with `search_fallback` the `engine` whose search limit it is
-  ([Rate limits](configuration.md#rate-limits)).
+  ([Rate limits](configuration.md#rate-limits)), or the `model` when it is a
+  phase model's.
 - `token`: the run's total `tokens` after each call, and `cost_usd` when
   the price is known (the `report` event carries both for the whole run).
 - `phase`, `subagent`, `search`, `read`, `verify`, `citation`, `report`,
@@ -1401,8 +1402,9 @@ choice that seems ignored, or to check a CI environment. It prints
   `config/config.yaml` or `.env` in the working directory that holds
   deep-research settings but is not read;
 - the model, its endpoint and provider, the search and page reading settings,
-  the run defaults, limits and caps, and each phase's reasoning effort;
-- where the model's key, the key of each `model_fallback` backup, and the key of
+  the run defaults, limits and caps, and each phase's
+  [model](configuration.md#a-model-for-one-phase) and reasoning effort;
+- where the model's key, the key of each `model_fallback` backup and phase model, and the key of
   each search service in use, comes from: `auth.json`, a variable and where it
   was set, `config.yaml` or `none`. An `ollama` backup needs no key, so `none`
   is fine there;
@@ -1423,9 +1425,10 @@ configuration that does not load is, with nothing on stdout and an error that
 names the setting but not its value. Whether the
 services answer is for [`drsh doctor`](#doctor).
 
-In the JSON, `search`, `run`, `limits`, `app` and `reasoning_effort` hold the
+In the JSON, `search`, `run`, `models`, `limits`, `app` and `reasoning_effort` hold the
 `config.yaml` keys with their values, `model.key`, `model.fallback_keys` (in the
-order of `model.fallback`, left out with no backups) and `service_keys` say where
+order of `model.fallback`, left out with no backups), `model.phase_keys` (each
+`models.<phase>` that is set) and `service_keys` say where
 keys come from, and `environment` lists the variables.
 
 ## `doctor`
@@ -1451,15 +1454,20 @@ model's `vision` status, the search backend, the scraper, what reads PDFs
 [services.md](services.md#rendering-script-built-pages-with-a-local-browser-optional)),
 and each `--mode`'s request budget. A model on your own machine or network
 also gets a [`context` line](#the-context-line), and each backup in
-`model_fallback` a [`fallback` line](#the-model-fallback-lines). `--domains` checks sites too; `--only search` checks search
+`model_fallback` a [`fallback` line](#the-model-fallback-lines), and each model in
+`models.<phase>` a [`phase` line](#the-phase-lines). `--domains` checks sites too; `--only search` checks search
 alone. Each engine in `search_fallback` gets a `fallback` line and one query,
 which a hosted engine charges for. One without its address or key is `✗`, as no
 run starts with it, and the others are still checked.
 
 `--only model` checks the model alone: its [`model` line](#the-model-line) and,
 for a server on your machine or network, its [`context` line](#the-context-line),
-and the [`fallback` lines](#the-model-fallback-lines) of `model_fallback`.
-Use it after changing the model, its key, a backup or a local server's context. It spends
+the [`fallback` lines](#the-model-fallback-lines) of `model_fallback` and the
+[`phase` lines](#the-phase-lines) of `models.<phase>`. When
+[`fact_check_max_calls`](configuration.md#fewer-fact-check-calls) or
+`models.recheck` changes how many requests a run makes, it also prints the
+`budget` line of the full check.
+Use it after changing the model, its key, a backup, a phase model or a local server's context. It spends
 no model tokens, whatever `report_images` is, makes no search and reads no
 page, so broken search settings or a locked search key do not stop it. It
 refuses `--domains` and `--images`.
@@ -1545,6 +1553,19 @@ A backup that fails is `!`, and doctor still says `ready to run`, as long as the
 main model passes. If the main model fails, doctor fails: its line names a
 backup that passed, and a backup that fails too is `✗`.
 
+### The `phase` lines
+
+```
+✓ phase    plan, recheck: nvidia: z-ai/glm-5.3-flash via integrate.api.nvidia.com answers
+```
+
+Each model set for a phase
+([`models.<phase>`](configuration.md#a-model-for-one-phase)) gets one line with
+its phases, from the same checks as a backup's. One that fails is `✗` and
+doctor fails, as those phases do not go to the main model. It is `!` when a
+`model_fallback` backup passed, which the run would then use. A phase set to the
+main model has no line: the `model` line ends with `also set for recheck`.
+
 ### The `context` line
 
 ```
@@ -1624,7 +1645,7 @@ the flags above, and draws no progress:
 | `problems`, `warnings` | how many failed, and how many warned, `config`'s included |
 | `ready` | no problem among the checks made: with `--only` or `--pdf` it says nothing of the others |
 | `config` | the `config.yaml` read (or that the embedded defaults are), and a warning (`detail`, `fix`) for each settings file that is not; not with `--only` or `--pdf` |
-| `budget` | the request budget, as text; not with `--only` or `--pdf` |
+| `budget` | the request budget, as text; not with `--pdf` or `--only`, except `--only model` when `fact_check_max_calls` or `models.recheck` changes it |
 | `preview` | with `--pdf`, the first lines of the text read |
 | `error` | why the configuration did not load; it counts as one problem, and the checks that need it are missing |
 
@@ -1781,7 +1802,9 @@ It holds `title`, `model`, `provider`, `harness`, `served_by`, the full
   `model_calls`, `attempts`, `retries`, `rate_limited`, `queued_ms`,
   `call_ms`, `input_tokens`, `output_tokens`, `reasoning_tokens`,
   `cached_tokens`, `wasted_tokens`, `searches`, `search_rate_limited`,
-  `search_queued_ms`, `limit_min`, `limit_max`, `cost_usd`. A plan made
+  `search_queued_ms`, `limit_min`, `limit_max`, `cost_usd`, and `models`, the
+  models that answered, when [`models.<phase>`](configuration.md#a-model-for-one-phase)
+  is set. A plan made
   earlier adds its `cost` to Plan (`plan_cost` in a checkpoint).
 - `cost_usd`: the run's estimated cost, absent when unknown
   ([Spending caps](#spending-caps)).

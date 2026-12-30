@@ -44,7 +44,8 @@ const defaultClarifierInstructions = `You check a research question before it is
 // clear question or an answer that does not parse. An unreadable check is
 // not worth stopping a run for: the run goes on as it would without it.
 func (a *impl) Clarify(ctx context.Context, question string) ([]Question, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "clarify", a.model, a.phaseEffort(ctx, a.effort.Clarify)))
+	ctx = withPhase(ctx, PhaseClarify)
+	a.log(fmt.Sprintf("%-10s  %s · %s", "clarify", a.phaseModel(ctx), a.phaseEffort(ctx, a.effort.Clarify)))
 	// The question as typed, its lines kept, as the planner gets it: the
 	// search below is then the plan's too, from the cache.
 	question = strings.TrimSpace(question)

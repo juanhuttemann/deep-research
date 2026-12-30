@@ -169,7 +169,7 @@ func (g fallbackGroup) refuseRest(ps []catalog.Provider, n int) *badFallback {
 			return bad
 		}
 	}
-	return &badFallback{hiddenEntry(n + len(g) - 1), "an address is no model; " + wantFallback}
+	return &badFallback{shown: hiddenEntry(n + len(g) - 1), why: "an address is no model; " + wantFallback}
 }
 
 // cloudflareID is a provider's colon before a Cloudflare model, whose @ ends
@@ -243,7 +243,7 @@ func parseFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool
 }
 
 // badFallback is why an entry is refused, and the entry as an error shows it.
-type badFallback struct{ shown, why string }
+type badFallback struct{ shown, why, provider string }
 
 const wantFallback = "want <provider> or <provider>:<model>"
 
@@ -265,28 +265,28 @@ func readFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool)
 		return strconv.Quote(v)
 	}
 	if provID == "" || (hasModel && model == "") {
-		return catalog.Provider{}, "", &badFallback{shown(rawEntry), wantFallback}
+		return catalog.Provider{}, "", &badFallback{shown: shown(rawEntry), why: wantFallback}
 	}
 	p, ok := catalog.Find(ps, provID)
 	if !ok {
-		return catalog.Provider{}, "", &badFallback{shown(provID), `unknown provider (run "drsh login" to list providers)`}
+		return catalog.Provider{}, "", &badFallback{shown: shown(provID), why: `unknown provider (run "drsh login" to list providers)`}
 	}
 	if p.Transport != catalog.TransportOpenAI {
 		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID),
-			fmt.Sprintf("uses the %s transport; model_fallback supports OpenAI-compatible providers only", p.Transport)}
+			fmt.Sprintf("uses the %s transport; model_fallback supports OpenAI-compatible providers only", p.Transport), provID}
 	}
 	if p.ID == catalog.Custom && tools.AddressLike(model) {
 		// The one provider whose address is the user's own, so the one where
 		// it is likely to be written here.
-		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID),
-			"takes a model ID, not an address; its address is the one stored with: drsh login --provider custom --base-url <url> --keep-model"}
+		return catalog.Provider{}, "", &badFallback{shown: strconv.Quote(provID),
+			why: "takes a model ID, not an address; its address is the one stored with: drsh login --provider custom --base-url <url> --keep-model"}
 	}
 	if model == "" {
 		model = p.DefaultModel
 	}
 	if model == "" {
-		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID),
-			fmt.Sprintf("has no default model; specify one as %s:<model>", provID)}
+		return catalog.Provider{}, "", &badFallback{shown: strconv.Quote(provID),
+			why: fmt.Sprintf("has no default model; specify one as %s:<model>", provID)}
 	}
 	return p, model, nil
 }
@@ -302,6 +302,16 @@ func fallbackPricing(ps []catalog.Provider, baseURL, model, key string) agent.Pr
 }
 
 func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model string, address bool) (string, error) {
+	key, err := storedFallbackKey(cfg, store, p)
+	if err == nil && key == "" {
+		err = missingFallbackKey(p, model, address)
+	}
+	return key, err
+}
+
+// storedFallbackKey is the key for p's endpoint: a stored one, else the
+// environment's or config.yaml's if that is where it goes. "" when neither is.
+func storedFallbackKey(cfg *Config, store *auth.Store, p catalog.Provider) (string, error) {
 	key, from, err := store.KeyFor(p.BaseURL, p.ID)
 	if err != nil {
 		return "", fmt.Errorf("stored key for %s in %s: %w", from, store.Path(), err)
@@ -313,9 +323,6 @@ func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model st
 	}
 	if key == "" && p.ID == catalog.Ollama {
 		key = auth.NoKey
-	}
-	if key == "" {
-		return "", missingFallbackKey(p, model, address)
 	}
 	return key, nil
 }

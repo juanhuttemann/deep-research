@@ -38,8 +38,11 @@ type Throttle struct {
 	// Engine is the search engine whose limit it is, in a run with
 	// search_fallback: each engine has its own.
 	Engine string `json:"engine,omitempty"`
-	From   int    `json:"from"`
-	To     int    `json:"to"`
+	// Model is the phase model (models.<phase>) whose limit it is, which has
+	// one of its own; empty for the main model's.
+	Model string `json:"model,omitempty"`
+	From  int    `json:"from"`
+	To    int    `json:"to"`
 	// Reason is rate-limited, recovered or saved (limit.Reason*).
 	Reason string `json:"reason"`
 	// RetryAfterMS is the pause a 429 started.
@@ -58,6 +61,9 @@ func throttleOf(c limit.Change) Throttle {
 func (t Throttle) Text() string {
 	what := map[string]string{"model": "model calls", "search": "searches"}[t.Resource]
 	what = cmp.Or(what, t.Resource)
+	if t.Model != "" {
+		what = t.Model + " calls"
+	}
 	if t.Engine != "" {
 		what = t.Engine + " " + what
 	}
@@ -94,6 +100,8 @@ func ago(d time.Duration) string {
 // throttles is a run's limiters and who hears of their changes.
 type throttles struct {
 	model *limit.Remembered
+	// phases are the phase models' limits (throttlePhases).
+	phases map[string]*limit.Remembered
 	// search has one limit for each engine: the run's and its fallbacks'.
 	search []*limit.Remembered
 
@@ -111,6 +119,7 @@ func (a *impl) Throttle(t Throttling) {
 	notify := func(c limit.Change) { a.throttled(throttleOf(c)) }
 	a.limits.model = limit.Open(t.Store, a.modelKey(), t.ModelTop,
 		limit.Options{Name: "model", Ceiling: t.ModelCeiling, OnChange: notify}, notify)
+	a.throttlePhases(t)
 	st := a.searchTools
 	if st == nil || t.NoSearch {
 		return
@@ -146,6 +155,9 @@ func (a *impl) LowerLimits(model, search int) {
 	if a.limits.model != nil {
 		a.limits.model.Lower(model)
 	}
+	for _, l := range a.limits.phases {
+		l.Lower(model)
+	}
 	for _, l := range a.limits.search {
 		l.Lower(search)
 	}
@@ -155,6 +167,9 @@ func (a *impl) LowerLimits(model, search int) {
 // limit.Remembered.Close).
 func (a *impl) CloseLimits() {
 	a.limits.model.Close()
+	for _, l := range a.limits.phases {
+		l.Close()
+	}
 	for _, l := range a.limits.search {
 		l.Close()
 	}
@@ -213,10 +228,11 @@ func (a *impl) modelKey() string {
 // acquireModel waits for the model limit before an attempt. Its timers start
 // after it, so time spent queued never counts as the model's silence.
 func (a *impl) acquireModel(ctx context.Context) (*limit.Slot, error) {
-	if a.limits.model == nil {
+	l := a.limiterFor(ctx)
+	if l == nil {
 		return nil, ctx.Err()
 	}
-	return a.limits.model.Acquire(ctx)
+	return l.Acquire(ctx)
 }
 
 // outcome is what an attempt's error teaches the model limit. Only the

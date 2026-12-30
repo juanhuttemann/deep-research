@@ -1031,6 +1031,7 @@ func (r *Resumer) noteSignals(det *agent.ResearchDetail) {
 }
 
 func (r *Resumer) ModelInfo() (string, string)              { return modelInfo(r.Assistant) }
+func (r *Resumer) Rechecks() bool                           { return rechecks(r.Assistant) }
 func (r *Resumer) Harness() string                          { return harness(r.Assistant) }
 func (r *Resumer) ServedModels() []string                   { return servedModels(r.Assistant) }
 func (r *Resumer) SetStatus(f func(string))                 { setStatus(r.Assistant, f) }
@@ -1055,6 +1056,7 @@ func (r *Resumer) ScopeTo(domains []string) { scopeTo(r.Assistant, domains) }
 // embedded interface does not promote them, so each wrapper forwards them.
 
 func (r *Recorder) ModelInfo() (string, string)              { return modelInfo(r.Assistant) }
+func (r *Recorder) Rechecks() bool                           { return rechecks(r.Assistant) }
 func (r *Recorder) Harness() string                          { return harness(r.Assistant) }
 func (r *Recorder) ServedModels() []string                   { return servedModels(r.Assistant) }
 func (r *Recorder) SetStatus(f func(string))                 { setStatus(r.Assistant, f) }
@@ -1067,6 +1069,7 @@ func (r *Recorder) SetCalls(f func(string, agent.CallState)) { setCalls(r.Assist
 func (r *Recorder) SetThrottle(f func(agent.Throttle))       { setThrottle(r.Assistant, f) }
 func (r *Recorder) SetSwitch(f func(string))                 { setSwitch(r.Assistant, f) }
 func (p *Player) ModelInfo() (string, string)                { return modelInfo(p.Assistant) }
+func (p *Player) Rechecks() bool                             { return rechecks(p.Assistant) }
 func (p *Player) Harness() string                            { return harness(p.Assistant) }
 func (p *Player) ServedModels() []string                     { return servedModels(p.Assistant) }
 func (p *Player) SetStatus(f func(string))                   { setStatus(p.Assistant, f) }
@@ -1095,6 +1098,11 @@ func scopeTo(a agent.Assistant, domains []string) {
 	if s, ok := a.(agent.SourceScoper); ok {
 		s.ScopeTo(domains)
 	}
+}
+
+func rechecks(a agent.Assistant) bool {
+	r, ok := a.(interface{ Rechecks() bool })
+	return ok && r.Rechecks()
 }
 
 func harness(a agent.Assistant) string {

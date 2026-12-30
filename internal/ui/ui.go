@@ -54,11 +54,14 @@ type Options struct {
 	// OnConcurrency is told the final plan's concurrency when it is below
 	// Concurrency, before any search: the CLI lowers the run's limits to it.
 	OnConcurrency func(n int)
-	JSONL         bool     // emit structured JSONL events
-	Quiet         bool     // minimal, non-interactive output
-	NoColor       bool     // disable ANSI colour
-	OutDir        string   // report output dir (default "reports")
-	OutRoot       *os.Root // when set, binds artifact writes and stem claims to this open root
+	// FactCheckMaxCalls is the most calls the fact-check is split into
+	// (fact_check_max_calls); 0 for MaxCheckCalls.
+	FactCheckMaxCalls int
+	JSONL             bool     // emit structured JSONL events
+	Quiet             bool     // minimal, non-interactive output
+	NoColor           bool     // disable ANSI colour
+	OutDir            string   // report output dir (default "reports")
+	OutRoot           *os.Root // when set, binds artifact writes and stem claims to this open root
 	// Flat saves the run's files straight into OutDir, as every run was
 	// once saved, instead of in a folder of its own there: a replay's, whose
 	// directory the page, compare and the kb read one level deep.
@@ -244,6 +247,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	driver.domains = usable
 	driver.frame = renderer
 	driver.noCheckpoint = o.Replay
+	driver.maxChecks = o.FactCheckMaxCalls
 	driver.capturedImages = o.CapturedImages
 	// Only an interactive run has a key reader to take the clicks' reports.
 	renderer.TrackClicks(interactive)

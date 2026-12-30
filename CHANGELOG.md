@@ -5,6 +5,10 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `models.<phase>` in `config.yaml` (`DEEP_RESEARCH_MODEL_<PHASE>`) gives a phase such as `plan`, `fact_check` or `summarize` a model of its own, as `provider` or `provider:model`. If it fails, the phase goes on to the `model_fallback` backups, never to the main model.
+- `models.recheck` has a model of your choice judge again, in one more call, the claims the fact-check found contradicted or disputed. A claim it gives no verdict for is withheld as `insufficient`.
+- `fact_check_max_calls` (3 to 8) caps how many calls the fact-check is split into, to save requests on a provider with a daily cap.
+- `drsh config` lists the phase models and where their keys come from, `drsh doctor --only model` checks each one, and the `.json` names the models of each stage when any are set.
 - `drsh setup model --fallback` checks each backup before saving, with the free check of `drsh doctor --only model`. If one fails it exits with an error and saves nothing; the new `--no-check` saves without checking.
 - The deep-research skill and `docs/usage.md` now say that `--plan-only` with images on can make one or two model requests for the vision check besides the planner's, and none once a pass is cached.
 - `docs/usage.md` now says that `drsh update` and `drsh update --check` print the status line first, and "What's new:" after it only when there is a newer release.

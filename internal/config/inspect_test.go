@@ -44,7 +44,7 @@ func inspect(t *testing.T) Inspection {
 // A key added to config.yaml and not to configKeys would be missing from
 // drsh config, whose reader takes what it lists for everything there is.
 func TestInspectKnowsEveryConfigKey(t *testing.T) {
-	known := map[string]bool{"reasoning_effort": true}
+	known := map[string]bool{"reasoning_effort": true, "models": true}
 	for _, k := range configKeys() {
 		known[k.key] = true
 	}
@@ -287,12 +287,16 @@ func TestInspectShowsNoMisplacedCredentials(t *testing.T) {
 			if phase, ok := strings.CutPrefix(k.key, "reasoning_effort."); ok {
 				yaml = "reasoning_effort:\n  " + phase + ": " + url + "\n"
 			}
+			if phase, ok := strings.CutPrefix(k.key, "models."); ok {
+				yaml = "models:\n  " + phase + ": " + url + "\n"
+			}
 			writeFile(t, filepath.Join(dir, "config.yaml"), yaml)
 			check(t, k.key)
 		})
 	}
 	for _, yaml := range []string{
 		"reasoning_effort: " + url, "reasoning_effort: [\"" + url + "\"]", "reasoning_effort:\n  \"" + url + "\": low",
+		"models: " + url, "models: [\"" + url + "\"]", "models:\n  \"" + url + "\": nvidia", "models:\n  plan: [\"" + url + "\"]",
 		"pdf_font: {a: \"" + url + "\"}", "pdf_font: [{a: \"" + url + "\"}]",
 	} {
 		dir := inspectDir(t)

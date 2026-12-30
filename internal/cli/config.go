@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/config"
 )
 
@@ -52,6 +53,7 @@ func configCmd() *cobra.Command {
 var configGroups = []struct{ group, title string }{
 	{config.GroupSearch, "search and page reading"},
 	{config.GroupRun, "run defaults"},
+	{config.GroupModels, "phase models"},
 	{config.GroupLimits, "limits"},
 	{config.GroupApp, "history, export and screen"},
 	{config.GroupEffort, "reasoning effort"},
@@ -59,12 +61,13 @@ var configGroups = []struct{ group, title string }{
 
 // configZero says what a setting's 0 means.
 var configZero = map[string]string{
-	"sub_topics":        "the planner chooses",
-	"sources_per_topic": "--mode decides",
-	"report_words":      "report_format decides",
-	"report_pages":      "auto",
-	"max_tokens":        "no cap",
-	"max_cost_usd":      "no cap",
+	"sub_topics":           "the planner chooses",
+	"sources_per_topic":    "--mode decides",
+	"report_words":         "report_format decides",
+	"fact_check_max_calls": "up to 8, by what there is to check",
+	"report_pages":         "auto",
+	"max_tokens":           "no cap",
+	"max_cost_usd":         "no cap",
 }
 
 type configJSONFile struct {
@@ -81,6 +84,8 @@ type configJSONModel struct {
 	Key      config.KeyOrigin `json:"key"`
 	// FallbackKeys are the keys of Fallback's entries, in its order.
 	FallbackKeys []config.ModelFallbackKey `json:"fallback_keys,omitempty"`
+	// PhaseKeys are the phases with a model of their own and its key.
+	PhaseKeys []config.PhaseModelKey `json:"phase_keys,omitempty"`
 	// Set when endpoint and key are only the fallback to Claude Code's
 	// sign-in.
 	ClaudeCodeFirst bool `json:"claude_code_first,omitempty"`
@@ -105,7 +110,7 @@ func configJSON(in config.Inspection) map[string]any {
 		"config_dir":   in.Dir,
 		"files":        files,
 		"unread_files": in.Unread,
-		"model":        configJSONModel{in.Provider, in.Endpoint, in.Model, in.ModelFallback, in.Harness, in.Key, in.ModelFallbackKeys, in.ClaudeCodeFirst},
+		"model":        configJSONModel{in.Provider, in.Endpoint, in.Model, in.ModelFallback, in.Harness, in.Key, in.ModelFallbackKeys, in.PhaseModelKeys, in.ClaudeCodeFirst},
 		"service_keys": keys,
 		"environment":  environment,
 	}
@@ -142,7 +147,7 @@ func writeConfig(w io.Writer, in config.Inspection) {
 		fmt.Fprintf(w, "\n%s\n", g.title)
 		for _, s := range in.Settings {
 			if s.Group == g.group {
-				row(strings.TrimPrefix(s.Key, g.group+"."), settingLine(s.Key, s.Value))
+				row(strings.TrimPrefix(s.Key, g.group+"."), settingLine(s.Key, s.Value)+phaseKeyNote(in, s))
 			}
 		}
 		if g.group == config.GroupSearch {
@@ -159,6 +164,16 @@ func writeConfig(w io.Writer, in config.Inspection) {
 	for _, e := range in.Environment {
 		fmt.Fprintf(w, "  %s\n", printableLine(environmentLine(e)))
 	}
+}
+
+// phaseKeyNote is where the key of a phase's model comes from, after it.
+func phaseKeyNote(in config.Inspection, s config.ResolvedSetting) string {
+	for _, k := range in.PhaseModelKeys {
+		if s.Group == config.GroupModels && s.Key == config.GroupModels+"."+k.Phase {
+			return " (key: " + keyOriginLine(k.KeyOrigin) + ")"
+		}
+	}
+	return ""
 }
 
 // writeConfigModel prints in's model, its backups and where their keys come
@@ -206,6 +221,12 @@ func settingLine(key string, value any) string {
 		text = strings.Join(list, ", ")
 	}
 	if text == "" {
+		if strings.HasPrefix(key, config.GroupModels+".") {
+			if key == config.GroupModels+"."+agent.PhaseRecheck {
+				return "off"
+			}
+			return "main model"
+		}
 		return "not set"
 	}
 	if note := configZero[key]; note != "" && text == "0" {

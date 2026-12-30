@@ -58,6 +58,10 @@ type Spending struct {
 	// UnpricedBackups names the model_fallback providers whose calls have no
 	// known price, joined by ", ": a dollar cap does not count those calls.
 	UnpricedBackups string
+	// UnpricedPhases names the same of the models.<phase> models, and
+	// PricedPhases is whether some of those have a price.
+	UnpricedPhases string
+	PricedPhases   bool
 	// ReportedCost means calls can be priced from their returned billing
 	// fields, even though there is no fixed per-token price for the run.
 	ReportedCost bool
@@ -95,6 +99,26 @@ func unpricedBackupNotice(backups string) string {
 		backups + "): max_tokens counts both"
 }
 
+// unpricedPhaseNotice is unpricedBackupNotice with phase models among what
+// the cap leaves out.
+func unpricedPhaseNotice(phases, backups string) string {
+	what := "a phase model with no known price answers (" + phases + ")"
+	if backups != "" {
+		what = "a phase model (" + phases + ") or a backup (" + backups + ") with no known price answers"
+	}
+	return "max_cost_usd counts the main model's calls, but not those " + what + ": max_tokens counts them all"
+}
+
+// unpricedMainNotice is for a main model with no known price beside phase
+// models that have one: the cap can stop the run, on their calls alone.
+func unpricedMainNotice(phases string) string {
+	s := "max_cost_usd counts only the phase models' calls: the main model's price is unknown"
+	if phases != "" {
+		s += ", as is that of the phase models on " + phases
+	}
+	return s + "; max_tokens counts them all"
+}
+
 // OpenCodeCapNotice describes a cap whose accounting depends on the
 // provider returning the billing fields on each balance-billed call.
 const OpenCodeCapNotice = "max_cost_usd counts OpenCode Go's reported balance charges. Calls without billing fields have unknown cost"
@@ -114,7 +138,12 @@ func (c Config) costNote() string {
 			}
 		}
 	}
-	return (Spending{Budget: c.Budget, Priced: priced, ReportedCost: reported, UnpricedBackups: unpricedBackups(backups)}).CostNote()
+	phases := phaseSpendOf(c.PhaseModels)
+	if phases.reported {
+		reported, priced = true, false
+	}
+	return (Spending{Budget: c.Budget, Priced: priced, ReportedCost: reported, UnpricedBackups: unpricedBackups(backups),
+		UnpricedPhases: phases.unpriced, PricedPhases: phases.priced}).CostNote()
 }
 
 // Unenforced reports a cost cap set for a main model with no fixed price.
@@ -125,13 +154,26 @@ func (s Spending) Unenforced() bool { return s.Budget.MaxCostUSD > 0 && !s.Price
 func (s Spending) CostNote() string {
 	switch {
 	case s.Unenforced() && s.ReportedCost:
-		return OpenCodeCapNotice
+		return OpenCodeCapNotice + s.uncountedPhases()
+	case s.Unenforced() && s.PricedPhases:
+		return unpricedMainNotice(s.UnpricedPhases)
 	case s.Unenforced():
-		return UnpricedCapNotice
+		return UnpricedCapNotice + s.uncountedPhases()
+	case s.Budget.MaxCostUSD > 0 && s.UnpricedPhases != "":
+		return unpricedPhaseNotice(s.UnpricedPhases, s.UnpricedBackups)
 	case s.Budget.MaxCostUSD > 0 && s.UnpricedBackups != "":
 		return unpricedBackupNotice(s.UnpricedBackups)
 	}
 	return ""
+}
+
+// uncountedPhases ends a notice about the main model or OpenCode Go with the
+// phase models whose calls the cap does not count either, "" for none.
+func (s Spending) uncountedPhases() string {
+	if s.UnpricedPhases == "" {
+		return ""
+	}
+	return "; nor does it count the calls of phase models with no known price (" + s.UnpricedPhases + ")"
 }
 
 // Spending is what the run has spent so far. Like SetUsage it is not part
@@ -140,14 +182,15 @@ func (a *impl) Spending() Spending {
 	a.costMu.Lock()
 	defer a.costMu.Unlock()
 	var backups string
-	reportedFB := false
+	reportedFB := a.phaseSpend.reported
 	if a.modelChain != nil {
 		backups = a.modelChain.unpriced
-		reportedFB = a.modelChain.hasReportedFallback()
+		reportedFB = reportedFB || a.modelChain.hasReportedFallback()
 	}
 	priced := (a.harnessCosts || a.pricingNow().Known()) && !reportedFB
 	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget,
-		Priced: priced, ReportedCost: a.reportedCost || reportedFB, UnpricedBackups: backups}
+		Priced: priced, ReportedCost: a.reportedCost || reportedFB, UnpricedBackups: backups,
+		UnpricedPhases: a.phaseSpend.unpriced, PricedPhases: a.phaseSpend.priced}
 }
 
 // pricingNow is the price of the transport the next call goes to: none on

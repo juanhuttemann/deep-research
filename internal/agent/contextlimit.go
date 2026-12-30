@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,14 +53,14 @@ func (a *impl) contextRefusal(req *http.Request, next option.MiddlewareNext) (*h
 		return resp, err
 	}
 	_ = resp.Body.Close()
-	return nil, a.contextError(msg)
+	return nil, a.contextError(req.Context(), msg)
 }
 
 // streamedContextRefusal is a context refusal sent as an error event in a 200
 // stream, as LM Studio's MLX engine does, or nil. Only one about the prompt
 // counts: llama.cpp also says "Context size has been exceeded" of an answer
 // that outgrew the context, and a second answer may be shorter.
-func (a *impl) streamedContextRefusal(err error) error {
+func (a *impl) streamedContextRefusal(ctx context.Context, err error) error {
 	se, ok := errors.AsType[*ssestream.StreamError](err)
 	if !ok {
 		return nil
@@ -68,13 +69,17 @@ func (a *impl) streamedContextRefusal(err error) error {
 	if !contextCodes[code] && (!contextWords.MatchString(msg) || !promptWords.MatchString(msg)) {
 		return nil
 	}
-	return a.contextError(msg)
+	return a.contextError(ctx, msg)
 }
 
 // contextError redacts the endpoint, which a proxy's message can name.
-func (a *impl) contextError(msg string) error {
-	return endpointError(a.baseURL, &contextTooSmall{
-		reason: clip(msg, 240), size: firstInt(contextSize, msg), local: localEndpoint(a.contextEndpoint)})
+func (a *impl) contextError(ctx context.Context, msg string) error {
+	where := a.contextEndpoint
+	if onFallbackTarget(ctx) {
+		where = a.activeBaseURL(ctx)
+	}
+	return endpointError(a.activeBaseURL(ctx), &contextTooSmall{
+		reason: clip(msg, 240), size: firstInt(contextSize, msg), local: localEndpoint(where)})
 }
 
 // contextCodes are the error codes and types that say it outright: OpenAI's,

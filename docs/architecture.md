@@ -151,6 +151,15 @@ each conclusion and recommendation follows from its cited claims (with
 clarifying passages from `refs` and name lookups in `ui/premises.go`: a full
 name that neither those claims nor their passages state is looked up in the
 rest of the run, even where they contain the first name as another word).
+`fact_check_max_calls` lowers the split (`splitFor`), keeping the sweep's call.
+
+`models.<phase>` changes which model answers, never the sequence. The Driver
+calls the same agent methods; each names its phase in the context, and the
+phase's own chain of targets (`internal/agent/phasemodels.go`) picks the
+address, key and model: its model, then the `model_fallback` entries, never the
+main model. The one step it adds is `models.recheck` (`ui/recheck.go`), a call
+after the sweep that judges the contradicted and disputed claims again before
+the rules below apply.
 
 Code then enforces rules the model cannot override (`govern` in
 `ui/decision.go`): missing or duplicate verdicts become `insufficient`,
@@ -225,14 +234,15 @@ delivers what the run gathered. Questions about a finished run are not capped.
 A run made in steps (clarify, plan, then run) counts as one. Each step hands
 its recorded cost to the next. A cost cap that cannot be enforced, because the
 price is unknown, or that leaves out the calls of an unpriced `model_fallback`
-backup, is announced before the first call.
+backup or phase model, is announced before the first call.
 
 ## Concurrency and rate limits
 
 The plan decides how much work a run does. `internal/limit` decides how much
 of it happens at once. A model never does.
 
-There is one limiter for model calls and one for each search engine. Each works like TCP
+There is one limiter for model calls, one for each `models.<phase>` model and
+one for each search engine. Each works like TCP
 congestion control: a 429 lowers the limit by a quarter and holds new calls
 for the `Retry-After`, and a run of successes raises it by one. Page reads are
 not limited this way, since they go to many different sites.

@@ -59,6 +59,11 @@ follow_ups: true
 # --silent, a pipe) never ask; --clarify-only prints the questions
 # and --answers hands them back.
 clarify: auto
+# Most model calls the fact-check is split into, 3 to 8. 0 is up to 8, by how
+# much there is to check. Fewer calls save requests, which free models cap per
+# day, and take longer, as each judges more claims. Retries, models.recheck
+# and the check of revised conclusions are not counted.
+fact_check_max_calls: 0
 # The report's shape. report_format is a preset: standard (the explanation
 # organized as the question needs), brief (about 300 words, at most one table),
 # detailed (about 1500 words) or table (tables first, little prose).
@@ -140,6 +145,19 @@ max_cost_usd: 0
 # "drsh setup model --fallback <list>" then checks each one and writes this
 # line. Unset (or "off"), no backup provider is called.
 # model_fallback: nvidia,google-ai-studio
+# A model of its own for a phase of the run: a cheap one to plan, say, and
+# another to check what the main model claims. Each is one model_fallback
+# entry, a provider or provider:model, its key stored the same way; a phase
+# not named uses the model above. A phase whose model fails goes on to the
+# model_fallback entries, never to the main model. The phases are plan,
+# clarify, search, follow_up, analyze, fact_check, recheck, summarize and
+# answer. recheck makes one more call, only when set: it judges again the
+# claims the fact-check found contradicted or disputed. Not with provider:
+# claude. One phase from the environment: DEEP_RESEARCH_MODEL_FACT_CHECK.
+# models:
+#   plan: openrouter:openrouter/free
+#   fact_check: google-ai-studio:gemini-3.5-flash
+#   recheck: nvidia
 # The program drsh runs inside, when it answers drsh's model calls on its own
 # local endpoint (the Pi extension sets Pi through DEEP_RESEARCH_HARNESS).
 # Reports then say "Pi <id> (<provider>)" rather than the endpoint's host.

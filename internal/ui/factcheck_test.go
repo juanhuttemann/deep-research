@@ -39,7 +39,7 @@ func TestClaimGroupsSplitEvenlyWithinTheCallLimit(t *testing.T) {
 	} {
 		var got []int
 		seen := 0
-		for _, g := range claimGroups(claimsN(tc.claims)) {
+		for _, g := range claimGroups(claimsN(tc.claims), maxClaimChecks) {
 			got = append(got, len(g))
 			if g[0].ID != fmt.Sprintf("c%d", seen+1) {
 				t.Errorf("%d claims: a group starts at %s, want c%d (in order, none skipped)", tc.claims, g[0].ID, seen+1)
@@ -56,7 +56,7 @@ func TestCheckPartsGiveEachCallItsOwnShare(t *testing.T) {
 	a := &agent.Analysis{Claims: claimsN(12),
 		Conclusions: []agent.Recommendation{{Statement: "s", Claims: []string{"c1", "c12"}}}}
 	findings := []agent.Finding{{Title: "Page", URL: "https://a.example/", Content: "evidence text", Status: "ok"}}
-	parts := checkParts(a, findings, true)
+	parts := checkParts(a, findings, true, defaultSplit)
 	if len(parts) != 3 {
 		t.Fatalf("%d parts, want two claim calls and the inferences", len(parts))
 	}
@@ -77,7 +77,7 @@ func TestCheckPartsGiveEachCallItsOwnShare(t *testing.T) {
 		t.Errorf("labels %q, %q", parts[0].label, parts[2].label)
 	}
 
-	prose := checkParts(&agent.Analysis{Answer: "prose"}, findings, true)
+	prose := checkParts(&agent.Analysis{Answer: "prose"}, findings, true, defaultSplit)
 	if len(prose) != 1 || prose[0].label != "" {
 		t.Errorf("an analysis without claims is %d calls, want the one call the checker splits itself", len(prose))
 	}
@@ -87,7 +87,7 @@ func TestCheckPartsGiveEachCallItsOwnShare(t *testing.T) {
 // The fake answers only once every call has arrived.
 func TestCheckAllRunsThePartsAtOnce(t *testing.T) {
 	a := &agent.Analysis{Claims: claimsN(24), Conclusions: []agent.Recommendation{{Statement: "s", Claims: []string{"c1"}}}}
-	parts := checkParts(a, nil, true)
+	parts := checkParts(a, nil, true, defaultSplit)
 	var arrived sync.WaitGroup
 	arrived.Add(len(parts))
 	all := make(chan struct{})
@@ -126,7 +126,7 @@ func TestCheckAllRunsThePartsAtOnce(t *testing.T) {
 func TestFailedCheckCallLeavesOnlyItsClaimsUnchecked(t *testing.T) {
 	a := &agent.Analysis{Claims: claimsN(12)}
 	findings := []agent.Finding{{Title: "Page", URL: "https://a.example/", Content: "claim 1 claim 7", Status: "ok"}}
-	fc, err := checkAll(context.Background(), checkParts(a, findings, true), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
+	fc, err := checkAll(context.Background(), checkParts(a, findings, true, defaultSplit), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
 		if strings.Contains(p, "c7 [") {
 			return nil, errors.New("provider timed out")
 		}
@@ -158,7 +158,7 @@ func TestInferencesSplitAcrossCalls(t *testing.T) {
 		}
 		judged := map[string]int{}
 		calls := 0
-		for _, p := range checkParts(a, nil, true) {
+		for _, p := range checkParts(a, nil, true, defaultSplit) {
 			if !isInferenceCheck(p.prompt) {
 				continue
 			}
@@ -189,7 +189,7 @@ func TestStrayJudgementsFromAnotherCallAreIgnored(t *testing.T) {
 		a.Conclusions = append(a.Conclusions, agent.Recommendation{Statement: "s", Claims: []string{"c1"}})
 	}
 	findings := []agent.Finding{{Title: "Page", URL: "https://a.example/", Content: "claim 7", Status: "ok"}}
-	fc, err := checkAll(context.Background(), checkParts(a, findings, true), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
+	fc, err := checkAll(context.Background(), checkParts(a, findings, true, defaultSplit), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
 		switch {
 		case strings.Contains(p, "c7 ["), strings.Contains(p, "  - k1: "):
 			return nil, errors.New("provider timed out")
@@ -219,7 +219,7 @@ func TestStrayJudgementsFromAnotherCallAreIgnored(t *testing.T) {
 // as if its claims had been checked.
 func TestNoClaimCallAnsweredIsNoCheck(t *testing.T) {
 	a := &agent.Analysis{Claims: claimsN(12), Conclusions: []agent.Recommendation{{Statement: "s", Claims: []string{"c1"}}}}
-	fc, err := checkAll(context.Background(), checkParts(a, nil, true), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
+	fc, err := checkAll(context.Background(), checkParts(a, nil, true, defaultSplit), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
 		if isInferenceCheck(p) {
 			return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: true}}}, nil
 		}
@@ -241,7 +241,7 @@ func TestEachClaimCallSeesPagesExcerptedByAllClaims(t *testing.T) {
 		"Widget prices stayed flat through 2024, the survey found.\n\n" +
 		strings.Repeat("More unrelated footer text and links.\n\n", 60)
 	findings := []agent.Finding{{Title: "Survey", URL: "https://a.example/", Content: page, Status: "ok"}}
-	parts := checkParts(a, findings, true)
+	parts := checkParts(a, findings, true, defaultSplit)
 	if !strings.Contains(parts[1].prompt, "stayed flat through 2024") {
 		t.Errorf("the call for c7-c12 lost the passage c1 matched:\n%s", parts[1].prompt)
 	}
@@ -318,8 +318,8 @@ func TestCheckPartsShareTheEvidence(t *testing.T) {
 		{URL: "https://a.example/x", Title: "A", Content: strings.Repeat("Widget 3 costs 9. Unrelated text. ", 400), Status: "ok"},
 		{URL: "https://b.example/y", Title: "B", Content: "widget 7 costs 21", Status: "ok"},
 	}
-	parts := checkParts(a, findings, true)
-	groups := claimGroups(claims)
+	parts := checkParts(a, findings, true, defaultSplit)
+	groups := claimGroups(claims, maxClaimChecks)
 	if len(groups) < 2 {
 		t.Fatalf("want several claims calls, got %d", len(groups))
 	}
@@ -352,7 +352,7 @@ func TestSplitSupportAndContradictionSweep(t *testing.T) {
 		{URL: "https://a.example/doc", Title: "Alpha Doc", Content: pageA.String(), Status: "ok", Query: "AlphaEngine"},
 		{URL: "https://b.example/bench", Title: "Alpha Bench", Content: pageB, Status: "ok", Query: "AlphaEngine"},
 	}
-	parts := checkParts(a, findings, true)
+	parts := checkParts(a, findings, true, defaultSplit)
 	if len(parts) != 2 || !parts[0].claims || !parts[1].sweep {
 		t.Fatalf("got %d parts (%+v), want 1 support part + 1 sweep part", len(parts), parts)
 	}

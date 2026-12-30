@@ -89,6 +89,7 @@ setting saved in `config.yaml`, so a run uses the default; `setup` and
 | `OPENAI_BASE_URL` | LLM endpoint (any OpenAI-compatible API) | `https://openrouter.ai/api/v1` |
 | `OPENAI_MODEL` | model | `openrouter/free` |
 | `DEEP_RESEARCH_MODEL_FALLBACK` | [backup OpenAI-compatible providers](#falling-back-to-another-model-provider), comma-separated (`provider` or `provider:model`), tried when the primary fails; `off` disables | none |
+| `DEEP_RESEARCH_MODEL_<PHASE>` | [a model for one phase](#a-model-for-one-phase), such as `DEEP_RESEARCH_MODEL_FACT_CHECK`: `provider` or `provider:model` | the main model |
 | `DEEP_RESEARCH_HARNESS` | set by a host program that answers drsh's model calls locally (the Pi extension sets `Pi`); reports name the model `Pi <id> (<provider>)`. Not for drsh alone | — |
 | `DEEP_RESEARCH_HARNESS_COSTS` | `true` when the harness returns what each call cost, in US dollars, as `usage.cost`: the run's cost and `max_cost_usd` then count it. Ignored without `DEEP_RESEARCH_HARNESS`. Not for drsh alone | `false` |
 | `DEEP_RESEARCH_UPSTREAM_ENDPOINT`, `DEEP_RESEARCH_UPSTREAM_TRANSPORT` | the harness's stable upstream endpoint and transport (`baseUrl` and `api` in Pi), used to key the cached vision probe independently of the loopback bridge port. Not for drsh alone | — |
@@ -254,7 +255,9 @@ every recheck and one repair pass, take at most 17 requests (about 2 to 3 runs
 a day at the 50-request cap), up to 8 at once in the fact-check. Each failed
 search adds one (the model then suggests pages): up to 9 in quick, 11 in
 standard and 15 in deep. Without web search the model suggests every page, and
-a run takes at most 35 in quick, 39 in standard and 47 in deep. Retries,
+a run takes at most 35 in quick, 39 in standard and 47 in deep.
+[`fact_check_max_calls`](#fewer-fact-check-calls) lowers these figures by up to 5, and
+`models.recheck` adds 1. Retries,
 [report images](usage.md#report-images) and more sub-topics than the depth
 plans add to these. An instant run takes 1, or 2 if its search fails. `drsh doctor`
 shows the figure for your setup and an OpenRouter key's usage and free
@@ -262,6 +265,79 @@ requests left. A per-minute 429 waits for `Retry-After` (or switches immediately
 `model_fallback` is configured); the daily cap (`free-models-per-day`) fails at
 once unless `model_fallback` is set.
 Error messages leave out URL userinfo.
+
+### A model for one phase
+
+`models.<phase>` gives a phase of the run a model of its own: a cheap one to
+plan, or another provider's to check what the main model wrote.
+
+```yaml
+models:
+  plan: openrouter:openrouter/free
+  fact_check: google-ai-studio:gemini-3.5-flash
+  recheck: nvidia
+```
+
+| Phase | Its calls |
+| ----- | --------- |
+| `plan` | the planner and its refinements |
+| `clarify` | the clarifying questions |
+| `search` | pages the model suggests when a search fails or web search is off |
+| `follow_up` | the follow-up questions |
+| `analyze` | the analysis, and the repair of blocked conclusions |
+| `fact_check` | every fact-check call, the quote and premise re-checks and the check of repaired conclusions |
+| `recheck` | [a second opinion on contradictions](#a-second-opinion-on-contradictions), made only when this is set |
+| `summarize` | the report, and `drsh reshape` |
+| `answer` | the answer of an instant run |
+
+The environment form is `DEEP_RESEARCH_MODEL_FACT_CHECK` and so on
+(`DEEP_RESEARCH_MODELS_FACT_CHECK` is read too, after it). A value is one
+`provider` or `provider:model`, as in
+[`model_fallback`](#falling-back-to-another-model-provider), `ollama:<model>`
+and `custom:<model>` included, and its key is stored the same way, with
+`drsh login --keep-model`. Each key goes only to its own provider. A model name
+without a provider, a phase not listed above or a provider with no stored key
+stops the run before any call. Phases left out use the main model.
+
+When a phase's model fails, its calls go to the `model_fallback` entries in
+order, never to the main model: a checker set apart from the writer is not
+quietly replaced by it. With no backups the phase fails as it would on a
+failing main model.
+
+`drsh config` lists the phase models and where their keys come from, and
+`drsh doctor --only model` checks each. The run names the model on each
+call's lines, and the `.json` lists the models of each stage. Limits:
+
+- With `provider: claude`, or for a phase set to a Claude provider, the
+  setting is refused.
+- Questions about a finished run and image checks use the main model.
+- The report's **Model** line and the `.json`'s `model` name the main model, even
+  when `summarize` has its own; each stage's `models` says what was used.
+- Each phase model keeps its `reasoning_effort.<phase>`; `recheck` uses
+  `fact_check`'s.
+- `max_cost_usd` counts each call at its own model's price. The run names the
+  providers with no known price before any call.
+- They are set here and in the environment only, not in `drsh setup`, by a
+  flag or in `drsh serve`.
+
+#### A second opinion on contradictions
+
+With `models.recheck` set, the claims the fact-check found `contradicted` or
+`disputed` are judged again in one more call, on that model. Its verdict
+replaces the first, and `supported` stands only if code finds its quotes in the
+pages. If the call fails or leaves a claim out, the claim becomes
+`insufficient`, with `recheck_failed` and the first verdict in its reason. An
+empty answer is not asked for again, so use a server that streams its answers.
+No call is made when nothing was contradicted. Figures computed in code are not
+re-checked. Name the main model to have it judge twice.
+
+#### Fewer fact-check calls
+
+`fact_check_max_calls` (3 to 8) caps the calls the fact-check is split into,
+for a provider with a daily request cap. Each call then judges more claims and
+reads more of their pages, so it takes longer. One call stays with the
+cross-source contradiction sweep. The re-checks, `models.recheck` and the
+check of repaired conclusions come on top.
 
 ### Falling back to another model provider
 
@@ -384,12 +460,14 @@ variables that replace its values.
 | `report_images` | `off` | `on` includes up to four licensed, visually verified Commons images in checked research reports, fewer with a short `report_pages`; requires a vision-capable API model |
 | `clarify` | `auto` | ask clarifying questions when needed (`auto`) or never (`off`) |
 | `concurrency` | `3` | most searches at once, and the ceiling for per-run `--concurrency`; below 3 it also caps model calls (otherwise up to 8). Old name `parallelism` (`DEEP_RESEARCH_PARALLELISM`) still works |
+| `models.<phase>` | the main model | [a model for one phase](#a-model-for-one-phase) (`DEEP_RESEARCH_MODEL_<PHASE>`) |
+| `fact_check_max_calls` | `0` (up to 8) | [most calls the fact-check is split into](#fewer-fact-check-calls), 3 to 8 |
 | `update_check` | `true` | daily check for a newer release ([usage](usage.md#the-is-available-line)) |
 | `fullscreen` | `true` | a bare `drsh` uses the alternate screen (`DEEP_RESEARCH_FULLSCREEN`; [A bare `drsh`](usage.md#a-bare-drsh)) |
 | `live_runs` | `false` | a run started with `--jsonl` (the skill, Pi, a script) also copies its events to `~/.deep-research/live` for `drsh serve` to show, watch-only; read when serve starts. The Pi extension turns it on for its own runs whatever this says; `DEEP_RESEARCH_LIVE_RUNS=false` in the environment Pi starts in keeps it off (`DEEP_RESEARCH_LIVE_RUNS`; [Watching runs started elsewhere](usage.md#watching-runs-started-elsewhere)) |
 | `pdf_font` | empty | font files (`.ttf`, `.otf`, `.ttc`) the PDF draws characters from that its bundled fonts lack, tried in order before the system's. A list, or one path; `DEEP_RESEARCH_PDF_FONT` joins paths with `:` (`;` on Windows); `~` is expanded. An unusable file or face (missing, CFF2 variable outlines) is reported and skipped ([Output and exports](usage.md#output-and-exports)) |
 | `max_tokens` | `0` (no cap) | stop a run's model calls once it has used this many tokens and deliver what it gathered, marked incomplete. Earlier steps (clarify, `--plan-only`, the serve page's review, its vision probe included) count. Questions about a finished run are uncapped. `--max-tokens` or a start screen's own cap replaces it for a run ([Spending caps](usage.md#spending-caps)) |
-| `max_cost_usd` | `0` (no cap) | the same cap in US dollars on the estimated cost (catalog prices; `1.5` or `$1.5`). On Pi's models it is the cost Pi reports. A model with no known price, or the Claude subscription, can't be held to it, and calls answered by a `model_fallback` backup with no known price are not counted; the run says so before any call. `--max-cost-usd` |
+| `max_cost_usd` | `0` (no cap) | the same cap in US dollars on the estimated cost (catalog prices; `1.5` or `$1.5`). On Pi's models it is the cost Pi reports. A model with no known price, or the Claude subscription, can't be held to it, and calls answered by a `model_fallback` backup or a `models.<phase>` model with no known price are not counted; the run says so before any call. `--max-cost-usd` |
 | `browser_path` | off | [a local browser](#script-built-pages-a-local-browser) |
 | `liteparse_path`, `liteparse_max_pages`, `liteparse_timeout` | off, `50`, `60s` | [PDFs](#pdfs-built-in-fallback-and-liteparse) |
 | `reasoning_effort.<phase>` | see below | `default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
@@ -476,7 +554,8 @@ don't count.
 Each change is shown (`model calls: 6 at once, down from 8 (rate-limited;
 pausing 2s)`) and sent as a `throttle` event ([usage](usage.md#events)). With
 `search_fallback` each engine has its own limit, and the line names it
-(`searxng searches: 2 at once, …`). A
+(`searxng searches: 2 at once, …`). So has each [phase model](#a-model-for-one-phase)
+(`nvidia:z-ai/glm-5.3-flash calls: 2 at once, …`). A
 lowered limit is saved for the next run in `limits.json` in the user cache
 directory (`~/.cache/deep-research/` on Linux, honouring `$XDG_CACHE_HOME`;
 `~/Library/Caches/deep-research/` on macOS;

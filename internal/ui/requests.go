@@ -14,6 +14,14 @@ package ui
 // out, the figure was one short of what a terminal run spends.
 const MaxRunCalls = 9 + MaxCheckCalls
 
+// RunCalls is MaxRunCalls for a run whose fact-check is held to checks calls
+// (fact_check_max_calls, 0 for no cap), and with recheck one more, for the
+// second opinion of models.recheck.
+func RunCalls(checks int, recheck bool) int {
+	s := splitFor(checks)
+	return MaxRunCalls - MaxCheckCalls + s.claims + maxSweepChecks + s.inferences + btoi(recheck)
+}
+
 // maxTopicQueries is the most searches one sub-topic sends: its query and the
 // fallback (see subQueries). A follow-up sends its query alone.
 const maxTopicQueries = 2

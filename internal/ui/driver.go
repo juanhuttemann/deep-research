@@ -43,7 +43,10 @@ type Driver struct {
 	// noCheckpoint is set for a run that saves no checkpoint (a replay):
 	// cancelling it keeps nothing to resume.
 	noCheckpoint bool
-	startTime    time.Time
+	// maxChecks is the most calls the fact-check is split into
+	// (Options.FactCheckMaxCalls).
+	maxChecks int
+	startTime time.Time
 
 	// mu guards the running counters and the current phase below, which the
 	// parallel sub-agent goroutines update and read concurrently.
@@ -585,6 +588,7 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	} else {
 		agent.Waste(fcCtx, bill)
 	}
+	d.recheckContradictions(fcCtx, analysis, fc, findings, pages)
 	d.applyVerdicts(analysis, fc, checkErr, findings, pages)
 	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
 	d.recoverMissingPremises(fcCtx, analysis, fc)
@@ -894,7 +898,7 @@ func quoteRescuePrompt(missed []agent.Claim, prior []agent.Verdict, findings []a
 		}
 	}
 	sb.WriteString("\nCited source pages (high-resolution excerpts):\n")
-	sb.WriteString(evidenceBlockCitedOnly(findings, missed, analyzerBudget))
+	sb.WriteString(evidenceBlockCitedOnly(findings, missed, analyzerBudget, citedEvidenceChars))
 	return sb.String()
 }
 
@@ -2367,11 +2371,18 @@ func parseClaimRefs(claims []agent.Claim, sourceNum int) []int {
 	return out
 }
 
+// citedEvidenceChars is the page text a call judging claims against their
+// cited pages reads, and sweepEvidenceChars what the contradiction sweep does.
+const (
+	citedEvidenceChars = 28000
+	sweepEvidenceChars = 48000
+)
+
 // evidenceBlockCitedOnly builds a high-resolution evidence block containing
-// only the pages cited by batch (capped at 28,000 chars total / 10,000 per
+// only the pages cited by batch (capped at totalBudget chars / 10,000 per
 // page, anchored on the analyzer's [s.b] passage refs and their adjacent blocks).
-func evidenceBlockCitedOnly(findings []agent.Finding, batch []agent.Claim, analyzerBudget int) string {
-	const totalBudget, citedCap = 28000, 10000
+func evidenceBlockCitedOnly(findings []agent.Finding, batch []agent.Claim, analyzerBudget, totalBudget int) string {
+	const citedCap = 10000
 	var citedIdx []int
 	citingByIdx := map[int][]string{}
 	for i, f := range findings {
@@ -2421,7 +2432,7 @@ func evidenceBlockContradictionSweep(findings []agent.Finding, allClaims []agent
 	if len(uncitedIdx) == 0 {
 		return ""
 	}
-	budget := shareBudget(findings, uncitedIdx, 48000, maxPromptFindingChars, 5000)
+	budget := shareBudget(findings, uncitedIdx, sweepEvidenceChars, maxPromptFindingChars, 5000)
 	var sb strings.Builder
 	for _, idx := range uncitedIdx {
 		f := findings[idx]

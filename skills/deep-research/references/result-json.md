@@ -15,7 +15,7 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `reshaped_from` | set when the report was rewritten from another run's findings (`drsh reshape`): `run` (that run's `.json`, relative to the reports directory), `id` (tells it from a later run saved under the same name) and `failed` (`true` when that run's own report call failed). Such a run keeps the other's `revisits`; its `stages`, `tokens` and `cost_usd` are the rewrite's alone. Absent for a run that did its own research |
 | `clarifications` | what the user settled before the research: a list of `question` and `answer`. An empty `question` marks a change they asked for when reviewing the plan. Absent when there were none |
 | `title` | the report's short headline, which the question is printed under; absent for a run with none (instant and older runs) |
-| `model`, `provider`, `served_by` | what wrote the report; `served_by` is what a router alias picked |
+| `model`, `provider`, `served_by` | what wrote the report; `served_by` is what a router alias picked. With `models.<phase>` settings `model` is still the main model: read `stages[].models` for what each phase used |
 | `domains` | sites the run was confined to (`--domains`), if any |
 | `cost_usd` | the run's estimated cost in US dollars; absent when none of its calls had a known price, which does not mean it was free |
 | `confidence` | the report's overall confidence |
@@ -146,6 +146,9 @@ One per stage, in the order they ran. A run has only the stages it reached:
   `reasoning_tokens` and `cached_tokens` are absent when the provider reported
   none.
 - `cost_usd`: the stage's estimated cost, absent when none was priced.
+- `models`: the models that answered the stage's calls, set only for a run with
+  `models.<phase>` settings. A phase model or backup is written
+  `provider:model`.
 - `searches`, `search_rate_limited`, `search_queued_ms`: search queries, the
   engine's 429s and the time spent waiting for the search limit.
 - `limit_min`, `limit_max`: the lowest and highest model concurrency limit seen

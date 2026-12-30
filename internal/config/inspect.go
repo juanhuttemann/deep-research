@@ -32,6 +32,8 @@ type Inspection struct {
 	Key                                KeyOrigin
 	// ModelFallbackKeys are the keys of ModelFallback's entries, in its order.
 	ModelFallbackKeys []ModelFallbackKey
+	// PhaseModelKeys are the phases with a model of their own and its key.
+	PhaseModelKeys []PhaseModelKey
 	// ClaudeCodeFirst says a run tries Claude Code's sign-in before Endpoint
 	// and Key, which are then the fallback. Whether it is signed in is not
 	// looked at.
@@ -81,6 +83,7 @@ type ModelFallbackKey struct {
 const (
 	GroupSearch = "search"
 	GroupRun    = "run"
+	GroupModels = "models"
 	GroupLimits = "limits"
 	GroupApp    = "app"
 	GroupEffort = "reasoning_effort"
@@ -207,6 +210,7 @@ func configKeys() []configKey {
 		{key: "clarify", group: GroupRun, value: func(c Config) any { return onOff(!c.NoClarify, "auto") }},
 		{key: "concurrency", old: "parallelism", group: GroupRun, read: readInt(someConcurrency),
 			value: func(c Config) any { return c.Concurrency }},
+		{key: "fact_check_max_calls", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.FactCheckMaxCalls }},
 		{key: "report_format", group: GroupRun, value: func(c Config) any { return cmp.Or(c.Report.Format, "standard") }},
 		{key: "report_words", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.Report.Words }},
 		{key: "report_pages", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.Report.Pages }},
@@ -230,6 +234,10 @@ func configKeys() []configKey {
 		{key: "live_runs", group: GroupApp, read: readBool, value: func(c Config) any { return c.LiveRuns }},
 		{key: "fullscreen", group: GroupApp, read: readBool, value: func(c Config) any { return !c.Inline }},
 		{key: "update_check", group: GroupApp, read: readBool, value: func(c Config) any { return !c.NoUpdateCheck }},
+	}
+	for _, phase := range agent.ModelPhases {
+		keys = append(keys, configKey{key: "models." + phase, group: GroupModels, kind: kindExact, env: []string{phaseVar(phase)},
+			value: func(c Config) any { return c.phaseModelName(phase) }, same: samePhaseModel(phase), redact: safeModelFallback})
 	}
 	for _, p := range effortPhases {
 		keys = append(keys, configKey{key: "reasoning_effort." + p.key, group: GroupEffort, kind: kindEffort,
@@ -326,6 +334,7 @@ func Inspect() (Inspection, error) {
 		in.ModelFallbackKeys = append(in.ModelFallbackKeys, ModelFallbackKey{Fallback: in.ModelFallback[i],
 			KeyOrigin: cfg.keyOriginAt(store, fb.BaseURL, fb.Provider, "openai", "openai_api_key")})
 	}
+	in.PhaseModelKeys = cfg.phaseModelKeys(store, in.Key)
 	in.ClaudeCodeFirst = cfg.Provider == "claude" && !claudeAPIOnly(sel, cfg.AnthropicBaseURL, in.Key.Source != KeyNone)
 	in.ServiceKeys = cfg.serviceKeyOrigins(store)
 	for _, k := range configKeys() {
@@ -346,7 +355,8 @@ func Inspect() (Inspection, error) {
 func (in Inspection) markKey(e *EnvironmentSetting) {
 	model := in.Key.Variable == e.Variable
 	used := model || slices.ContainsFunc(in.ServiceKeys, func(s ServiceKey) bool { return s.Variable == e.Variable }) ||
-		slices.ContainsFunc(in.ModelFallbackKeys, func(f ModelFallbackKey) bool { return f.Variable == e.Variable })
+		slices.ContainsFunc(in.ModelFallbackKeys, func(f ModelFallbackKey) bool { return f.Variable == e.Variable }) ||
+		slices.ContainsFunc(in.PhaseModelKeys, func(p PhaseModelKey) bool { return p.Variable == e.Variable })
 	e.KeyUsed, e.Fallback = &used, model && in.ClaudeCodeFirst
 }
 

@@ -400,6 +400,9 @@ func keptModelKey(st loginState, sel auth.Selection) error {
 	for _, fb := range cfg.ModelFallbacks {
 		needed = append(needed, keptKey{fb.BaseURL, fb.Provider, "the model_fallback backup " + fb.Provider})
 	}
+	for _, pm := range cfg.PhaseModels {
+		needed = append(needed, keptKey{pm.BaseURL, pm.Provider, "the models." + pm.Phase + " model"})
+	}
 	for _, kept := range needed {
 		if _, from, ok := st.store.CredentialFor(kept.base, kept.provider); ok && from == sel.Provider {
 			return fmt.Errorf("nothing saved: %s keeps one key, and %s needs the one for %s;"+

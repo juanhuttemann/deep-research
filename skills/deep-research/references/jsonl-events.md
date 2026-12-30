@@ -15,7 +15,7 @@ stderr. Every field except `type` and `time` is optional. The full struct is
 | `phase` | a pipeline phase starts | `phase`, `detail` |
 | `thinking` | a model streams reasoning | `detail` adds text since the last chunk. `status` is `start` on the first chunk of each attempt. Parallel fact-check calls carry `part`. URL suggestions carry `part` and `sub_id`. |
 | `call` | a parallel fact-check call starts or changes state or count | `phase`, `part` and `call` with `state` (`waiting`, `thinking`, `writing`, `stalled`, `retrying`, `done`, `failed`), `attempt`, `attempts`, `judged`, `asked`, `seconds` |
-| `throttle` | a concurrency limit changes | `detail` and `throttle` with `resource` (`model` or `search`), `from`, `to`, `reason` (`rate-limited`, `recovered`, `saved`), `retry_after_ms`, `since_s` and `engine` for a search limit with `search_fallback` |
+| `throttle` | a concurrency limit changes | `detail` and `throttle` with `resource` (`model` or `search`), `from`, `to`, `reason` (`rate-limited`, `recovered`, `saved`), `retry_after_ms`, `since_s` `engine` for a search limit with `search_fallback` and `model` for the limit of a `models.<phase>` model |
 | `subagent` | a sub-agent changes state | `sub_id`, `sub_name`, `sub_state` (`running`, `queued`, `done`, `error`), `progress`, `line` |
 | `search` | a sub-agent issues a query | `query`, `terms`, `sub_id` |
 | `read` | a page fetch starts; its `verify` follows (none for a page fetched past the branch's budget) | `url`, `domain` |
@@ -36,7 +36,7 @@ a failed refinement.
 
 - On `info`, `code` is `plan-grown` when refinement takes the plan past its
   tier or `unpriced-cap` when the model's unknown price prevents enforcing
-  the cost cap, or a `model_fallback` backup's calls are not counted in it
+  the cost cap, or the calls of a `model_fallback` backup or `models.<phase>` model are not counted in it
   (`detail` says which). `sub_id` identifies the sub-topic for its progress lines.
 - Each chosen page gets an `info` line with `revisit.id`, `revisit.url` and
   `revisit.outcome` (`read`, `gone`, `refused`, `unreadable`, `out_of_scope`,

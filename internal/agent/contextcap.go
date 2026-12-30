@@ -66,7 +66,8 @@ func (c *contextCap) size(ctx context.Context) int {
 // size is an estimate with a margin, and a call it leaves too little room to
 // answer is refused here, as a limit that small would cut the answer off.
 func (a *impl) capToContext(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
-	if a.context.ask == nil || onFallbackTarget(req.Context()) || req.Body == nil || req.Method != http.MethodPost {
+	served := a.contextOf(req.Context())
+	if served == nil || served.ask == nil || req.Body == nil || req.Method != http.MethodPost {
 		return next(req)
 	}
 	body, err := io.ReadAll(req.Body)
@@ -78,7 +79,7 @@ func (a *impl) capToContext(req *http.Request, next option.MiddlewareNext) (*htt
 	if !ok {
 		return next(withBody(req, body))
 	}
-	size := a.context.size(req.Context())
+	size := served.size(req.Context())
 	if size <= 0 {
 		return next(withBody(req, body))
 	}

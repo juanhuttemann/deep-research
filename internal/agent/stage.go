@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -45,6 +46,10 @@ type StageStats struct {
 	// transport that served it; absent when none was priced. A plan's cost
 	// hands it on to the run made from the plan, which counts it as spent.
 	CostUSD float64 `json:"cost_usd,omitempty"`
+	// Models are the models that answered the stage's calls, in the order
+	// they first did: provider:model for a phase model or a backup, the ID
+	// alone for the main model. Only a run with phase models has them.
+	Models []string `json:"models,omitempty"`
 	// Searches are the search engine's queries; SearchRateLimited its 429s
 	// and SearchQueuedMS the time they waited for the search limit.
 	Searches          int64 `json:"searches"`
@@ -119,6 +124,7 @@ func (s StageStats) Plus(o StageStats) StageStats {
 	out.Searches = sat(s.Searches, o.Searches)
 	out.SearchRateLimited = sat(s.SearchRateLimited, o.SearchRateLimited)
 	out.SearchQueuedMS = sat(s.SearchQueuedMS, o.SearchQueuedMS)
+	out.Models = union(s.Models, o.Models)
 	out.ReasoningTokens = satPtr(s.ReasoningTokens, o.ReasoningTokens)
 	out.CachedTokens = satPtr(s.CachedTokens, o.CachedTokens)
 	if o.LimitMin > 0 && (out.LimitMin == 0 || o.LimitMin < out.LimitMin) {
@@ -126,6 +132,18 @@ func (s StageStats) Plus(o StageStats) StageStats {
 	}
 	out.LimitMax = max(out.LimitMax, o.LimitMax)
 	out.LimitMin, out.LimitMax = min(out.LimitMin, MaxCount), min(out.LimitMax, MaxCount)
+	return out
+}
+
+// union is a and what b adds to it, sharing memory with neither: stats are
+// copied by value and added to while others read them.
+func union(a, b []string) []string {
+	out := slices.Clone(a)
+	for _, m := range b {
+		if !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
 	return out
 }
 
@@ -254,6 +272,8 @@ type attemptRecord struct {
 	in, out, reasoning, cached int64
 	// costUSD is what the attempt cost, 0 when unpriced.
 	costUSD float64
+	// model is what answered it, when the run records that (answeredBy).
+	model string
 }
 
 // queuedOnly records a wait for the model limit that ended in no attempt
@@ -323,6 +343,9 @@ func (s *Stage) attempt(r attemptRecord) {
 func (r attemptRecord) stats() StageStats {
 	d := StageStats{Attempts: 1, QueuedMS: r.queued.Milliseconds(), CallMS: r.took.Milliseconds(),
 		InputTokens: r.in, OutputTokens: r.out, CostUSD: r.costUSD}
+	if r.model != "" {
+		d.Models = []string{r.model}
+	}
 	if r.first {
 		d.ModelCalls = 1
 	} else {

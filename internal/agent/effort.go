@@ -169,21 +169,26 @@ func (a *impl) effortLabel(effort string) string {
 	if a.mapEffort != nil {
 		effort = a.mapEffort(effort)
 	}
-	if a.freePool != nil {
-		if capTokens, ok := freeReasoningMaxTokens(effort); ok {
-			if effort == "" {
-				return fmt.Sprintf("capped at %d reasoning tokens", capTokens)
-			}
-			return fmt.Sprintf("effort %s (max %d reasoning tokens)", effort, capTokens)
-		}
-	}
 	switch {
-	case effort == "":
-		return "provider's default effort"
+	case effort == "" || a.freePool != nil:
 	case a.via == "claude-code" && a.noEffortFlag.Load():
 		return "effort " + effort + " not sent: this claude has no --effort"
 	case a.refused.has(effort):
 		return "effort " + effort + " refused by the endpoint, provider's default"
+	}
+	return effortText(a.freePool != nil, effort)
+}
+
+// effortText is a level as sent, to OpenRouter's free router or not.
+func effortText(free bool, effort string) string {
+	if capTokens, ok := freeReasoningMaxTokens(effort); free && ok {
+		if effort == "" {
+			return fmt.Sprintf("capped at %d reasoning tokens", capTokens)
+		}
+		return fmt.Sprintf("effort %s (max %d reasoning tokens)", effort, capTokens)
+	}
+	if effort == "" {
+		return "provider's default effort"
 	}
 	return "effort " + effort
 }

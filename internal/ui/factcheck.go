@@ -43,6 +43,24 @@ const (
 // the inference calls.
 const MaxCheckCalls = maxClaimChecks + maxSweepChecks + maxInferenceChecks
 
+// checkSplit is how many calls the claims and the recommendations and
+// conclusions are split into at most.
+type checkSplit struct{ claims, inferences int }
+
+var defaultSplit = checkSplit{maxClaimChecks, maxInferenceChecks}
+
+// splitFor is the split of a check of at most calls requests
+// (fact_check_max_calls), the default for 0. The contradiction sweep keeps
+// its call whatever the cap; the claims, whose calls carry the pages, get the
+// odd one of the rest.
+func splitFor(calls int) checkSplit {
+	if calls <= 0 || calls >= MaxCheckCalls {
+		return defaultSplit
+	}
+	rest := max(calls-maxSweepChecks, 2)
+	return checkSplit{claims: (rest + 1) / 2, inferences: rest / 2}
+}
+
 // checkPart is one call of the fact-check: a share of the claims judged
 // against their cited pages at high resolution, a parallel cross-source
 // contradiction sweep across uncited excerpts, or the recommendations and
@@ -62,25 +80,29 @@ type checkPart struct {
 	done func(*agent.FactCheckResult, error)
 }
 
-func checkParts(a *agent.Analysis, findings []agent.Finding, retrieved bool) []checkPart {
+func checkParts(a *agent.Analysis, findings []agent.Finding, retrieved bool, split checkSplit) []checkPart {
 	if len(a.Claims) == 0 {
 		return []checkPart{{prompt: factCheckPrompt(claimsToCheck(a), findings, retrieved, nil), claims: true}}
 	}
 	checked := checkedClaims(a.Claims)
-	parts := supportCheckParts(a, checked, findings, retrieved)
+	parts := supportCheckParts(a, checked, findings, retrieved, split.claims)
 	if sweep, ok := sweepCheckPart(a, checked, findings, retrieved); ok {
 		parts = append(parts, sweep)
 	}
-	return append(parts, inferenceCheckParts(a, findings, retrieved)...)
+	return append(parts, inferenceCheckParts(a, findings, retrieved, split.inferences)...)
 }
 
-func supportCheckParts(a *agent.Analysis, checked []agent.Claim, findings []agent.Finding, retrieved bool) []checkPart {
+func supportCheckParts(a *agent.Analysis, checked []agent.Claim, findings []agent.Finding, retrieved bool, calls int) []checkPart {
 	if len(checked) == 0 {
 		return nil
 	}
 	figures := computedBlock(a)
 	analyzerBudget := findingBudget(findings)
-	groups := clusterClaims(checked)
+	groups := clusterClaims(checked, calls)
+	// Fewer calls than the claims would have had each read more of the
+	// pages, as much as the sweep does: with one call's share for all of
+	// them, a passage that supports a claim was more often cut.
+	budget := min(sweepEvidenceChars, citedEvidenceChars*claimCalls(len(checked), maxClaimChecks)/len(groups))
 	parts := make([]checkPart, 0, len(groups))
 	for _, g := range groups {
 		var sb strings.Builder
@@ -88,7 +110,7 @@ func supportCheckParts(a *agent.Analysis, checked []agent.Claim, findings []agen
 		sb.WriteString("Claims:\n")
 		writeClaims(&sb, g)
 		ids := claimIDs(g)
-		evidence := evidenceBlockCitedOnly(findings, g, analyzerBudget)
+		evidence := evidenceBlockCitedOnly(findings, g, analyzerBudget, budget)
 		parts = append(parts, checkPart{
 			label:  idRange("claim", ids),
 			prompt: factCheckPromptWith(sb.String(), retrieved, evidence),
@@ -119,13 +141,13 @@ func sweepCheckPart(a *agent.Analysis, checked []agent.Claim, findings []agent.F
 	}, true
 }
 
-func inferenceCheckParts(a *agent.Analysis, findings []agent.Finding, retrieved bool) []checkPart {
+func inferenceCheckParts(a *agent.Analysis, findings []agent.Finding, retrieved bool, calls int) []checkPart {
 	var src premiseSources
 	if retrieved {
 		src = citedPassages(a.Claims, findings)
 	}
 	us := units(a)
-	n := min(maxInferenceChecks, (len(us)+inferencesPerCheck-1)/inferencesPerCheck)
+	n := min(calls, (len(us)+inferencesPerCheck-1)/inferencesPerCheck)
 	parts := make([]checkPart, 0, n)
 	for i := range n {
 		g := us[i*len(us)/n : (i+1)*len(us)/n]
@@ -177,10 +199,13 @@ func claimIDs(claims []agent.Claim) []string {
 	return ids
 }
 
-// claimGroups divides claims into at most maxClaimChecks runs of at least
+// claimCalls is how many calls n claims are split into, at most calls.
+func claimCalls(n, calls int) int { return min(calls, max(1, n/claimsPerCheck)) }
+
+// claimGroups divides claims into at most calls runs of at least
 // claimsPerCheck, as even as they come, in the analysis's order.
-func claimGroups(claims []agent.Claim) [][]agent.Claim {
-	n := min(maxClaimChecks, max(1, len(claims)/claimsPerCheck))
+func claimGroups(claims []agent.Claim, calls int) [][]agent.Claim {
+	n := claimCalls(len(claims), calls)
 	var out [][]agent.Claim
 	for i := range n {
 		out = append(out, claims[i*len(claims)/n:(i+1)*len(claims)/n])
@@ -191,14 +216,14 @@ func claimGroups(claims []agent.Claim) [][]agent.Claim {
 // clusterClaims groups claims by their primary cited page (then option) so
 // claims citing the same pages share one high-resolution support call while
 // keeping bin sizes balanced across n calls.
-func clusterClaims(claims []agent.Claim) [][]agent.Claim {
-	n := min(maxClaimChecks, max(1, len(claims)/claimsPerCheck))
+func clusterClaims(claims []agent.Claim, calls int) [][]agent.Claim {
+	n := claimCalls(len(claims), calls)
 	if n <= 1 {
 		return [][]agent.Claim{claims}
 	}
 	order, byKey := groupClaimsByKey(claims)
 	if len(order) <= 1 {
-		return claimGroups(claims)
+		return claimGroups(claims, calls)
 	}
 	chunks := splitClaimClusters(order, byKey, (len(claims)+n-1)/n)
 	return packClaimBins(chunks, n)
@@ -440,7 +465,7 @@ func uncheckedBy(err error, id string) error {
 // a whole run unverified for a quarter of its check.
 func (d *Driver) factCheckAll(ctx context.Context, a *agent.Analysis, findings []agent.Finding,
 	retrieved bool) (*agent.FactCheckResult, error) {
-	parts := checkParts(a, findings, retrieved)
+	parts := checkParts(a, findings, retrieved, splitFor(d.maxChecks))
 	if len(parts) > 1 {
 		d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 			"checking %d claims and %d recommendations and conclusions in %d calls at once",

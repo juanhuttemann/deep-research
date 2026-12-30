@@ -42,12 +42,17 @@ type ModelFallback struct {
 }
 
 type modelTarget struct {
-	provider  string
-	baseURL   string
-	apiKey    string
-	model     string
-	pricing   Pricing
-	primary   bool
+	provider string
+	baseURL  string
+	apiKey   string
+	model    string
+	pricing  Pricing
+	primary  bool
+	// phase is the phase whose own model this is (models.<phase>), "" for
+	// the main model and the model_fallback entries; local is set for one on
+	// a local server.
+	phase     string
+	local     *localModel
 	freePool  *freePool
 	restUntil time.Time
 }
@@ -102,30 +107,65 @@ func newModelFallbackChain(primary modelTarget, fallbacks []ModelFallback, clien
 	primary.baseURL = strings.TrimRight(strings.TrimSpace(primary.baseURL), "/")
 	primary.primary = true
 	targets = append(targets, primary)
-	for _, fb := range fallbacks {
-		base := strings.TrimRight(strings.TrimSpace(fb.BaseURL), "/")
-		key := strings.TrimSpace(fb.APIKey)
-		model := strings.TrimSpace(fb.Model)
-		if base == "" || key == "" || model == "" {
-			continue
-		}
-		var fp *freePool
-		if isOpenRouterFree(model, base) {
-			fp = newFreePool(base, key, client)
-		}
-		targets = append(targets, modelTarget{
-			provider: strings.TrimSpace(fb.Provider),
-			baseURL:  base,
-			apiKey:   key,
-			model:    model,
-			pricing:  fb.Pricing,
-			freePool: fp,
-		})
-	}
+	targets = append(targets, fallbackTargets(fallbacks, client, primary)...)
 	if len(targets) < 2 {
 		return nil
 	}
+	return newTargetChain(targets)
+}
+
+func newTargetChain(targets []modelTarget) *modelFallbackChain {
 	return &modelFallbackChain{now: time.Now, targets: targets, unpriced: unpricedBackups(targets[1:])}
+}
+
+// fallbackTargets are the backups behind first, without first itself.
+func fallbackTargets(fallbacks []ModelFallback, client *http.Client, first modelTarget) []modelTarget {
+	var out []modelTarget
+	for _, fb := range fallbacks {
+		if t, ok := newFallbackTarget(fb, client); ok && (first.primary || !t.same(first)) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func newFallbackTarget(fb ModelFallback, client *http.Client) (modelTarget, bool) {
+	t := modelTarget{
+		provider: strings.TrimSpace(fb.Provider),
+		baseURL:  strings.TrimRight(strings.TrimSpace(fb.BaseURL), "/"),
+		apiKey:   strings.TrimSpace(fb.APIKey),
+		model:    strings.TrimSpace(fb.Model),
+		pricing:  fb.Pricing,
+	}
+	if t.baseURL == "" || t.apiKey == "" || t.model == "" {
+		return modelTarget{}, false
+	}
+	if isOpenRouterFree(t.model, t.baseURL) {
+		t.freePool = newFreePool(t.baseURL, t.apiKey, client)
+	}
+	return t, true
+}
+
+// same reports whether t and o are one model on one endpoint.
+func (t modelTarget) same(o modelTarget) bool {
+	return t.baseURL == o.baseURL && strings.EqualFold(t.model, o.model)
+}
+
+func (c *modelFallbackChain) target(index int) modelTarget {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.targets[index]
+}
+
+// restSame rests c's own entry for t's model as long as t rests.
+func (c *modelFallbackChain) restSame(t modelTarget) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := range c.targets {
+		if c.targets[i].same(t) && t.restUntil.After(c.targets[i].restUntil) {
+			c.targets[i].restUntil = t.restUntil
+		}
+	}
 }
 
 // pick returns the highest-priority target not in tried whose rest has
@@ -225,7 +265,7 @@ func (c *modelFallbackChain) hasReportedFallback() bool {
 }
 
 func (a *impl) singleModel() bool {
-	return a.freePool == nil && a.modelChain == nil
+	return a.freePool == nil && a.modelChain == nil && a.phaseChains == nil
 }
 
 func (a *impl) activeFreePool(ctx context.Context) *freePool {
@@ -263,15 +303,23 @@ func (a *impl) activePricing(ctx context.Context, viaAPI bool) Pricing {
 	return a.pricingFor(viaAPI)
 }
 
-func rejectedFallbackKey(provider, baseURL, model, apiKey, reason string) error {
+// role is what an error calls a target other than the main model.
+func (t modelTarget) role() string {
+	if t.phase != "" {
+		return "models." + t.phase + " provider"
+	}
+	return "fallback provider"
+}
+
+func rejectedFallbackKey(t modelTarget, reason string) error {
 	reason = strings.TrimSuffix(strings.TrimSpace(reason), ".")
-	if reason != "" && apiKey != "" && strings.Contains(reason, apiKey) {
+	if reason != "" && t.apiKey != "" && strings.Contains(reason, t.apiKey) {
 		reason = ""
 	}
 	if reason != "" {
 		reason = " (" + reason + ")"
 	}
-	return keyRejected(fmt.Sprintf("fallback provider %s rejected the API key%s — %s", provider, reason, newFallbackKey(provider, baseURL, model)))
+	return keyRejected(fmt.Sprintf("%s %s rejected the API key%s — %s", t.role(), t.provider, reason, newFallbackKey(t.provider, t.baseURL, t.model)))
 }
 
 // newFallbackKey is how to replace a fallback provider's key. The key goes in
@@ -425,7 +473,8 @@ func safeFailoverReason(err error) string {
 
 func (a *impl) switchModelFallback(ctx context.Context, call string, ma *modelAttempt, tried map[int]bool,
 	err error, budget *time.Duration, t *tries) bool {
-	if a.modelChain == nil || ma == nil {
+	chain := a.chainFor(ctx)
+	if chain == nil || ma == nil {
 		return false
 	}
 	restDur := modelFailoverRest(ctx, err)
@@ -433,8 +482,9 @@ func (a *impl) switchModelFallback(ctx context.Context, call string, ma *modelAt
 		return false
 	}
 	tried[ma.index] = true
-	a.modelChain.rest(ma.index, restDur)
-	_, next, ok := a.modelChain.pick(tried)
+	chain.rest(ma.index, restDur)
+	a.restTarget(chain, ma.index)
+	_, next, ok := chain.pick(tried)
 	if !ok {
 		return false
 	}
@@ -450,9 +500,6 @@ func (a *impl) switchModelFallback(ctx context.Context, call string, ma *modelAt
 }
 
 func (a *impl) skipModelRateLimit(ctx context.Context) bool {
-	if a.modelChain == nil {
-		return false
-	}
-	ma := modelAttemptOf(ctx)
-	return ma != nil && a.modelChain.hasOtherReady(ma.index)
+	chain, ma := a.chainFor(ctx), modelAttemptOf(ctx)
+	return chain != nil && ma != nil && chain.hasOtherReady(ma.index)
 }

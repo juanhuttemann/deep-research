@@ -123,7 +123,7 @@ func evalCase(ctx context.Context, asst agent.Assistant, c checkerCase, trace *e
 		Conclusions: slices.Clone(c.Conclusions), Computations: slices.Clone(c.Computations)}
 	checkAnalysis(a, c.Findings)
 	// The check as a run makes it: split into parallel calls (see checkParts).
-	parts := checkParts(a, c.Findings, true)
+	parts := checkParts(a, c.Findings, true, defaultSplit)
 	trace.recordParts(parts)
 	fc, err := checkAll(ctx, parts, trace.capture(asst.FactCheck))
 	trace.Governed = a

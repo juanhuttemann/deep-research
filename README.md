@@ -142,7 +142,8 @@ page behind it:
 The same configured model writes the analysis, checks claims against bounded
 excerpts of the fetched pages, and writes the report in separate calls (with
 `openrouter/free` or `model_fallback`, calls in one run can be answered by
-different models or providers). For non-computed
+different models or providers). To have another model check, set
+[`models.fact_check`](docs/configuration.md#a-model-for-one-phase). For non-computed
 `supported` claims, code verifies each quoted passage in the stored page or
 snippet text; computed figures are checked in code. Only `supported` claims
 back the `Answer` section, blocked conclusions may be rewritten once, and all
@@ -238,6 +239,9 @@ your Claude subscription through Claude Code,
   `drsh setup model --fallback nvidia,google-ai-studio`
   ([details](docs/configuration.md#falling-back-to-another-model-provider)). Each key
   stays bound to its own endpoint.
+- **A model per phase (`models.<phase>`):** plan on a cheap model, or have
+  another provider's check the claims and give contradictions a second opinion
+  ([details](docs/configuration.md#a-model-for-one-phase)).
 - **Paid APIs, subscriptions and local servers:** pick any paid provider, your
   Claude subscription via Claude Code, Ollama, or another OpenAI-compatible
   local server (vLLM, LM Studio, llama.cpp). With a local model, web searches

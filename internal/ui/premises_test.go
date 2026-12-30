@@ -41,7 +41,7 @@ func packet(t *testing.T, prompt, id string) string {
 
 func inferencePrompts(a *agent.Analysis, findings []agent.Finding, retrieved bool) string {
 	var sb strings.Builder
-	for _, p := range inferenceCheckParts(a, findings, retrieved) {
+	for _, p := range inferenceCheckParts(a, findings, retrieved, maxInferenceChecks) {
 		sb.WriteString(p.prompt)
 	}
 	return sb.String()

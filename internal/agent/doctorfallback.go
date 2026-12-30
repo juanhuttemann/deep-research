@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 
@@ -42,7 +43,7 @@ func CheckFallbacks(ctx context.Context, cfg Config) []Check {
 	checks := make([]Check, len(cfg.ModelFallbacks))
 	var wg sync.WaitGroup
 	for i, fb := range cfg.ModelFallbacks {
-		wg.Go(func() { checks[i] = checkModelFallback(ctx, cfg.onFallback(fb), fb) })
+		wg.Go(func() { checks[i] = checkModelFallback(ctx, cfg.onFallback(fb), fb, "model_fallback") })
 	}
 	wg.Wait()
 	for i, fb := range cfg.ModelFallbacks {
@@ -61,11 +62,13 @@ func CheckFallbacks(ctx context.Context, cfg Config) []Check {
 func (c Config) onFallback(fb ModelFallback) Config {
 	c.Provider, c.OpenAIBaseURL, c.OpenAIAPIKey, c.OpenAIModel = "openai", fb.BaseURL, fb.APIKey, fb.Model
 	c.Harness, c.UpstreamEndpoint, c.UpstreamTransport, c.KeySource = "", "", "", ""
-	c.ModelFallbacks, c.HarnessCosts = nil, false
+	c.ModelFallbacks, c.PhaseModels, c.HarnessCosts = nil, nil, false
 	return c
 }
 
-func checkModelFallback(ctx context.Context, cfg Config, fb ModelFallback) Check {
+// checkModelFallback is one backup's or phase model's line; setting is what
+// names it, for the fix.
+func checkModelFallback(ctx context.Context, cfg Config, fb ModelFallback, setting string) Check {
 	c, err := checkOpenAIModel(ctx, cfg)
 	if c.OK && emptyOllama(ctx, cfg) {
 		c.OK, c.Missing = false, true
@@ -75,7 +78,7 @@ func checkModelFallback(ctx context.Context, cfg Config, fb ModelFallback) Check
 	// A model can be given as an address, with a password in it.
 	c.Detail = fb.Provider + ": " + strings.ReplaceAll(c.Detail, fb.Model, tools.SafeModel(fb.Model))
 	if !c.OK {
-		c.Fix = modelFallbackFix(c, err, fb)
+		c.Fix = modelFallbackFix(c, err, fb, setting)
 	}
 	return c
 }
@@ -105,15 +108,44 @@ func addFallbackContext(ctx context.Context, cfg Config, c *Check) {
 }
 
 // modelFallbackFix is the next step for a backup that failed its check.
-func modelFallbackFix(c Check, err error, fb ModelFallback) string {
+func modelFallbackFix(c Check, err error, fb ModelFallback, setting string) string {
 	if c.Missing {
-		return "pull or load the model on that server, or name another in model_fallback"
+		return "pull or load the model on that server, or name another in " + setting
 	}
 	if status, ok := errors.AsType[*statusError](err); ok {
 		if status.status == http.StatusUnauthorized || status.status == http.StatusForbidden {
 			return newFallbackKey(fb.Provider, fb.BaseURL, fb.Model)
 		}
-		return "try again later; if it keeps failing, replace " + fb.Provider + " in model_fallback"
+		return "try again later; if it keeps failing, replace " + fb.Provider + " in " + setting
 	}
-	return "check that " + hostname(fb.BaseURL) + " is running and can be reached from here, or replace " + fb.Provider + " in model_fallback"
+	return "check that " + hostname(fb.BaseURL) + " is running and can be reached from here, or replace " + fb.Provider + " in " + setting
+}
+
+// checkPhaseModels checks each model a phase has of its own, one line per
+// model with the phases it answers. One that fails is an error, since those
+// phases never go to the main model, unless a backup passed, which the run
+// then goes on with. before are the lines of the main model and the backups.
+func checkPhaseModels(ctx context.Context, cfg Config, before []Check) []Check {
+	backup := slices.ContainsFunc(before, func(c Check) bool { return c.Name == "fallback" && c.OK && !c.Down })
+	models, phases := cfg.distinctPhaseModels()
+	checks := make([]Check, len(models))
+	var wg sync.WaitGroup
+	for i, m := range models {
+		wg.Go(func() {
+			checks[i] = checkModelFallback(ctx, cfg.onFallback(m), m, "models."+strings.ReplaceAll(phases[i], ", ", ", models."))
+		})
+	}
+	wg.Wait()
+	for i, m := range models {
+		c := &checks[i]
+		switch {
+		case c.OK:
+			// One at a time, as for the backups.
+			addFallbackContext(ctx, cfg.onFallback(m), c)
+		case backup:
+			c.OK, c.Warn, c.Down = true, true, true
+		}
+		c.Name, c.Detail = "phase", phases[i]+": "+c.Detail
+	}
+	return checks
 }

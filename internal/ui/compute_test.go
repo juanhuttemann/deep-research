@@ -157,7 +157,7 @@ func TestComputationsThatAreNotArithmeticSayWhy(t *testing.T) {
 func TestTheCheckerJudgesTheInputsAndSeesTheArithmetic(t *testing.T) {
 	a, findings := velmarAnalysis(), velmarFindings()
 	checkAnalysis(a, findings)
-	parts := checkParts(a, findings, true)
+	parts := checkParts(a, findings, true, defaultSplit)
 	var claims string
 	for _, p := range parts {
 		if p.claims {

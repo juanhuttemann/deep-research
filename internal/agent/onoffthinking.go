@@ -89,7 +89,7 @@ func (a *impl) sentEffort(ctx context.Context, effort string) string {
 	if effort != "low" && effort != "minimal" {
 		return effort
 	}
-	if _, image := ctx.Value(visionInputKey{}).(*message.DataContent); image || !a.onOff.is(ctx) {
+	if _, image := ctx.Value(visionInputKey{}).(*message.DataContent); image || !a.onOffOf(ctx) {
 		return effort
 	}
 	return "none"
@@ -99,6 +99,9 @@ func (a *impl) sentEffort(ctx context.Context, effort string) string {
 // another level.
 func (a *impl) phaseEffort(ctx context.Context, effort string) string {
 	sent := a.sentEffort(ctx, effort)
+	if c := a.phaseChain(ctx); c != nil && sent == effort {
+		return effortText(c.targets[0].freePool != nil, effort)
+	}
 	if sent == effort || a.refused.has(sent) {
 		return a.effortLabel(sent)
 	}

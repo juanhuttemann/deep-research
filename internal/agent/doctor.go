@@ -103,7 +103,7 @@ func DiagnoseScraper(ctx context.Context, cfg Config, progress func(step string)
 
 // DiagnoseModel is the part of Diagnose about the model: its endpoint and
 // key, then the context when a local server has the model and says it, then
-// each model_fallback entry. progress is called with each step.
+// each model_fallback entry and each phase model. progress is called with each step.
 func DiagnoseModel(ctx context.Context, cfg Config, progress func(step string)) []Check {
 	progress("checking model")
 	checks := []Check{checkModel(ctx, cfg)}
@@ -116,6 +116,11 @@ func DiagnoseModel(ctx context.Context, cfg Config, progress func(step string)) 
 	if len(cfg.ModelFallbacks) > 0 {
 		progress("checking fallback models")
 		checks = append(checks, checkModelFallbacks(ctx, cfg, &checks[0])...)
+	}
+	checks[0].Detail += cfg.mainPhases()
+	if len(cfg.PhaseModels) > 0 {
+		progress("checking phase models")
+		checks = append(checks, checkPhaseModels(ctx, cfg, checks)...)
 	}
 	return checks
 }

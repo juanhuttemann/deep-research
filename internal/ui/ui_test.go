@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -3688,7 +3689,7 @@ func TestPlanCostIsReadCheckedAndKept(t *testing.T) {
 	}
 	for _, key := range []struct{ k, v string }{{SettingMode, "instant"}, {SettingFormat, "brief"}} {
 		np, err := ApplyToPlan(p, key.k, key.v)
-		if err != nil || np.Cost == nil || *np.Cost != *p.Cost {
+		if err != nil || np.Cost == nil || !reflect.DeepEqual(*np.Cost, *p.Cost) {
 			t.Errorf("%s=%s: cost %+v, %v; want it kept", key.k, key.v, np, err)
 		}
 	}

@@ -340,14 +340,14 @@ func TestBackupErrorsHideAnAddressAsModel(t *testing.T) {
 	a := &impl{}
 	for name, err := range map[string]error{
 		"daily limit":  a.finalErrorFor(ctx, errors.New(dailyLimitMarker)),
-		"rejected key": rejectedFallbackKey("nvidia", "https://integrate.api.nvidia.com/v1", model, "k", "expired"),
+		"rejected key": rejectedFallbackKey(modelTarget{provider: "nvidia", baseURL: "https://integrate.api.nvidia.com/v1", model: model, apiKey: "k"}, "expired"),
 	} {
 		if err == nil || strings.Contains(err.Error(), "dummysecret") || !strings.Contains(err.Error(), "example.invalid/model") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	// login takes no custom endpoint without its address.
-	if err := rejectedFallbackKey("custom", "http://u:dummysecret@example.invalid/v1", "m", "k", ""); strings.Contains(err.Error(), "dummysecret") ||
+	if err := rejectedFallbackKey(modelTarget{provider: "custom", baseURL: "http://u:dummysecret@example.invalid/v1", model: "m", apiKey: "k"}, ""); strings.Contains(err.Error(), "dummysecret") ||
 		!strings.Contains(err.Error(), "--provider custom --base-url ") {
 		t.Errorf("custom endpoint: %v", err)
 	}

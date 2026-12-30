@@ -73,7 +73,7 @@ func (a *impl) searchOrNamed(ctx context.Context, query string, terms []string) 
 	} else {
 		why = fmt.Sprintf("%-9s nothing on the subject", res.Engine)
 	}
-	a.searchTools.LogIn(ctx, "  "+why+" · model suggesting URLs to fetch")
+	a.searchTools.LogIn(ctx, "  "+why+" · model suggesting URLs to fetch"+a.ownModel(withPhase(ctx, PhaseSearch)))
 	named := a.readNamed(ctx, query, a.searchTools.Domains)
 	if named == nil {
 		return det, err
@@ -107,6 +107,7 @@ func (a *impl) logFailures(ctx context.Context, err error) {
 // when it named none that could be read. Only what loads is kept: whatever
 // the model said about a page is not evidence.
 func (a *impl) readNamed(ctx context.Context, query string, domains []string) *ResearchDetail {
+	ctx = withPhase(ctx, PhaseSearch)
 	out, err := a.search(ctx, a.suggestPrompt(query, domains))
 	if err != nil {
 		a.searchTools.LogIn(ctx, "  the model suggested no URLs: "+err.Error())
@@ -138,7 +139,8 @@ func namedResults(findings []Finding) []tools.SearchResult {
 // beyond the model still answers; only a page its server says does not exist
 // is dropped, since the model misremembered or invented it.
 func (a *impl) recall(ctx context.Context, query string) (*ResearchDetail, error) {
-	a.log("  llm agent searching · " + a.phaseEffort(ctx, a.effort.Search))
+	ctx = withPhase(ctx, PhaseSearch)
+	a.log("  llm agent searching" + a.ownModel(ctx) + " · " + a.phaseEffort(ctx, a.effort.Search))
 	out, err := a.search(ctx, a.suggestPrompt(query, nil))
 	if err != nil {
 		return nil, err
@@ -280,8 +282,9 @@ func (a *impl) ReplaceUnread(ctx context.Context, query string, unread []SourceS
 	if reader == nil || len(unread) == 0 {
 		return nil, nil
 	}
+	ctx = withPhase(ctx, PhaseSearch)
 	a.noteRefused(unread)
-	a.log("  llm agent replacing " + strconv.Itoa(len(unread)) + " unread pages · " + a.phaseEffort(ctx, a.effort.Search))
+	a.log("  llm agent replacing " + strconv.Itoa(len(unread)) + " unread pages" + a.ownModel(ctx) + " · " + a.phaseEffort(ctx, a.effort.Search))
 	out, err := a.search(ctx, a.suggestPrompt(replacePrompt(query, unread), reader.Domains))
 	if err != nil {
 		return nil, err

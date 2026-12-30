@@ -18,6 +18,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
+	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
 // lmStudio is a local server with the model "test" loaded with size tokens
@@ -125,6 +126,54 @@ func TestDoctorOnlyModelJSON(t *testing.T) {
 	r, _, err = execDoctorJSON(t, New(LoadDeps), "--only", "model")
 	if c := checkNamed(t, r, "model"); err == nil || r.Problems != 1 || len(r.Checks) != 1 || c.OK || c.Fix == "" {
 		t.Errorf("a model not listed: err = %v, %+v", err, r)
+	}
+}
+
+// The cap on the fact-check and the recheck change what a run spends: the
+// model's check says how much, as the full doctor does, without a search
+// (modelEnv fails on one).
+func TestDoctorOnlyModelCountsChangedRequests(t *testing.T) {
+	for name, c := range map[string]struct {
+		calls   string
+		recheck bool
+		want    int
+	}{
+		"default":          {"", false, 0},
+		"cap":              {"3", false, ui.MaxRunCalls - 5},
+		"recheck":          {"", true, ui.MaxRunCalls + 1},
+		"cap and recheck":  {"3", true, ui.MaxRunCalls - 4},
+		"cap at the usual": {"8", false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			url, _ := lmStudio(t, 32768)
+			dir := modelEnv(t, url)
+			store, err := auth.Load(dir, io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Set(catalog.Custom, auth.Credential{Key: "k", BaseURL: url}); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("DEEP_RESEARCH_FACT_CHECK_MAX_CALLS", c.calls)
+			if c.recheck {
+				t.Setenv("DEEP_RESEARCH_MODEL_RECHECK", "custom:test")
+			}
+			want := ""
+			if c.want != 0 {
+				want = callBudget(true, c.want)
+			}
+			got, err := runModelOnly(t)
+			if err != nil {
+				t.Fatalf("%v:\n%s", err, got)
+			}
+			if line := "\n  budget   " + want + "\n"; want != "" && !strings.HasSuffix(got, line) || want == "" && strings.Contains(got, "budget") {
+				t.Errorf("want budget %q in:\n%s", want, got)
+			}
+			r, raw, err := execDoctorJSON(t, New(LoadDeps), "--only", "model")
+			if _, ok := raw["budget"]; err != nil || r.Budget != want || ok != (want != "") {
+				t.Errorf("err = %v, budget %q, want %q", err, r.Budget, want)
+			}
+		})
 	}
 }
 

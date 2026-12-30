@@ -65,6 +65,9 @@ type Config struct {
 	OpenAIBaseURL    string
 	OpenAIModel      string
 	ModelFallbacks   []ModelFallback
+	// PhaseModels are the phases with a model of their own (models.<phase>),
+	// at most one entry each; the rest use the main model.
+	PhaseModels []PhaseModel
 	// Harness names the program that runs drsh and answers its model calls
 	// on its own endpoint (harness: Pi, set by the Pi extension's bridge).
 	// The endpoint is then a loopback address that names no provider, so a
@@ -867,13 +870,16 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 			freePool: impl.freePool,
 		}
 		impl.modelChain = newModelFallbackChain(primary, cfg.ModelFallbacks, httpClient)
-		if impl.modelChain != nil {
-			base := httpClient.Transport
-			if base == nil {
-				base = http.DefaultTransport
-			}
-			httpClient.Transport = &fallbackTransport{base: base}
+	}
+	if !withTools {
+		impl.connectPhases(cfg, httpClient)
+	}
+	if len(impl.allChains()) > 0 {
+		base := httpClient.Transport
+		if base == nil {
+			base = http.DefaultTransport
 		}
+		httpClient.Transport = &fallbackTransport{base: base}
 	}
 	opts := append(openAIEnvOptions(cfg.Env),
 		option.WithBaseURL(cfg.OpenAIBaseURL),
@@ -939,8 +945,15 @@ type impl struct {
 	onOff                     onOffThinking
 	freePool                  *freePool
 	modelChain                *modelFallbackChain
-	logMu                     sync.Mutex
-	logf                      func(string)
+	// phaseChains are the models of the phases that have their own, each
+	// with the backups behind it; rechecks, recordModels and phaseSpend are
+	// what the run needs to know of them (connectPhases).
+	phaseChains  map[string]*modelFallbackChain
+	rechecks     bool
+	recordModels bool
+	phaseSpend   phaseSpend
+	logMu        sync.Mutex
+	logf         func(string)
 	// early holds what was logged before a logger was set, as connecting
 	// does: SetProgress hands it to the first logger.
 	early []string
@@ -1091,8 +1104,9 @@ func (a *impl) callStreaming(ctx context.Context, ag *agent.Agent, prompt, effor
 	// older local servers answer with a whole JSON body, the stream yields
 	// nothing, and the phase would hand back an empty answer with no error at
 	// all. Asking again without streaming costs one call on those servers and
-	// nothing on the rest.
-	if err == nil && strings.TrimSpace(out) == "" {
+	// nothing on the rest. A recheck is one request: a second answer could
+	// uphold a contradiction the first left open, so its claims are withheld.
+	if err == nil && strings.TrimSpace(out) == "" && ctx.Value(phaseKey{}) != PhaseRecheck {
 		stageOf(ctx).discard(streamBill.Load()) // billed, and nothing in it
 		a.log("no streamed response; asking again without streaming")
 		a.callState(ctx, CallState{State: CallWaiting, Attempt: 1})
@@ -1147,7 +1161,7 @@ func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, ope
 	var freeFailovers int
 	var triedTargets map[int]bool
 	lastTarget := -1
-	if a.modelChain != nil {
+	if a.chainFor(ctx) != nil {
 		triedTargets = map[int]bool{}
 	}
 	var savedCutOffText string
@@ -1213,10 +1227,8 @@ func fallbackCutOff(text string, cutOffErr, err error) (string, error) {
 func (a *impl) beginAttempt(ctx context.Context, triedTargets map[int]bool, lastTarget *int) (context.Context, *modelAttempt, *freeAttempt, *atomic.Int64) {
 	actx, attBill := withBill(ctx)
 	var ma *modelAttempt
-	// Vision probes and image verdicts stay on the primary so a backup cannot
-	// certify primary's vision cache or run unverified vision calls.
-	if a.modelChain != nil && ctx.Value(visionInputKey{}) == nil {
-		idx, target := a.modelChain.pickForAttempt(triedTargets, *lastTarget)
+	if chain := a.chainFor(ctx); chain != nil {
+		idx, target := chain.pickForAttempt(triedTargets, *lastTarget)
 		*lastTarget = idx
 		ma = &modelAttempt{index: idx, target: target}
 		actx = withModelAttempt(actx, ma)
@@ -1447,13 +1459,10 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 	callErr = a.localOutcome(actx, t, out, heard.Load(), callErr)
 	o, wait := outcome(callErr)
 	rec.failed, rec.rateLimited = callErr != nil, o == limit.RateLimited
-	limitOutcome, limitWait := o, wait
-	if (a.activeFreePool(actx) != nil && isFreeUpstreamStream429(callErr)) ||
-		onFallbackTarget(actx) ||
-		(o == limit.RateLimited && a.skipModelRateLimit(actx)) {
-		limitOutcome, limitWait = limit.Other, 0
+	if a.outsideLimit(actx, o, callErr) {
+		o, wait = limit.Other, 0
 	}
-	slot.Done(limitOutcome, limitWait)
+	slot.Done(o, wait)
 	if slot != nil {
 		// The limit when the call was admitted and around its outcome, as
 		// the limiter saw them: every change happens in a Done, so the
@@ -1470,8 +1479,19 @@ func (a *impl) admittedAttempt(ctx context.Context, ag *agent.Agent, prompt stri
 	if bill, ok := ctx.Value(billKey{}).(*atomic.Int64); ok && callErr == nil {
 		addBill(bill, sat(rec.in, rec.out))
 	}
+	if callErr == nil {
+		rec.model = a.answeredBy(actx)
+	}
 	stageOf(ctx).attempt(rec)
 	return out, callErr
+}
+
+// outsideLimit reports whether an attempt's outcome o says nothing about the
+// limit it was admitted under.
+func (a *impl) outsideLimit(ctx context.Context, o limit.Outcome, err error) bool {
+	return (a.activeFreePool(ctx) != nil && isFreeUpstreamStream429(err)) ||
+		(onFallbackTarget(ctx) && a.phaseLimiter(ctx) == nil) ||
+		(o == limit.RateLimited && a.skipModelRateLimit(ctx))
 }
 
 // beforeRetry says that call is tried again, waits for it, and reports
@@ -1715,6 +1735,22 @@ func (a *impl) finalError(err error) error {
 	return a.finalErrorFor(context.Background(), err)
 }
 
+// modelSetting and endpointSetting name what sets the model and the address
+// ctx's attempt went to, for an error that says what to change.
+func (a *impl) modelSetting(ctx context.Context) string {
+	if ma := modelAttemptOf(ctx); ma != nil && ma.target.phase != "" {
+		return "models." + ma.target.phase
+	}
+	return "OPENAI_MODEL"
+}
+
+func (a *impl) endpointSetting(ctx context.Context) string {
+	if ma := modelAttemptOf(ctx); ma != nil && ma.target.phase != "" {
+		return "models." + ma.target.phase
+	}
+	return a.urlEnv
+}
+
 func (a *impl) finalErrorFor(ctx context.Context, err error) error {
 	baseURL, model := a.activeEndpointModel(ctx)
 	// A request that never reached a server is not a request that needed
@@ -1723,13 +1759,13 @@ func (a *impl) finalErrorFor(ctx context.Context, err error) error {
 	// the wait before saying so, which is how a typo in the provider URL
 	// became a 30-second pause and a syscall.
 	if unreachable(err) {
-		return providerUnreachable(baseURL, a.urlEnv, err)
+		return providerUnreachable(baseURL, a.endpointSetting(ctx), err)
 	}
 	// A daily cap will not clear on a retry, only at the next UTC day;
 	// retrying it spent the whole doubling budget on a certain failure.
 	if strings.Contains(err.Error(), dailyLimitMarker) {
 		return fmt.Errorf("the provider's daily request limit for %s is reached; it resets at 00:00 UTC"+
-			" — add credits, set model_fallback, or set OPENAI_MODEL to a paid model: %w", tools.SafeModel(model), err)
+			" — add credits, set model_fallback, or set %s to a paid model: %w", tools.SafeModel(model), a.modelSetting(ctx), err)
 	}
 	// The same for a subscription's usage limit, which resets hours later.
 	if errors.Is(err, errSubscriptionLimit) {
@@ -1746,7 +1782,7 @@ func (a *impl) finalErrorFor(ctx context.Context, err error) error {
 			reason = apiErr.Message
 		}
 		if ma := modelAttemptOf(ctx); ma != nil && !ma.target.primary && ma.target.provider != "" {
-			return rejectedFallbackKey(ma.target.provider, ma.target.baseURL, ma.target.model, ma.target.apiKey, reason)
+			return rejectedFallbackKey(ma.target, reason)
 		}
 		return a.rejectedKey(reason)
 	}
@@ -1755,7 +1791,7 @@ func (a *impl) finalErrorFor(ctx context.Context, err error) error {
 	if _, ok := errors.AsType[*contextTooSmall](err); ok {
 		return err
 	}
-	if tooSmall := a.streamedContextRefusal(err); tooSmall != nil {
+	if tooSmall := a.streamedContextRefusal(ctx, err); tooSmall != nil {
 		return tooSmall
 	}
 	// A model that cannot call tools refuses every request that offers
@@ -2914,7 +2950,8 @@ type FollowUpQuery struct {
 // in; this call took 13 seconds and 4 thousand on the same findings. An answer
 // that does not parse is no follow-up, not a failed run.
 func (a *impl) FollowUps(ctx context.Context, prompt string) ([]FollowUpQuery, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "follow-up", a.model, a.phaseEffort(ctx, a.effort.FollowUp)))
+	ctx = withPhase(ctx, PhaseFollowUp)
+	a.log(fmt.Sprintf("%-10s  %s · %s", "follow-up", a.phaseModel(ctx), a.phaseEffort(ctx, a.effort.FollowUp)))
 	ctx, bill := withBill(ctx)
 	out, err := a.followUps(ctx, prompt)
 	if err != nil {
@@ -2975,7 +3012,8 @@ func followUpAsked(m map[string]any) []FollowUpQuery {
 }
 
 func (a *impl) Analyze(ctx context.Context, prompt string) (*Analysis, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "analyze", a.model, a.phaseEffort(ctx, a.effort.Analyze)))
+	ctx = withPhase(ctx, PhaseAnalyze)
+	a.log(fmt.Sprintf("%-10s  %s · %s", "analyze", a.phaseModel(ctx), a.phaseEffort(ctx, a.effort.Analyze)))
 	ctx, bill := withBill(ctx)
 	out, err := a.analyzer(ctx, prompt)
 	if err != nil {
@@ -2986,8 +3024,18 @@ func (a *impl) Analyze(ctx context.Context, prompt string) (*Analysis, error) {
 	return an, nil
 }
 
+// factCheckLabel opens a fact-check call's line: a recheck, which can go to
+// another model, is named apart.
+func factCheckLabel(ctx context.Context) string {
+	if ctx.Value(phaseKey{}) == PhaseRecheck {
+		return "recheck"
+	}
+	return "fact-check"
+}
+
 func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, error) {
-	a.log(withPart(ctx, fmt.Sprintf("%-10s  %s · %s", "fact-check", a.model, a.phaseEffort(ctx, a.effort.FactCheck))))
+	ctx = withPhase(ctx, PhaseFactCheck)
+	a.log(withPart(ctx, fmt.Sprintf("%-10s  %s · %s", factCheckLabel(ctx), a.phaseModel(ctx), a.phaseEffort(ctx, a.effort.FactCheck))))
 	// The prompt arrives fully composed: the caller is the only thing that
 	// knows the answer AND the findings the claims must be checked against.
 	ctx, bill := withBill(ctx)
@@ -3015,7 +3063,8 @@ func (a *impl) FactCheck(ctx context.Context, claims string) (*FactCheckResult, 
 }
 
 func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "summarize", a.model, a.phaseEffort(ctx, a.effort.Summarize)))
+	ctx = withPhase(ctx, PhaseSummarize)
+	a.log(fmt.Sprintf("%-10s  %s · %s", "summarize", a.phaseModel(ctx), a.phaseEffort(ctx, a.effort.Summarize)))
 	out, err := a.summarizer(ctx, prompt)
 	// A report cut off at the output limit is still most of a report, and it
 	// is prose: nothing repairs it into something it is not.
@@ -3031,7 +3080,8 @@ func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
 // instructions that ask for the answer from the findings, with no analysis or
 // fact-check to write it from.
 func (a *impl) Answer(ctx context.Context, prompt string) (*Summary, error) {
-	a.log(fmt.Sprintf("%-10s  %s · %s", "answer", a.model, a.phaseEffort(ctx, a.effort.Answer)))
+	ctx = withPhase(ctx, PhaseAnswer)
+	a.log(fmt.Sprintf("%-10s  %s · %s", "answer", a.phaseModel(ctx), a.phaseEffort(ctx, a.effort.Answer)))
 	out, err := a.answerer(ctx, prompt)
 	keptCutOff(ctx, err)
 	if err != nil && !errors.Is(err, errCutOff) {
@@ -3098,6 +3148,7 @@ const defaultSubTopicCount = 4
 
 // Plan implements the planning phase of the pipeline.
 func (a *impl) Plan(ctx context.Context, question string, b Breadth, reading []Clarification) (Outline, error) {
+	ctx = withPhase(ctx, PhasePlan)
 	// The search comes first so the line below is true when it shows: the
 	// deadline it names is the model call's, not the search's.
 	leads, err := a.planLeadsBlock(ctx, leadsFor(question, b, reading))
@@ -3106,7 +3157,7 @@ func (a *impl) Plan(ctx context.Context, question string, b Breadth, reading []C
 	}
 	// The deadline is part of the answer to "how long will this sit here":
 	// planning is one call with nothing on screen behind it.
-	a.log(fmt.Sprintf("asking %s for sub-topics (up to %s) · %s", a.model, roundDuration(a.timeout), a.phaseEffort(ctx, a.effort.Plan)))
+	a.log(fmt.Sprintf("asking %s for sub-topics (up to %s) · %s", a.phaseModel(ctx), roundDuration(a.timeout), a.phaseEffort(ctx, a.effort.Plan)))
 	prompt := planPrompt(question, b) + leads
 	if len(reading) > 0 {
 		prompt += ClarifiedBlock(reading) + readingAsk

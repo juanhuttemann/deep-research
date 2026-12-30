@@ -4,7 +4,8 @@ On every research run (`quick`, `standard`, or `deep`), drsh checks claims
 against the pages it read before writing the report. The same configured model
 writes the analysis, runs the check, and writes the report in separate calls
 (with `openrouter/free` or `model_fallback`, calls in one run can be answered
-by different models or providers).
+by different models or providers). To have another model check, set
+[`models.fact_check`](configuration.md#a-model-for-one-phase).
 
 - **Verified against stored text:** code checks that every quote backing a
   `supported` claim appears verbatim in the fetched page or retained search
@@ -25,10 +26,12 @@ GitHub Copilot's 55% claim, and the
 ## Steps in a fact-check
 
 When the analyzer extracts claims, drsh splits the check into up to eight
-parallel calls and applies code rules the model cannot override:
+parallel calls ([`fact_check_max_calls`](configuration.md#fewer-fact-check-calls)
+lowers that) and applies code rules the model cannot override:
 
 1. **Claims against cited pages (up to 4 calls).** Each call sees bounded
-   excerpts of the cited pages (up to 10,000 chars per page, 28,000 per call)
+   excerpts of the cited pages (up to 10,000 chars per page, 28,000 per call;
+   up to 48,000 per call when `fact_check_max_calls` puts more claims in each)
    and returns verdicts with exact quotes. To accept `supported`, code must
    locate every quote verbatim in the stored page, snippet, or recorded title
    (titles may back publication-identity claims only). If only quote matching
@@ -41,6 +44,10 @@ parallel calls and applies code rules the model cannot override:
    conflicts. A `contradicted` or `disputed` sweep verdict overrides
    `supported` only when code locates its quotes on a *different* fetched page
    than the one that backed `supported`.
+   With [`models.recheck`](configuration.md#a-second-opinion-on-contradictions)
+   set, one more call on that model judges the `contradicted` and `disputed`
+   claims again. Its verdict replaces the first; a claim it does not judge
+   becomes `insufficient` (`recheck_failed`).
 3. **Computed figures (in code).** Sums, shares, differences, and growth rates
    are evaluated by code, not the model. Code recalculates from `supported`
    input claims whose exact numbers appear in both the claim text and a located

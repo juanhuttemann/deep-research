@@ -12,8 +12,9 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/config"
 )
 
-// doctorReport is the document `drsh doctor --json` prints. Config and Budget
-// belong to the full doctor, Preview to --pdf.
+// doctorReport is the document `drsh doctor --json` prints. Config belongs to
+// the full doctor, Budget to it and to --only model when the settings change
+// it, Preview to --pdf.
 type doctorReport struct {
 	Config *doctorConfig `json:"config,omitempty"`
 	Checks []doctorCheck `json:"checks"`
@@ -100,15 +101,20 @@ func doctorProgress(cmd *cobra.Command) (progress func(string), stop func()) {
 }
 
 // finishChecks prints the checks of a doctor that runs one alone, as lines or
-// as the document, and fails when any is broken.
-func finishChecks(cmd *cobra.Command, checks []agent.Check) error {
+// as the document, with budget when it is not empty, and fails when any is
+// broken.
+func finishChecks(cmd *cobra.Command, checks []agent.Check, budget string) error {
 	r := newDoctorReport(checks)
+	r.Budget = budget
 	if doctorJSON(cmd) {
 		if err := printDoctorJSON(cmd.OutOrStdout(), r); err != nil {
 			return err
 		}
 	} else {
 		printChecks(cmd.OutOrStdout(), checks)
+		if budget != "" {
+			printBudget(cmd.OutOrStdout(), budget)
+		}
 	}
 	return problemsError(r.Problems)
 }

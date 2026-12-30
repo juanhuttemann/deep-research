@@ -1484,6 +1484,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		ChosenConcurrency: rs.Concurrency,
 		Effort:            rs.Effort,
 		OnConcurrency:     lower,
+		FactCheckMaxCalls: d.Config.FactCheckMaxCalls,
 		JSONL:             jsonl,
 		Quiet:             silent,
 		NoColor:           noColor || os.Getenv("NO_COLOR") != "",
@@ -2284,7 +2285,7 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error 
 	// Stopped before printing results so no spinner frame collides with stdout.
 	stop()
 	r := newDoctorReport(checks)
-	r.Config, r.Budget = conf, callBudget(d.Config.SearchEnabled())
+	r.Config, r.Budget = conf, callBudget(d.Config.SearchEnabled(), runCalls(d.Config))
 	r.Warnings += len(conf.Warnings)
 	if asJSON {
 		if err := printDoctorJSON(out, r); err != nil {
@@ -2293,7 +2294,7 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error 
 		return problemsError(r.Problems)
 	}
 	printChecks(out, checks)
-	fmt.Fprintf(out, "  budget   %s\n", r.Budget)
+	printBudget(out, r.Budget)
 	if err := problemsError(r.Problems); err != nil {
 		return err
 	}
@@ -2321,7 +2322,7 @@ func runSearchDoctor(cmd *cobra.Command, d Deps) error {
 	progress("checking search")
 	checks := agent.CheckSearch(cmd.Context(), d.Config.Config)
 	stop()
-	return finishChecks(cmd, checks)
+	return finishChecks(cmd, checks, "")
 }
 
 // doctorLoadError is how doctor ends on a configuration that does not load.
@@ -2348,13 +2349,14 @@ func doctorLoadError(cmd *cobra.Command, err error, images bool) error {
 }
 
 // runModelDoctor is doctor's model line alone (doctor --only model), with the
-// context line a local server's model gets.
+// context line a local server's model gets, and the budget where the phase
+// models or the fact-check's cap change it.
 func runModelDoctor(cmd *cobra.Command) error {
 	return aloneDoctor(cmd, "model", loadModelDeps, func(d Deps, progress func(string)) []agent.Check {
 		cfg := d.Config.Config
 		cfg.DoctorConcurrency = configuredConcurrency(d)
 		return agent.DiagnoseModel(cmd.Context(), cfg, progress)
-	})
+	}, changedBudget)
 }
 
 // runVisionDoctor is doctor's vision line alone (doctor --only vision): the
@@ -2363,7 +2365,7 @@ func runVisionDoctor(cmd *cobra.Command) error {
 	return aloneDoctor(cmd, "vision", loadModelDeps, func(d Deps, progress func(string)) []agent.Check {
 		progress("checking vision")
 		return []agent.Check{visionDoctor(cmd.Context(), d, true)}
-	})
+	}, nil)
 }
 
 // runScraperDoctor is doctor's lines about reading pages alone (doctor --only
@@ -2371,15 +2373,16 @@ func runVisionDoctor(cmd *cobra.Command) error {
 func runScraperDoctor(cmd *cobra.Command) error {
 	return aloneDoctor(cmd, "scraper", loadScraperDeps, func(d Deps, progress func(string)) []agent.Check {
 		return agent.DiagnoseScraper(cmd.Context(), d.Config.Config, progress)
-	})
+	}, nil)
 }
 
 // aloneDoctor runs a check on its own configuration, which load reads without
 // the keys the check does not need. One that does not load (an unknown
 // provider, a locked key the check does need) leaves nothing to ask, which is
 // the failure of the check called name as much as a service that does not
-// answer.
-func aloneDoctor(cmd *cobra.Command, name string, load func() (Deps, error), run func(Deps, func(string)) []agent.Check) error {
+// answer. budget, when given, is the request budget to show after the checks.
+func aloneDoctor(cmd *cobra.Command, name string, load func() (Deps, error), run func(Deps, func(string)) []agent.Check,
+	budget func(config.Config) string) error {
 	// Loaded before the spinner draws: a key command may prompt.
 	d, err := load()
 	if err != nil {
@@ -2387,12 +2390,16 @@ func aloneDoctor(cmd *cobra.Command, name string, load func() (Deps, error), run
 		if doctorJSON(cmd) {
 			return cmp.Or(printDoctorJSON(cmd.OutOrStdout(), unloadedReport(err, check)), problemsError(1))
 		}
-		return finishChecks(cmd, []agent.Check{check})
+		return finishChecks(cmd, []agent.Check{check}, "")
 	}
 	progress, stop := doctorProgress(cmd)
 	checks := run(d, progress)
 	stop()
-	return finishChecks(cmd, checks)
+	text := ""
+	if budget != nil {
+		text = budget(d.Config)
+	}
+	return finishChecks(cmd, checks, text)
 }
 
 // The start of the text doctor --pdf shows: enough to see whether the words
@@ -2510,15 +2517,34 @@ func configSource() string {
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
+// runCalls is the most model requests a checked run on c makes besides its
+// searches.
+func runCalls(c config.Config) int {
+	recheck := slices.ContainsFunc(c.PhaseModels, func(m agent.PhaseModel) bool { return m.Phase == agent.PhaseRecheck })
+	return ui.RunCalls(c.FactCheckMaxCalls, recheck)
+}
+
+// changedBudget is callBudget on c when its settings change what a run makes,
+// "" when they do not.
+func changedBudget(c config.Config) string {
+	calls := runCalls(c)
+	if calls == ui.MaxRunCalls {
+		return ""
+	}
+	return callBudget(c.SearchEnabled(), calls)
+}
+
+func printBudget(w io.Writer, budget string) { fmt.Fprintf(w, "  budget   %s\n", budget) }
+
 // callBudget is how many model requests one run spends per --mode tier, which
 // is what a free model's per-day cap is counted in. With web search every
-// checked tier makes the same calls (ui.MaxRunCalls) and one more for each
+// checked tier makes the same calls (runCalls) and one more for each
 // search that fails, whose URLs the model then suggests: that part is said
 // apart, since a run whose searches work spends none of it. With web search
 // off each search is a call, and a second replaces the pages that could not
 // be read, so they are in the figure. An instant run is one search and one
 // answer.
-func callBudget(webSearch bool) string {
+func callBudget(webSearch bool, calls int) string {
 	const more = "; retries, report images and more sub-topics add to it"
 	var names, extra, totals []string
 	for _, m := range ui.DepthModes {
@@ -2528,11 +2554,11 @@ func callBudget(webSearch bool) string {
 		}
 		names = append(names, m.Key)
 		extra = append(extra, strconv.Itoa(m.MaxSearches()))
-		totals = append(totals, fmt.Sprintf("%d in %s", ui.MaxRunCalls+2*m.MaxSearches(), m.Key))
+		totals = append(totals, fmt.Sprintf("%d in %s", calls+2*m.MaxSearches(), m.Key))
 	}
 	if webSearch {
 		return fmt.Sprintf("model requests per run: at most %d in %s, plus 1 per failed search (up to %s); 1 in instant, 2 if its search fails",
-			ui.MaxRunCalls, ui.JoinList(names, "and"), ui.JoinList(extra, "and")) + more
+			calls, ui.JoinList(names, "and"), ui.JoinList(extra, "and")) + more
 	}
 	return "model requests per run: at most " + ui.JoinList(totals, "and") + more + "; instant needs web search"
 }

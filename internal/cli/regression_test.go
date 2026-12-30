@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -634,7 +635,7 @@ func TestCallBudget(t *testing.T) {
 			"1 in instant, 2 if its search fails" + more,
 		false: "model requests per run: at most 35 in quick, 39 in standard and 47 in deep" + more + "; instant needs web search",
 	} {
-		if got := callBudget(webSearch); got != want {
+		if got := callBudget(webSearch, ui.MaxRunCalls); got != want {
 			t.Errorf("callBudget(%v) = %q\nwant %q", webSearch, got, want)
 		}
 	}
@@ -3085,7 +3086,7 @@ func TestServedReviewCountsTheImageCheckOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, c := reviewedCost(t, again); p.requests.Load() != 1 || c == nil || *c != *cost {
+	if _, c := reviewedCost(t, again); p.requests.Load() != 1 || c == nil || !reflect.DeepEqual(c, cost) {
 		t.Fatalf("a cached check: %d requests, cost %+v; want no request and %+v", p.requests.Load(), c, *cost)
 	}
 	if _, ok := again.(web.PlanSpent); ok {
@@ -3244,7 +3245,7 @@ func TestServedReviewEditsPastTheCapAfterTheImageCheck(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s=%s past the cap with vision cached: %v", edit[0], edit[1], err)
 		}
-		if _, c := reviewedCost(t, got); p.requests.Load() != 1 || c == nil || *c != *cost {
+		if _, c := reviewedCost(t, got); p.requests.Load() != 1 || c == nil || !reflect.DeepEqual(c, cost) {
 			t.Errorf("%s=%s: %d requests, cost %+v; want the probe's one request and %+v", edit[0], edit[1], p.requests.Load(), c, *cost)
 		}
 	}
@@ -3373,7 +3374,7 @@ func sameCost(t *testing.T, cost any, want *agent.StageStats) bool {
 	t.Helper()
 	b, _ := json.Marshal(cost)
 	var got agent.StageStats
-	return json.Unmarshal(b, &got) == nil && got == *want
+	return json.Unmarshal(b, &got) == nil && reflect.DeepEqual(got, *want)
 }
 
 // seeingStub is the stub assistant with the real one's vision: a run of a
