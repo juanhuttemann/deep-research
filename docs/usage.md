@@ -38,7 +38,8 @@ Before the brief, the planner:
 
 - fixes spelling, capitals and punctuation in the question word for word
   ("overalll" becomes "overall"); a fix that adds, drops or reorders words
-  is ignored. The brief shows what you typed.
+  is ignored. The terminal brief shows only the corrected question; the
+  plan's review in `drsh serve` also marks what you typed.
 - with web search on, searches the question as asked and for archived or
   discontinued projects, and asks GitHub (sending only the name) whether up
   to six repositories found are archived. It plans on current options unless
