@@ -32,6 +32,9 @@ export interface ResearchDetails {
 	// command that opens it, then the page's address.
 	watch?: string;
 	state?: RunState;
+	// effortNote is the bridge's word that effort "none" did not turn the
+	// model's thinking off, and the level it asked for instead.
+	effortNote?: string;
 	outcome?: OutcomeDetails;
 	// usage is what a run spent, shown on its card, when Pi does not count it
 	// itself: a /research run's, sent as a message, and any run's on drsh's
@@ -228,8 +231,10 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now(), o:
 	const time = d.started ? t.fg("muted", ` · ${clock(now - d.started)}`) : "";
 	const spin = d.started && o.spin !== false ? `${spinner(now, t)} ` : "";
 	lines.push(`${spin}${t.fg("accent", phase)}${s?.phaseDetail ? t.fg("muted", ` · ${s.phaseDetail}`) : ""}${time}`);
+	const effort = d.effortNote ? [t.fg("warning", `! ${d.effortNote}`)] : [];
+	// The first call can be made before drsh's first event.
 	if (!s) {
-		return lines;
+		return [...lines, ...effort];
 	}
 	// A view saved before calls had rows has none.
 	const calls = s.calls ?? [];
@@ -243,6 +248,7 @@ export function progressLines(d: ResearchDetails, t: Theme, now = Date.now(), o:
 		lines.push(t.fg("error", `! ${oneLine(e, 110)}`));
 	}
 	if (s.capNote) lines.push(t.fg("warning", `! ${s.capNote}`));
+	lines.push(...effort);
 	// Model calls first, as drsh's terminal and page show them.
 	for (const r of ["model", "search"]) {
 		const line = s.throttles?.[r];

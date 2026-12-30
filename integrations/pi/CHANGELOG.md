@@ -14,6 +14,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ### Fixed
 
+- `none` effort on a model that cannot turn thinking off, such as Gemini 3.1 Pro, now always asks for its lowest level, and the run's view and Pi's answer say which. Some providers were left at the model's default level.
 - A revisited page still shows which reader read it when the run saved it at `https://` and it was picked at `http://`, or the other way round.
 
 ## [0.35.2] - 2026-12-30

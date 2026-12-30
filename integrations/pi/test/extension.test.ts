@@ -3850,6 +3850,64 @@ for (const from of ["config", "call"] as const) test(`answered Pi research stops
 	}
 });
 
+// Read as a user has them at 80 columns, where the level, once named last,
+// was cut off both views.
+test("effort none on a model that cannot stop thinking names the level at 80 columns, and in the result", { skip: !existsSync(capDrsh) }, async () => {
+	const dir = tempDir("pi-dr-forced-");
+	await withEnv({
+		DEEP_RESEARCH_CONFIG_DIR: join(dir, "config"), DEEP_RESEARCH_DATA_FILE: join(dir, "history.jsonl"),
+		DEEP_RESEARCH_PI_RUNS: join(dir, "runs"), XDG_CACHE_HOME: join(dir, "cache"),
+		DEEP_RESEARCH_SEARCH_ENGINE: "off", SEARXNG_URL: "off",
+	}, async () => {
+		const f = await load(capDrsh);
+		const calls: Call[] = [];
+		const forced = { ...model, provider: "google", id: "gemini-3.1-pro-preview", thinkingLevelMap: { off: null, minimal: null } };
+		const answer = fakeStream(() => ({ text: JSON.stringify({ questions: [{ text: "Which workload?", options: ["HTTP requests", "WebSocket connections"] }] }) }), calls);
+		const modelRegistry = {
+			find: () => forced, hasConfiguredAuth: () => true, getAvailable: () => [forced],
+			// Slower than the view's tick, which an instant answer outran.
+			streamSimple: async function* (...a: Parameters<typeof answer>) {
+				await new Promise((r) => setTimeout(r, 400));
+				yield* answer(...a);
+			},
+		};
+		const note = "effort none asks for low: google/gemini-3.1-pro-preview always thinks";
+		const told = (text: string) => assert.ok(text.startsWith(`Tell the user about the model's thinking: ${note}.`), text);
+		const shows = (rows: string[], where: string) => assert.ok(rows.some((r) => r.trim() === `! ${note}`), `${where}: ${rows.join("\n")}`);
+
+		const tool = f.tools.get("deep_research")!;
+		const params = { question: "How do web servers compare?", model: "google/gemini-3.1-pro-preview", mode: "quick", clarify: "auto" };
+		const rows: string[] = [];
+		const row = (u: unknown) => void rows.push(...tool.renderResult!(u, { expanded: false }, plain).render(80));
+		const r = await tool.execute("1", { ...params, effort: "none" }, undefined, row, { ...f.ctx, modelRegistry });
+		assert.match(r.content[0].text, /Which workload\?/);
+		assert.equal(calls[0].options?.reasoning, "low");
+		told(r.content[0].text);
+		shows(rows, "the tool call's row");
+		const omitted = await tool.execute("2", params, undefined, undefined, { ...f.ctx, modelRegistry });
+		assert.doesNotMatch(omitted.content[0].text, /always thinks/);
+
+		// /research, stopped at its clarifying question.
+		const { ctx } = uiCtx(f, () => undefined);
+		Object.assign(ctx, { mode: "tui", model: forced, modelRegistry, sessionManager: { getBranch: () => [] } });
+		await f.handlers.get("session_start")!({}, ctx);
+		const widget: string[] = [];
+		ctx.ui.setWidget = (key: string, lines?: unknown) => {
+			if (key === "deep-research" && typeof lines === "function") widget.push(...lines(undefined, plain).render(80));
+		};
+		const keys = ["\r"];
+		ctx.ui.custom = <T>(factory: (tui: unknown, theme: Theme, kb: unknown, done: (r: T) => void) => { handleInput(d: string): void }) =>
+			new Promise<T>((resolve) => factory({ requestRender: () => {}, terminal: { rows: 40, columns: 80 } }, plain, getKeybindings(), resolve).handleInput(keys.shift() ?? "\x1b"));
+		const card = new Promise<{ content: string }>((resolve, reject) => {
+			f.pi.sendMessage = (m: unknown) => resolve(m as { content: string });
+			setTimeout(() => reject(new Error(`no card: ${f.notes.join("; ")}`)), 20_000).unref();
+		});
+		await f.commands.get("research")!.handler("--mode quick --clarify auto --effort none How do web servers compare?", ctx);
+		told((await card).content);
+		shows(widget, "the widget");
+	});
+});
+
 test("a run that starts without asking holds the slot: /research-stop stops it, and its plan goes with it", async () => {
 	await asking("big", { FAKE_HANG: "1" }, async (f) => {
 		const { ctx, seen } = uiCtx(f, () => "▶ Start");

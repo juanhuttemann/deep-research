@@ -18,6 +18,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - In `drsh serve`, deleting a run also unstages its pages from **revisit in next run**. If a staged page's run is gone or changed for another reason, the launch is refused before any model call and the start screen names the page to remove.
 - In `drsh serve`, a report no longer keeps a bare "see", "per" or "cf." after a semicolon and "and" or "or" when its claim ID is hidden: "(see [c2]; and see [c3]; or steam)" reads "(steam)" instead of "(see; or steam)".
 - On drsh.app, a docs search result or link for a heading its guide repeats, such as "Start the container" in Search and scraping, opens its own section instead of the first with that name. Links to the Search section of Getting started now open it too.
+- With a Pi model that cannot turn thinking off, such as Gemini 3.1 Pro, `none` effort now always asks for the model's lowest level, and the run's view and Pi's answer say which. Some providers were left at the model's default level.
 
 ## [0.96.0] - 2026-12-30
 

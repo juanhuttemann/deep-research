@@ -431,8 +431,12 @@ probe and its retry. The `analyze  <model> · effort …` lines, and the plannin
 With a Pi model, the bridge uses the session's thinking level for
 `default`. If session thinking is off, it starts from Pi's `medium` level.
 Pi adjusts that choice to the research model's supported levels. Explicit
-`none` keeps thinking off. The effort line describes the request from drsh
-to the bridge, so it can still show the provider's default.
+`none` keeps thinking off where the model allows it. Some models always
+think, such as Gemini 3.1 Pro: for `none`, Pi is then asked for the model's
+lowest level (`low` there), and the run's view and Pi's answer say which. The
+effort line describes the request from drsh to the bridge, so it can still
+show `none` or the provider's default; Pi's warning shows the level asked of
+the model.
 
 Some models in LM Studio can only turn thinking on or off, and LM Studio runs
 them with it on at any level but `none`. When LM Studio (0.4.0 or later, on

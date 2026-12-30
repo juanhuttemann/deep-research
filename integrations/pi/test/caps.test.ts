@@ -68,6 +68,13 @@ test("drsh's word that a dollar cap may not stop the run stays in the live view"
 	assert.ok(progressLines({ question: "q", stage: "run", state }, plain).includes(`! ${detail}`));
 });
 
+test("the level a model that cannot stop thinking runs at stays in the live view", () => {
+	const effortNote = "effort none asks for low: testprov/test-model always thinks";
+	const state = reduce(initialState(), { type: "phase", phase: "Research" });
+	assert.ok(progressLines({ question: "q", stage: "run", state, effortNote }, plain).includes(`! ${effortNote}`));
+	assert.ok(!progressLines({ question: "q", stage: "run", state }, plain).some((l) => l.includes("always thinks")));
+});
+
 test("a dollar cap holds only a model whose calls cost money Pi knows of", () => {
 	const at = (provider: string, input: number, tiers?: unknown) => ({ ...model, provider, cost: { input, output: input, cacheRead: 0, cacheWrite: 0, tiers } }) as typeof model;
 	const key: SignIns = { isUsingOAuth: () => false, getProvider: () => ({ auth: { oauth: { isSubscription: true } } }) };

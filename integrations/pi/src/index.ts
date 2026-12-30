@@ -749,6 +749,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		model: Model<Api> | undefined,
 		signal: AbortSignal | undefined,
 		f: (env: Record<string, string>) => Promise<T>,
+		onForced?: (note: string) => void,
 	): Promise<{ value: T; bridge?: Bridge }> {
 		if (!model) {
 			return { value: await f({}) };
@@ -758,6 +759,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			priced: hasPrice(model, ctx.modelRegistry),
 			session: pi.getThinkingLevel(),
 			signal,
+			onForced,
 			stream: (m, c, o) => ctx.modelRegistry.streamSimple(m, c, o),
 		});
 		try {
@@ -765,6 +767,26 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		} finally {
 			await bridge.close();
 		}
+	}
+
+	// effortNoted puts the bridge's word that effort "none" did not turn
+	// thinking off on the view as it comes, and at the head of the result.
+	function effortNoted(update: (d: ResearchDetails) => void) {
+		let note: string | undefined;
+		let last: ResearchDetails | undefined;
+		const send = (d: ResearchDetails) => {
+			last = d;
+			if (note) d.effortNote = note;
+			update(d);
+		};
+		return {
+			update: send,
+			onForced: (n: string) => {
+				note = n;
+				if (last) send(last);
+			},
+			tell: (text: string) => (note ? `Tell the user about the model's thinking: ${note}.\n\n${text}` : text),
+		};
 	}
 
 	// resumeModel is the model picked for the run that saved checkpoint, the
@@ -1014,17 +1036,19 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		const capped: Request = req.kind === "resume" ? { ...req, caps } : req;
 		const watch = { reports, searching: false };
 		if (ctx.hasUI) watched = watch;
-		const update = (d: ResearchDetails) => {
+		const effort = effortNoted((d) => {
 			if (d.stage === "run") watch.searching = true;
 			hooks.update(d);
-		};
+		});
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
-			research({ bin: bin(), settings: s, env: canWatch() ? { ...watchEnv, ...env } : env, signal, reports, model: label, req: capped, hooks: { ...hooks, update } }),
+			research({ bin: bin(), settings: s, env: canWatch() ? { ...watchEnv, ...env } : env, signal, reports, model: label, req: capped, hooks: { ...hooks, update: effort.update } }),
+			effort.onForced,
 		).finally(() => {
 			if (watched === watch) watched = undefined;
 		});
 		if (value.record && watch.searching) value.record.reports = reports;
 		if (value.record && Object.keys(caps).length) value.record.caps = caps;
+		value.text = effort.tell(value.text);
 		// The run did not have the limit the user may think it had.
 		const note = value.details.state?.capNote;
 		if (note) value.text = `Tell the user about their spending cap: ${note}.\n\n${value.text}`;
@@ -1609,9 +1633,12 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 	async function reshapeRun(ctx: ExtensionContext, r: Reshaping, signal: AbortSignal | undefined, update: (d: ResearchDetails) => void): Promise<{ result: Result; bridge?: Bridge }> {
 		const started = session;
 		const { model, label } = resolveModel(ctx, r.named);
+		const effort = effortNoted(update);
 		const { value, bridge } = await withEndpoint(ctx, model, signal, (env) =>
-			reshape({ bin: bin(), settings: r.shape, env, signal, run: r.run, values: r.values, model: label, update }),
+			reshape({ bin: bin(), settings: r.shape, env, signal, run: r.run, values: r.values, model: label, update: effort.update }),
+			effort.onForced,
 		);
+		value.text = effort.tell(value.text);
 		if (!bridge) value.details.usage = ownUsage(value.details);
 		if (started === session) remember(value.record);
 		return { result: value, bridge };

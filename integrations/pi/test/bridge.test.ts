@@ -14,7 +14,10 @@ import { savedReports } from "../src/reshape.ts";
 import { runPlain } from "../src/runner.ts";
 import type { Setting } from "../src/settings.ts";
 import { normalizeContext, type AssistantMessageEvent, type Model } from "@earendil-works/pi-ai";
+import { streamSimple as googleStream } from "@earendil-works/pi-ai/api/google-generative-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
+import { streamSimple as responsesStream } from "@earendil-works/pi-ai/api/openai-responses";
+import { getBuiltinModel } from "@earendil-works/pi-ai/providers/all";
 import { fakeStream, here, model, tempDir, usage, type Call } from "./helpers.ts";
 
 // drsh must run asynchronously: the bridge answering it is in this process,
@@ -82,6 +85,56 @@ test("a refused call is answered with its status before anything streams", async
 	} finally {
 		await b.close();
 	}
+});
+
+// levelsSent is what Pi's own provider puts in its request for each effort
+// drsh sends the bridge, and what the bridge says of it. The payload is
+// caught before it is sent, so there is no network.
+async function levelsSent(m: Model<any>, stream: (...a: any[]) => AsyncIterable<AssistantMessageEvent>, level: (payload: any) => unknown, session: "high" | "off", efforts: (string | undefined)[]) {
+	const sent: unknown[] = [];
+	const notes: string[] = [];
+	const b = await startBridge({
+		model: m,
+		session,
+		onForced: (n) => notes.push(n),
+		stream: (sm, c, o) =>
+			stream(sm, normalizeContext(c), {
+				...o,
+				apiKey: "test",
+				onPayload: (p: unknown) => {
+					sent.push(level(p));
+					throw new Error("caught before sending");
+				},
+			}),
+	});
+	try {
+		for (const reasoning_effort of efforts) {
+			const r = await post(b.baseURL, b.token, { messages: [{ role: "user", content: "q" }], reasoning_effort });
+			assert.match(await r.text(), /caught before sending/);
+		}
+	} finally {
+		await b.close();
+	}
+	return { sent, notes };
+}
+
+test("explicit none asks a model that cannot stop thinking for its lowest level, and says so once", async () => {
+	const pro = getBuiltinModel("google", "gemini-3.1-pro-preview");
+	const google = (p: any) => p.config.thinkingConfig?.thinkingLevel;
+	const none = await levelsSent(pro, googleStream, google, "high", [undefined, "none", "none"]);
+	assert.deepEqual(none.sent, ["HIGH", "LOW", "LOW"]);
+	assert.deepEqual(none.notes, ["effort none asks for low: google/gemini-3.1-pro-preview always thinks"]);
+	const omitted = await levelsSent(pro, googleStream, google, "off", [undefined, "low"]);
+	assert.deepEqual(omitted, { sent: ["MEDIUM", "LOW"], notes: [] }, "only an explicit none is told of");
+
+	// This provider leaves the effort out when off is not a level it has,
+	// which ran the model at its own default.
+	const gpt5 = await levelsSent(getBuiltinModel("openai", "gpt-5"), responsesStream, (p) => p.reasoning?.effort, "high", ["none"]);
+	assert.deepEqual(gpt5.sent, ["minimal"]);
+	assert.match(gpt5.notes[0], /^effort none asks for minimal: openai\/gpt-5 always thinks$/);
+
+	const flash = await levelsSent(getBuiltinModel("google", "gemini-2.5-flash"), googleStream, (p) => p.config.thinkingConfig?.thinkingBudget, "high", ["none"]);
+	assert.deepEqual(flash, { sent: [0], notes: [] }, "a model that can stop thinking still does");
 });
 
 // drsh is the built binary at the repo root, or DRSH_BIN. These run it
@@ -904,6 +957,17 @@ drshTest("research_reshape writes a run's report again on the bridge, in one cal
 		assert.equal(saved.reshaped_from.run, "ice/ice.json");
 		assert.equal(readFileSync(run, "utf8"), before, "the run is unchanged");
 		assert.match(r.content[0].text, /by erosion/);
+
+		// A model that cannot stop thinking: the agent is told what it ran at.
+		assert.doesNotMatch(r.content[0].text, /always thinks/);
+		const forced = await tools.get("research_reshape").execute("1", { run, effort: "none" }, undefined, undefined, { ...ctx, model: { ...model, thinkingLevelMap: { off: null, minimal: null } } });
+		assert.equal(calls.pop()?.options?.reasoning, "low");
+		const note = "effort none asks for low: testprov/test-model always thinks";
+		assert.ok(forced.content[0].text.startsWith(`Tell the user about the model's thinking: ${note}.\n\n`), forced.content[0].text);
+		assert.equal(forced.details.effortNote, note);
+		// The brief report is the session's last again, for the next step.
+		await reshape({ run, format: "brief", pages: 2, tables: "none", effort: "low" });
+		calls.pop();
 
 		// Nothing given keeps the run's own shape. Its report is now the last.
 		const again = await reshape({ words: 300 });

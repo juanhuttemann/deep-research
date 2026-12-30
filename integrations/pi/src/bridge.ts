@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { clampThinkingLevel, type ModelThinkingLevel } from "@earendil-works/pi-ai";
-import type { Api, AssistantMessageEvent, Context, Model, SimpleStreamOptions, Usage } from "@earendil-works/pi-ai";
+import type { Api, AssistantMessageEvent, Context, Model, SimpleStreamOptions, ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 import {
 	addUsage,
 	completion,
@@ -79,14 +79,32 @@ async function readBody(req: IncomingMessage): Promise<string> {
 }
 
 // priced says whether the costs Pi gives the model's calls are money spent
-// (hasPrice): drsh then holds the run to its dollar cap with them.
-export async function startBridge(o: { model: Model<Api>; stream: StreamFn; priced?: boolean; session?: ModelThinkingLevel; signal?: AbortSignal }): Promise<Bridge> {
+// (hasPrice): drsh then holds the run to its dollar cap with them. onForced
+// is called once, when a call first asks for effort "none" of a model that
+// cannot turn thinking off, with what is asked of it instead.
+export async function startBridge(o: { model: Model<Api>; stream: StreamFn; priced?: boolean; session?: ModelThinkingLevel; signal?: AbortSignal; onForced?: (note: string) => void }): Promise<Bridge> {
 	const token = randomBytes(24).toString("hex");
 	const modelName = `${o.model.provider}/${o.model.id}`;
 	// Pi can send "none" when reasoning is absent. Only supply a default
 	// for an omitted effort, leaving explicit "none" off.
 	const level = clampThinkingLevel(o.model, o.session && o.session !== "off" ? o.session : "medium");
 	const defaultReasoning = level === "off" ? undefined : level;
+	// Asked for no thinking, some of Pi's providers send such a model its
+	// lowest level and others leave it on its own default, which can be
+	// higher: the lowest is asked for by name, so what is said is what is sent.
+	const lowest = clampThinkingLevel(o.model, "off");
+	let forced = false;
+	const reasoningFor = (effort: string | undefined, asked: ThinkingLevel | undefined) => {
+		if (effort === undefined) return defaultReasoning;
+		if (effort !== "none" || lowest === "off") return asked;
+		if (!forced) {
+			forced = true;
+			// The level first: the live views cut a line to the terminal's
+			// width, and at the end it was what they cut.
+			o.onForced?.(`effort none asks for ${lowest}: ${modelName} always thinks`);
+		}
+		return lowest;
+	};
 	const usage = zeroUsage();
 	const bridge = { token, modelName, usage, calls: 0 } as Bridge;
 
@@ -113,7 +131,7 @@ export async function startBridge(o: { model: Model<Api>; stream: StreamFn; pric
 		bridge.calls++;
 		const stream = o.stream(o.model, context, {
 			signal: abort.signal,
-			reasoning: body.reasoning_effort === undefined ? defaultReasoning : options.reasoning,
+			reasoning: reasoningFor(body.reasoning_effort, options.reasoning),
 			toolChoice: options.toolChoice,
 			maxTokens: options.maxTokens,
 			temperature: options.temperature,
