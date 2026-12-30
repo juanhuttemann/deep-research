@@ -66,7 +66,7 @@ func markPointedJoins(parts []string, pair []int, drop []bool, from, to int) {
 		stop := sentenceStop(parts, pair, start, to)
 		for i, p := range phrases(parts, pair, start, stop) {
 			words := phraseWords(parts, p.parts)
-			_, last := pointerAt(parts, words, i > 0 || start == from)
+			_, last := pointerAt(parts, p, words, i > 0 || start == from)
 			if last < 0 {
 				continue
 			}
@@ -170,7 +170,7 @@ func unchain(parts []string, drop []bool, list []phrase, opens bool) []phrase {
 // and, across phrases, commas.
 func chained(parts []string, list []phrase, i int, opens bool) (last, word, next int) {
 	words := phraseWords(parts, list[i].parts)
-	at, ids := pointerAt(parts, words, opens)
+	at, ids := pointerAt(parts, list[i], words, opens)
 	if at < 0 {
 		return i, -1, -1
 	}
@@ -203,14 +203,26 @@ func chained(parts []string, list []phrase, i int, opens bool) (last, word, next
 	return i, -1, -1
 }
 
-// pointerAt is where a phrase's pointing word is, past any claim IDs that cite
-// what is before it, and where the IDs it points at start, as isPointer has
-// them; at is -1 where the phrase opens on no such word and an ID.
-func pointerAt(parts []string, words []int, opens bool) (at, ids int) {
+// opening is where the word that may point is among a phrase's words: past any
+// claim IDs that cite what is before it, and after a semicolon past the
+// conjunctions too, "; and see [c3]". After a comma a conjunction may join two
+// verbs, "They melt ice, and see [c2]", and stays the phrase's first word.
+func (p phrase) opening(parts []string, words []int) int {
+	if len(p.sep) > 0 && parts[p.sep[len(p.sep)-1]] == ";" {
+		return headText(parts, words)
+	}
 	n := 0
 	for n < len(words) && isBracketedID(parts[words[n]]) {
 		n++
 	}
+	return n
+}
+
+// pointerAt is where the pointing word of phrase p, whose words are given, is
+// (opening), and where the IDs it points at start, as isPointer has them; at is
+// -1 where the phrase opens on no such word and an ID.
+func pointerAt(parts []string, p phrase, words []int, opens bool) (at, ids int) {
+	n := p.opening(parts, words)
 	if n == len(words) {
 		return -1, -1
 	}
@@ -281,7 +293,7 @@ func pointers(parts []string, pair []int, drop []bool, list []phrase, opens, sen
 	whole = true
 	for i := 0; i < len(list); {
 		words := phraseWords(parts, list[i].parts)
-		if !isPointer(parts, pair, words, i > 0 || opens) {
+		if !isPointer(parts, pair, list[i], i > 0 || opens) {
 			whole = whole && onlyIDs(parts, words)
 			i++
 			continue
@@ -294,7 +306,7 @@ func pointers(parts []string, pair []int, drop []bool, list []phrase, opens, sen
 		for next < len(list) && comma(next) && listsIDs(parts, phraseWords(parts, list[next].parts)) {
 			next++
 		}
-		points := next == len(list) || !comma(next) || isPointer(parts, pair, phraseWords(parts, list[next].parts), true)
+		points := next == len(list) || !comma(next) || isPointer(parts, pair, list[next], true)
 		whole = whole && points
 		if !points {
 			markJoined(parts, drop, list[i:next+1], sentence && i == 0)
@@ -319,9 +331,9 @@ func pointers(parts []string, pair []int, drop []bool, list []phrase, opens, sen
 // prose, "(see [c2], per capita)", and is text as any.
 func markJoined(parts []string, drop []bool, list []phrase, opens bool) {
 	words, rest := phraseWords(parts, list[0].parts), phraseWords(parts, list[len(list)-1].parts)
-	word := slices.IndexFunc(words, func(i int) bool { return !isBracketedID(parts[i]) })
+	word := list[0].opening(parts, words)
 	n := conjunctions(parts, rest, 0)
-	if word < 0 || n == len(rest) {
+	if word == len(words) || n == len(rest) {
 		return
 	}
 	if n == 0 && opens {
@@ -385,15 +397,13 @@ func capitalized(part string) string {
 }
 
 // isPointer is whether a phrase is a pointing word and claim IDs in brackets,
-// past any that cite what is before it, "[c1] See [c2]". In small letters after
-// a full stop it opens no sentence, so that "Smith et al. see [c2]" keeps its
-// verb; and "CF." in capitals is an abbreviation at the end of a sentence.
-// Brackets that had only that are one too, "ice. (see [c2]). Steam".
-func isPointer(parts []string, pair []int, words []int, opens bool) bool {
-	n := 0
-	for n < len(words) && isBracketedID(parts[words[n]]) {
-		n++
-	}
+// past what may come before the word, "[c1] See [c2]" (opening). In small
+// letters after a full stop it opens no sentence, so that "Smith et al. see
+// [c2]" keeps its verb; and "CF." in capitals is an abbreviation at the end of a
+// sentence. Brackets that had only that are one too, "ice. (see [c2]). Steam".
+func isPointer(parts []string, pair []int, p phrase, opens bool) bool {
+	words := phraseWords(parts, p.parts)
+	n := p.opening(parts, words)
 	if n == len(words) {
 		return slices.ContainsFunc(words, func(i int) bool { return pair[i] > 0 })
 	}

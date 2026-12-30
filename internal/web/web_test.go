@@ -846,6 +846,16 @@ func TestCiteDropsClaimIDsAndNamesLinksLeftWithoutALabel(t *testing.T) {
 		{"See [c2]; [c3] and steam rises. See [c2]; and [c3] steam rises. See [c2]; [c3] to [c4] steam rises. See [c2]; and [c3](https://www.ice.example/a) melts.",
 			`<p>Steam rises. Steam rises. Steam rises. <a href="https://www.ice.example/a">ice.example</a> melts.</p>`},
 		{"- See [c2]; or steam\n- see [c2]; steam", "<ul>\n<li>Steam</li>\n<li>Steam</li>\n</ul>"},
+		// A conjunction between the semicolon and the word goes with it, or stays
+		// with it where it points at text too. Before any other word, and in code,
+		// it is as written.
+		{"x (see [c2]; and see [c3]; or steam) (see [c2]; and see [c3]) (ice; and see [c2]) (ice; and/or cf. [c2] and [c3]; steam) (ice; & per [c2], [c3]; or steam) (ice; [c1] and see [c2]).",
+			`<p>x (steam) (ice) (ice; steam) (ice; or steam) (ice).</p>`},
+		{"x (ice; and see [c2], steam) (ice; or cf. [c2] and steam) (ice; and see [c2], and see ice) (ice; and see ice [c2]) (ice; and we see [c2]) (ice; and CF [c2]).",
+			`<p>x (ice; and see steam) (ice; or cf. steam) (ice; and see ice) (ice; and see ice) (ice; and we see) (ice; and CF).</p>`},
+		{"x (see [c2]; **and see [c3]**; or steam) (see [c2];  \nand *see* [c3]; or steam). `(see [c2]; and see [c3]; or steam)`",
+			`<p>x (steam) (steam). <code>(see [c2]; and see [c3]; or steam)</code></p>`},
+		{"Ice melts; and see [c2]. See [c2]; and see [c3]. See [c2]; and see [c3]; and steam rises.", `<p>Ice melts. Steam rises.</p>`},
 		// With a comma alone it goes too where the word opens brackets or follows
 		// text; where it opens a sentence or list item, the comma is the
 		// sentence's and the word goes with it, the text after taking a capital.
