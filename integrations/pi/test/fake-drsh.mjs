@@ -182,7 +182,10 @@ if (args[0] === "audit") {
 // stdin closes. It logs its start and end with its pid, and each folder asked
 // for. FAKE_OPEN is what it answers: gone (no such run), late (none the first
 // time), headless (no browser), and by default the page, opened. FAKE_SERVE=
-// broken ends before it serves.
+// broken ends before it serves, and old is a drsh before 0.80.0, whose address
+// line does not name the report. Given a report and no --no-open, it logs the
+// browser it would open, as either does. FAKE_SERVE=lingers takes a while to
+// exit once stopped.
 if (args[0] === "serve") {
 	const log = (...what) => process.env.FAKE_LOG && appendFileSync(process.env.FAKE_LOG, JSON.stringify(what) + "\n");
 	if (process.env.FAKE_SERVE === "broken") {
@@ -205,12 +208,14 @@ if (args[0] === "serve") {
 	const ready = { url: `http://localhost:${server.address().port}` };
 	if (args.includes("--") && process.env.FAKE_SERVE !== "old") {
 		ready.url += "/?run=" + encodeURIComponent(basename(args.at(-1)));
-		ready.opened = process.env.FAKE_OPEN !== "headless";
+		ready.opened = !args.includes("--no-open") && process.env.FAKE_OPEN !== "headless";
 	}
+	if (args.includes("--") && !args.includes("--no-open")) log("browser", args.at(-1));
 	process.stdout.write(JSON.stringify(ready) + "\n");
 	process.stdin.resume();
 	await new Promise((r) => process.stdin.on("end", r));
 	log("stopped");
+	if (process.env.FAKE_SERVE === "lingers") await new Promise((r) => setTimeout(r, 500));
 	process.exit(0);
 }
 if (args[0] === "settings") {

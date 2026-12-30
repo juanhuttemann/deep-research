@@ -15,6 +15,9 @@ export const watchCommand = "/research-watch";
 // watchNeeds is the first drsh with a page for one run.
 export const watchNeeds = "0.77.0";
 
+// savedNeeds is the first drsh whose serve says which report it opened.
+export const savedNeeds = "0.80.0";
+
 const liveRuns = "DEEP_RESEARCH_LIVE_RUNS";
 
 // optedOut is whether the user's environment turns live_runs off, read as
@@ -53,6 +56,8 @@ const stopMs = 2_000;
 export class RunPages {
 	#serving: Serving | undefined;
 	#saved = new Set<Serving>();
+	// The drsh binaries found to open saved reports.
+	#opensSaved = new Set<string>();
 	#shown: { reports: string; url: string } | undefined;
 
 	get running(): boolean {
@@ -81,16 +86,30 @@ export class RunPages {
 	}
 
 	// Let drsh resolve the report's directory and name, including replays and
-	// links. Older versions return only the start screen's address.
-	async openSaved(bin: string, run: string): Promise<Opened> {
-		const serving = this.#start(bin, ["--", run]);
+	// links. Older versions return only the start screen's address, and open
+	// the browser all the same: on a page that dies with the server refused
+	// here. So the first server of a drsh is started with no browser, to see
+	// what it returns. Undefined when signal ended it meanwhile.
+	async openSaved(bin: string, run: string, signal: AbortSignal): Promise<Opened | undefined> {
+		if (!this.#opensSaved.has(bin)) {
+			const { serving } = await this.#serveSaved(bin, ["--no-open", "--", run]);
+			await this.#stop(serving);
+			this.#opensSaved.add(bin);
+			// Stopped meanwhile: the next server would outlive the stop.
+			if (signal.aborted) return undefined;
+		}
+		return (await this.#serveSaved(bin, ["--", run])).page;
+	}
+
+	async #serveSaved(bin: string, args: string[]): Promise<{ serving: Serving; page: Opened }> {
+		const serving = this.#start(bin, args);
 		this.#saved.add(serving);
 		const { url, opened } = await serving.ready;
 		if (typeof opened !== "boolean") {
 			await this.#stop(serving);
-			throw new Error("Opening saved reports needs a newer drsh: run `drsh update`");
+			throw new Error(`opening a saved report needs drsh ${savedNeeds} or newer: run \`drsh update\``);
 		}
-		return { url, opened };
+		return { serving, page: { url, opened } };
 	}
 
 	// Close every server's stdin, as Pi's own end would, and kill any that

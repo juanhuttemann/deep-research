@@ -114,13 +114,13 @@ test("a run going is opened on one server, which outlives it and ends with the s
 		await s.run("research-watch");
 		assert.match(s.last().text, /^Opened in the browser/);
 		assert.equal(s.logged("open")[1][4], reports, "the stopped run, the last one");
-		assert.equal(s.logged("serving").length, 2, "the live server and the saved report");
+		assert.equal(s.logged("serving").length, 3, "the live server, the check and the saved report");
 		assert.ok(alive(pid));
 		assert.ok(!JSON.stringify(s.entries).includes("?watch="), "the address is not saved with the run");
 
 		await s.handlers.get("session_shutdown")({}, s.ctx);
-		assert.equal(s.logged("stopped").length, 2);
-		assert.equal(alive(s.logged("serving")[1][1]), false);
+		assert.equal(s.logged("stopped").length, 3);
+		assert.equal(alive(s.logged("serving")[2][1]), false);
 		assert.equal(alive(pid), false);
 	} finally {
 		await s.end();
@@ -198,9 +198,9 @@ test("an expired live entry opens the session's saved report, and stop ends both
 		assert.match(s.last().text, /^Opened in the browser: .*\?run=run.json$/);
 		assert.equal(s.logged("open").length, 1);
 		const saved = s.entries.find((e) => e.customType === "deep-research-run").data.json;
-		assert.deepEqual(s.logged("serve")[1].slice(-2), ["--", saved]);
+		assert.deepEqual(s.logged("browser"), [["browser", saved]], "opened once");
 		await s.run("research-watch", "stop");
-		assert.equal(s.logged("stopped").length, 2);
+		assert.equal(s.logged("stopped").length, 3);
 		for (const [, pid] of s.logged("serving")) assert.equal(alive(pid), false);
 		process.env.FAKE_SERVE = "broken";
 		await s.run("research-watch");
@@ -228,27 +228,73 @@ test("the picker includes finished reports that cannot be reshaped, and closing 
 		};
 		await s.run("research-watch");
 		assert.match(s.last().text, /^No browser could be opened here\. Open .*\?run=earlier.json$/);
-		assert.deepEqual(s.logged("serve")[0].slice(-2), ["--", file]);
+		assert.deepEqual(s.logged("browser"), [["browser", file]]);
 		await s.run("research-watch", "stop");
 		s.ctx.ui.select = async () => undefined;
 		await s.run("research-watch");
-		assert.equal(s.logged("serving").length, 1);
+		assert.equal(s.logged("serving").length, 2);
 		s.entries.push({ type: "custom", customType: "deep-research-run", data: { json: join(dir, "deleted.json") } });
 		await s.handlers.get("session_tree")({}, s.ctx);
 		s.ctx.ui.select = async (_, rows) => rows[0];
 		await s.run("research-watch");
-		assert.deepEqual(s.logged("serve")[1].slice(-2), ["--", file]);
+		assert.deepEqual(s.logged("browser")[1], ["browser", file]);
 	} finally {
 		await s.end();
 	}
 });
 
-test("an older drsh's start screen is not reported as a saved report", async () => {
+// Pi closes the server of a drsh that does not name the report it opens: a
+// browser that drsh had opened was left on a dead page.
+test("an older drsh opens no browser on a saved report, and still watches a live run", async () => {
 	const s = await session({ FAKE_SERVE: "old" });
+	const refused = (servers: number) => {
+		assert.equal(s.last().level, "error");
+		assert.match(s.last().text, /needs drsh 0\.80\.0 or newer: run `drsh update`/);
+		assert.deepEqual(s.logged("browser"), []);
+		assert.equal(s.logged("serving").length, servers);
+	};
 	try {
 		await s.run("research-watch", "earlier.json");
-		assert.match(s.last().text, /drsh update/);
-		assert.equal(s.logged("stopped").length, 1);
+		refused(1);
+		assert.equal(alive(s.logged("serving")[0][1]), false);
+		await s.run("research", "--mode quick Is Go faster?");
+		await until("the run's end", () => s.sent.length);
+		await s.run("research-watch");
+		assert.match(s.last().text.replace("Opened in the browser: ", ""), page);
+		process.env.FAKE_OPEN = "gone";
+		await s.run("research-watch", "stop");
+		await s.run("research-watch");
+		refused(4);
+		assert.equal(alive(s.logged("serving")[3][1]), false, "the expired entry's report");
+	} finally {
+		delete process.env.FAKE_OPEN;
+		await s.end();
+	}
+});
+
+test("a saved report opens the browser once, and only the first is checked for", async () => {
+	const s = await session();
+	try {
+		await s.run("research-watch", "one.json");
+		assert.deepEqual(s.logged("browser"), [["browser", "one.json"]]);
+		assert.equal(s.logged("serving").length, 2);
+		await s.run("research-watch", "two.json");
+		assert.deepEqual(s.logged("browser").map((l) => l[1]), ["one.json", "two.json"]);
+		assert.equal(s.logged("serving").length, 3);
+	} finally {
+		await s.end();
+	}
+});
+
+test("a stop while drsh is checked for saved reports starts no server after it", async () => {
+	const s = await session({ FAKE_SERVE: "lingers" });
+	try {
+		const opening = s.run("research-watch", "one.json");
+		await until("the check's end", () => s.logged("stopped").length);
+		await s.run("research-watch", "stop");
+		await opening;
+		assert.equal(s.logged("serving").length, 1);
+		assert.deepEqual(s.logged("browser"), []);
 	} finally {
 		await s.end();
 	}

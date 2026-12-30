@@ -11,6 +11,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 ### Fixed
 
 - Listing saved runs with filters that match none now says so and names the filters, instead of saying there are no saved runs.
+- `/research-watch` on a saved report with `drsh` older than 0.80.0 no longer opens a browser tab that stops working at once; it says which version it needs.
 
 ## [0.35.3] - 2026-12-30
 

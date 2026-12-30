@@ -27,8 +27,8 @@ iex (irm https://drsh.app/install.ps1)
 It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
 pages again, 0.46.0 to refine a plan, 0.56.0 to reshape a report (0.66.0 by
 PDF pages), 0.58.0 to audit one, 0.63.0 to cap a run's spending, 0.76.0 to
-list saved runs or pick one from a list, and 0.77.0 to watch a run in the
-browser or filter an audit.
+list saved runs or pick one from a list, 0.77.0 to watch a run in the
+browser or filter an audit, and 0.80.0 to open a saved report there.
 
 ## Use
 
@@ -154,9 +154,7 @@ For this, drsh copies each run's question and progress events to
 that ended over a day ago. To turn the copy and the command off, start Pi with
 `DEEP_RESEARCH_LIVE_RUNS=false` in its environment; `live_runs: false` in
 drsh's `config.yaml` does not. Live watching needs drsh 0.77.0 or newer.
-Opening saved reports needs the version of drsh that returns the report URL
-and browser status from `serve --managed run.json`. Run `drsh update` if Pi
-reports an older version.
+Opening saved reports needs drsh 0.80.0 or newer.
 
 ## Spending caps
 

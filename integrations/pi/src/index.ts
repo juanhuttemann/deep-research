@@ -2758,7 +2758,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 			ctx.ui.notify(`Watching a run in the browser needs drsh ${watchNeeds} or newer: run \`drsh update\``, "warning");
 			return;
 		}
-		const page = run ? await pages.openSaved(bin(), run) : await watchLatest(ctx, signal);
+		const page = run ? await pages.openSaved(bin(), run, signal) : await watchLatest(ctx, signal);
 		if (!page || signal.aborted) return;
 		ctx.ui.notify(page.opened ? `Opened in the browser: ${page.url}` : `No browser could be opened here. Open ${page.url}`, "info");
 	}
@@ -2778,7 +2778,7 @@ export default function deepResearch(pi: ExtensionAPI, o: { installerBase?: stri
 		}
 		const last = lastReport?.json;
 		const saved = last && existsSync(last) ? last : await pickReport(ctx, signal, "watch");
-		if (saved && !signal.aborted) return pages.openSaved(bin(), saved);
+		if (saved && !signal.aborted) return pages.openSaved(bin(), saved, signal);
 	}
 
 	// openPage is the run's page. drsh registers a run a moment after its
