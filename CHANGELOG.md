@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-30
+
 - `drsh setup model --fallback nvidia,google-ai-studio` checks and saves your `model_fallback` backups in `config.yaml`, and `--fallback off` turns them off. The selected model and stored keys stay as they are.
 - `drsh setup search` can now replace a `search_fallback` written in `config.yaml` as a list with one engine per line.
 - `drsh config` shows where each `model_fallback` backup's key comes from, offline and without running a stored `!command` (`model.fallback_keys` in `--json`). A key variable that only a backup uses is no longer marked `(not used)`.

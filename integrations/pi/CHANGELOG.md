@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.35.2] - 2026-12-30
+
 ### Fixed
 
 - A dollar cap (`max_cost_usd`) now stops a run on one of Pi's models when Pi knows its price, counting the clarifying questions and the plan. It needs a `drsh` newer than 0.94.0; models with no price or paid by a subscription still get the warning, and the settings screen says why.
