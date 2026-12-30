@@ -53,7 +53,7 @@ starts for a quick lookup skips steps 1 and 2: see
    `/research` run above the editor. Esc stops a run Pi started,
    `/research-stop` any run; `/research-resume` continues it.
 
-   ![A research run in Pi: the three planned sub-topics searched, one follow-up search done and two running, and the searches, pages and sources so far](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
+   ![A research run in Pi: the four planned sub-topics searched, one follow-up search done and two running, then the searches, pages, sources and tokens so far with the estimated cost, and Watch in browser: /research-watch on the last line](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-research.png)
 
 4. **Result.** The card shows confidence, then previews up to three supported
    claims followed by up to three unconfirmed claims. The card breaks down insufficient claims by cause, including

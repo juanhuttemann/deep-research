@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- The README's screenshot of a run shows the estimated cost and the `/research-watch` line.
+
 ### Fixed
 
 - A revisited page still shows which reader read it when the run saved it at `https://` and it was picked at `http://`, or the other way round.
