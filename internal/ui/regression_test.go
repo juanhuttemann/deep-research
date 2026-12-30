@@ -9906,3 +9906,110 @@ func TestSearXNG404StopsThePlanningWithItsFix(t *testing.T) {
 		t.Errorf("the fallback was asked %d times", asked.Load())
 	}
 }
+
+// A page found at http and at https was two sources: analyzed twice, listed
+// twice in citations and in pages, one of the two "not cited".
+func TestAPageAtHTTPAndHTTPSIsOneSource(t *testing.T) {
+	const plain, secure = "http://tides.example/atlas", "https://tides.example/atlas"
+	findings := twoSchemes(plain, secure)
+	full := findings[1]
+	if m := mergeFindings(slices.Clone(findings)); len(m) != 2 || m[0].URL != plain || m[0].Content != full.Content || m[0].Reader != full.Reader {
+		t.Errorf("merged %+v, want the first address with the text read in full", m)
+	}
+	// A claim names the page as the list does, or the audit calls it unread.
+	if got := claimSources([]string{secure, plain}, findings, evidenceURLs(findings)); !slices.Equal(got, []string{plain}) {
+		t.Errorf("claim sources %v, want %s", got, plain)
+	}
+}
+
+// twoSchemes are a page's snippet at plain, its text at secure, and a page
+// of another server on the same host.
+func twoSchemes(plain, secure string) []agent.Finding {
+	snippet := agent.Finding{URL: plain, Title: "Atlas", Query: "tides", Status: "degraded", Content: "a snippet"}
+	full := agent.Finding{URL: secure, Title: "Atlas", Query: "atlas", Status: "ok", Content: "The tide turns twice a day.", Reader: "direct/1"}
+	other := agent.Finding{URL: "http://tides.example:8080/atlas", Title: "Port", Status: "ok", Content: "another server"}
+	return []agent.Finding{snippet, full, other}
+}
+
+// Findings can reach the export unmerged: a checkpoint an older drsh saved
+// holds both.
+func TestTheExportListsAPageAtHTTPAndHTTPSOnce(t *testing.T) {
+	const plain, secure = "http://tides.example/atlas", "https://tides.example/atlas"
+	findings := twoSchemes(plain, secure)
+	fc := &agent.FactCheckResult{Verdicts: []agent.Verdict{{Evidence: []agent.Evidence{{Source: secure, Quote: "The tide turns twice a day."}, {Source: "1", Quote: "The tide turns twice a day."}}}}}
+	m := BuildMeta(&agent.ResearchResult{Findings: findings, FactCheck: fc, Summary: &agent.Summary{Report: "See [Atlas](" + secure + ")."}}, nil, "", 0, 0)
+	if len(m.Citations) != 2 || len(m.Pages) != 2 {
+		t.Fatalf("citations %+v, pages %v, want one entry a page", m.Citations, m.Pages)
+	}
+	c := m.Citations[0]
+	if c.URL != plain || !c.Cited || c.Status != "ok" || c.Reader != "direct/1" || m.Pages[plain] != findings[1].Content {
+		t.Errorf("citation %+v with text %q", c, m.Pages[plain])
+	}
+	if m.Citations[1].Cited {
+		t.Errorf("another port's page is marked cited: %+v", m.Citations[1])
+	}
+	for _, p := range m.Passages {
+		if p.Page != plain || !p.Located {
+			t.Errorf("passage %+v, want it located in the page as listed", p)
+		}
+	}
+}
+
+// The report can link the address the run did not keep, and a link to one
+// page cites no page its address begins with.
+func TestAPageIsCitedByAWholeLinkAtEitherScheme(t *testing.T) {
+	for _, tc := range []struct {
+		found, body string
+		cited       bool
+	}{
+		{"http://tides.example/a_(b)", "[A](https://tides.example/a_(b))", true},
+		{"https://tides.example/a", "[A](http://tides.example/a)", true},
+		{"http://tides.example:80/a", "[A](https://tides.example/a)", true},
+		{"https://tides.example/a", "Bare: http://tides.example/a.", true},
+		{"https://tides.example/a", "<http://tides.example/a/>", true},
+		{"http://tides.example/a", "[B](https://tides.example/a/b)", false},
+		{"http://tides.example/a", "[B](http://tides.example/a/b)", false},
+		{"http://tides.example:8080/a", "[A](https://tides.example:8080/a)", false},
+	} {
+		cits := citations(&agent.ResearchResult{Findings: []agent.Finding{{URL: tc.found, Status: "ok"}}}, tc.body)
+		if len(cits) != 1 || cits[0].Cited != tc.cited {
+			t.Errorf("found %s, report %q: %+v, want cited %v", tc.found, tc.body, cits, tc.cited)
+		}
+	}
+}
+
+// A run saved while the two were two sources keeps both entries, each
+// cited by its own address.
+func TestASavedRunKeepsItsHTTPAndHTTPSEntries(t *testing.T) {
+	for _, tc := range []struct {
+		body          string
+		plain, secure bool
+	}{
+		{"[A](https://tides.example/a)", false, true},
+		{"[A](http://tides.example/a/)", true, false},
+		{"[A](http://tides.example/a) [A](https://tides.example/a/)", true, true},
+		{"[B](https://tides.example/a/b)", false, false},
+	} {
+		cits := []MetaCitation{{URL: "http://tides.example/a", Cited: true}, {URL: "https://tides.example/a", Cited: true}}
+		markCited(cits, tc.body)
+		if cits[0].Cited != tc.plain || cits[1].Cited != tc.secure {
+			t.Errorf("%s: %+v, want http %v and https %v", tc.body, cits, tc.plain, tc.secure)
+		}
+	}
+}
+
+// Such a run's two texts can differ: asked for one by its address, a
+// conversation read whichever the map gave first.
+func TestASavedPageIsReadByItsOwnAddress(t *testing.T) {
+	m := &Meta{Pages: map[string]string{"http://tides.example/a": "plain text", "https://tides.example/a": "secure text"}}
+	for range 20 {
+		for u, want := range m.Pages {
+			if got, ok := pageFor(m, u); !ok || got != want {
+				t.Fatalf("%s gave %q, want %q", u, got, want)
+			}
+		}
+	}
+	if _, ok := pageFor(m, "https://tides.example/a/"); !ok {
+		t.Error("a page asked for with a slash more was not found")
+	}
+}

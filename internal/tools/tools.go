@@ -351,6 +351,10 @@ type SearchResult struct {
 	// instance is the SearXNG instance that answered, so a result set that
 	// is all noise can be traced to it and the instance rested.
 	instance string
+	// other is the page's result under the other of http and https when the
+	// results held both (see dedupeResults): the page is ranked by the
+	// better of the two and read at the other's URL when its own fails.
+	other *SearchResult
 }
 
 // Searcher is a web search engine: SearXNG, degoog, OpenSERP, Exa, Tavily or Brave.
@@ -756,18 +760,45 @@ func readable(in []SearchResult) []SearchResult {
 }
 
 // dedupeResults keeps the first result for each distinct URL, in search order.
+// One found at both http and https keeps the second result beside it, as
+// only one of the two addresses may answer. Their words are left apart for
+// the ranking: one's title and the other's snippet, scored together, beat
+// pages that matched more on their own.
 func dedupeResults(in []SearchResult) []SearchResult {
-	seen := make(map[string]bool, len(in))
+	at := make(map[string]int, len(in))
 	out := make([]SearchResult, 0, len(in))
 	for _, r := range in {
 		key := CanonicalURL(r.URL)
-		if key == "" || seen[key] {
+		if key == "" {
 			continue
 		}
-		seen[key] = true
-		out = append(out, r)
+		i, seen := at[key]
+		if !seen {
+			at[key] = len(out)
+			out = append(out, r)
+			continue
+		}
+		if first := &out[i]; first.other == nil && overHTTP(first.URL) != overHTTP(r.URL) {
+			first.other = &r
+			first.Body = cmp.Or(first.Body, r.Body)
+		}
 	}
 	return out
+}
+
+// snippet is the result's own, else the one its page came with at the
+// other address.
+func (r SearchResult) snippet() string {
+	if strings.TrimSpace(r.Content) == "" && r.other != nil {
+		return r.other.Content
+	}
+	return r.Content
+}
+
+// overHTTP reports an http address.
+func overHTTP(raw string) bool {
+	scheme, _, ok := strings.Cut(strings.TrimSpace(raw), "://")
+	return ok && strings.EqualFold(scheme, "http")
 }
 
 // CanonicalURL is the identity a URL is deduplicated under: scheme and host
@@ -787,6 +818,12 @@ func dedupeResults(in []SearchResult) []SearchResult {
 // url.Parse files under Path: kept as written, the page it names had a
 // second identity, and a claim citing it lost its source. It is read as
 // https, the scheme the pages it names are fetched with nearly always.
+//
+// http on its default port is read as https too: a site serves one page at
+// both, and told apart its two addresses were two sources, analyzed and
+// cited twice. With a port of its own an address keeps its scheme, as the
+// two would be different servers. The result is an identity only: what is
+// fetched and linked is the address as found.
 func CanonicalURL(raw string) string {
 	raw = strings.TrimSpace(raw)
 	u, err := url.Parse(raw)
@@ -804,6 +841,9 @@ func CanonicalURL(raw string) string {
 	// keeps an IPv6 host's brackets.
 	if (u.Scheme == "http" && u.Port() == "80") || (u.Scheme == "https" && u.Port() == "443") {
 		u.Host = strings.TrimSuffix(u.Host, ":"+u.Port())
+	}
+	if u.Scheme == "http" && u.Port() == "" {
+		u.Scheme = "https"
 	}
 	u.Fragment = ""
 	u.Path = strings.TrimRight(u.Path, "/")
@@ -948,7 +988,7 @@ const EngineModel = "model"
 func (s *SearchTools) Read(ctx context.Context, query string, named []SearchResult) *SearchResults {
 	var pages []SearchResult
 	for _, r := range s.inScope(ctx, dedupeResults(readable(named))) {
-		pages = append(pages, SearchResult{Title: r.Title, URL: r.URL, Engine: EngineModel})
+		pages = append(pages, SearchResult{Title: r.Title, URL: r.URL, Engine: EngineModel, other: r.other})
 	}
 	scored := make([]ScoredResult, len(pages))
 	for i, r := range pages {
@@ -1238,9 +1278,35 @@ func (s *SearchTools) splitKnown(ranked []ScoredResult) (fresh []ScoredResult, k
 	return fresh, known
 }
 
-// body is the result's full text: the one the engine sent with it, else a
-// scrape.
+// body is the result's full text, read at its other address when its own
+// gives none, or too little to be a page's (minExtracted): the longer stays.
 func (s *SearchTools) body(ctx context.Context, r SearchResult) (*ScrapedContent, error) {
+	page, err := s.bodyAt(ctx, r)
+	got := 0
+	if err == nil {
+		if got = len(strings.TrimSpace(page.Content)); got == 0 {
+			err = errEmptyScrape
+		}
+	}
+	if got >= minExtracted || r.other == nil || ctx.Err() != nil {
+		return page, err
+	}
+	other := r
+	other.URL, other.Body = r.other.URL, r.other.Body
+	found, otherErr := s.bodyAt(ctx, other)
+	if otherErr != nil || len(strings.TrimSpace(found.Content)) <= got {
+		return page, err
+	}
+	// Its links are relative to where it was read. A copy: the scrape is
+	// shared with other searches.
+	read := *found
+	read.FinalURL = cmp.Or(read.FinalURL, other.URL)
+	return &read, nil
+}
+
+// bodyAt is the text at the result's URL: the one the engine sent with it,
+// else a scrape.
+func (s *SearchTools) bodyAt(ctx context.Context, r SearchResult) (*ScrapedContent, error) {
 	if strings.TrimSpace(r.Body) != "" {
 		return &ScrapedContent{URL: r.URL, Content: r.Body, Reader: r.Engine + "/search"}, nil
 	}
@@ -1285,7 +1351,7 @@ func holdToDomains(ctx context.Context, domains []string) context.Context {
 // while it still runs, joins the scrape's retry (see retryOf). A failure is
 // shared: the page failed, and asked again at once it would fail again.
 func (s *SearchTools) scrapeShared(ctx context.Context, url string) (*ScrapedContent, error) {
-	key := CanonicalURL(url)
+	key := flightKey(url)
 	s.flightsMu.Lock()
 	f, joined := s.flights[key]
 	if joined {
@@ -1309,6 +1375,16 @@ func (s *SearchTools) scrapeShared(ctx context.Context, url string) (*ScrapedCon
 		}
 		f, lead = s.retryOf(key, f)
 	}
+}
+
+// flightKey is what one scrape reads: the page, at http or at https. The two
+// are one source but two fetches, and one's failure is not the other's.
+func flightKey(url string) string {
+	key := CanonicalURL(url)
+	if rest, ok := strings.CutPrefix(key, "https://"); ok && overHTTP(url) {
+		return "http://" + rest
+	}
+	return key
 }
 
 // retryOf is the flight that scrapes again for those who waited on f, a
@@ -1375,7 +1451,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	if onStart, ok := ctx.Value(fetchStartKey{}).(func(string)); ok {
 		onStart(r.URL)
 	}
-	title, content, reader := r.Title, r.Content, ""
+	title, content, reader := r.Title, r.snippet(), ""
 	var links []PageLink
 	var imageLinks []string
 	signal := SourceSignal{URL: r.URL, Domain: DomainOf(r.URL), Status: "ok"}

@@ -47,6 +47,18 @@ func TestHTMLExtractionKeepsBodyLinks(t *testing.T) {
 	}
 }
 
+// A page linked at http and at https is one link, at the https address.
+func TestHTMLExtractionKeepsOneLinkForBothSchemes(t *testing.T) {
+	at, _ := url.Parse("https://docs.example/guide")
+	for _, hrefs := range [][2]string{{"http", "https"}, {"https", "http"}} {
+		body := fmt.Sprintf(`<main><p><a href="%s://ref.example/limits">Limits</a> and <a href="%s://ref.example/limits">again</a></p></main>`, hrefs[0], hrefs[1])
+		p, err := extractHTML(body, at)
+		if err != nil || len(p.Links) != 1 || p.Links[0].URL != "https://ref.example/limits" || p.Links[0].Text != "Limits" {
+			t.Errorf("%v: links %+v, %v", hrefs, p.Links, err)
+		}
+	}
+}
+
 func TestHTMLExtractionRetainsCommonsFileLinksSeparately(t *testing.T) {
 	at, _ := url.Parse("https://en.example/bridges")
 	body := `<main><p>See <a href="https://commons.wikimedia.org/wiki/File:Suspension_bridge.jpg">photo</a> and <a href="https://commons.wikimedia.org/wiki/File:Diagram.png#mediaviewer">diagram</a>.</p><p><a href="https://en.example/other.jpg">local image</a></p></main>`

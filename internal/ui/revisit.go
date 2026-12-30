@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -168,10 +169,11 @@ func (d *Driver) revisit(ctx context.Context, plan *Plan) ([]agent.Finding, erro
 	if len(plan.Revisit) == 0 || plan.Instant {
 		return nil, nil
 	}
-	outs, todo := d.revisitTodo(plan)
+	outs, todo, others := d.revisitTodo(plan)
 	d.emit(Event{Type: Info, Phase: "Research", Detail: fmt.Sprintf("revisiting %d of %d chosen %s first, within a share of %d of the run's %d pages",
 		len(todo), len(outs), plural(len(outs), "page", "pages"), revisitAllowance(plan), plan.MaxSources)})
 	dets, errs := d.readRevisits(ctx, plan, todo)
+	todo = d.readOthers(ctx, plan, todo, others, dets, errs)
 	for _, i := range todo {
 		if err := errs[i]; err != nil && !stoppedRead(err) && !errors.Is(err, agent.ErrNoReader) {
 			return nil, err
@@ -203,26 +205,59 @@ func stoppedRead(err error) bool {
 
 // revisitTodo is each chosen page's outcome so far and the ones to read:
 // a second choice of one page is a duplicate, and those past the allowance
-// are skipped.
-func (d *Driver) revisitTodo(plan *Plan) ([]RevisitOutcome, []int) {
+// are skipped. others is, for a page chosen at both http and https, the
+// second choice by the first, for readOthers.
+func (d *Driver) revisitTodo(plan *Plan) (outs []RevisitOutcome, todo []int, others map[int]int) {
 	allowed := revisitAllowance(plan)
-	outs := make([]RevisitOutcome, len(plan.Revisit))
-	seen := map[string]bool{}
-	var todo []int
+	outs = make([]RevisitOutcome, len(plan.Revisit))
+	others = map[int]int{}
+	seen := map[string]int{}
 	for i, v := range plan.Revisit {
 		outs[i] = RevisitOutcome{ID: v.ID, URL: v.URL, RunDate: v.RunDate}
 		key := tools.CanonicalURL(v.URL)
+		first, chosen := seen[key]
 		switch {
-		case seen[key]:
+		case chosen:
 			outs[i].Outcome = RevisitDuplicate
+			if _, has := others[first]; !has && schemeOf(v.URL) != schemeOf(plan.Revisit[first].URL) {
+				others[first] = i
+			}
 		case len(todo) >= allowed:
 			outs[i].Outcome = RevisitBudgetSkipped
 		default:
-			seen[key] = true
+			seen[key] = i
 			todo = append(todo, i)
 		}
 	}
-	return outs, todo
+	return outs, todo, others
+}
+
+// readOthers reads the second choice of each page chosen at both http and
+// https whose first gave no text: only one of the two may still answer. It
+// adds those reads to dets and errs, and returns todo with them. They take
+// no more of the budget, as a page that could not be read took none.
+func (d *Driver) readOthers(ctx context.Context, plan *Plan, todo []int, others map[int]int, dets []*agent.ResearchDetail, errs []error) []int {
+	var again []int
+	for _, first := range todo {
+		if i, ok := others[first]; ok && errs[first] == nil && !hasText(dets[first]) {
+			again = append(again, i)
+		}
+	}
+	if len(again) == 0 || ctx.Err() != nil {
+		return todo
+	}
+	more, moreErrs := d.readRevisits(ctx, plan, again)
+	for _, i := range again {
+		dets[i], errs[i] = more[i], moreErrs[i]
+	}
+	todo = append(todo, again...)
+	slices.Sort(todo)
+	return todo
+}
+
+// hasText reports a read that returned the page's text.
+func hasText(det *agent.ResearchDetail) bool {
+	return det != nil && len(det.Findings) > 0 && strings.TrimSpace(det.Findings[0].Content) != ""
 }
 
 // readRevisits reads the pages todo names, as many at once as sub-agents
@@ -284,7 +319,7 @@ func (d *Driver) settleRevisit(out *RevisitOutcome, v Revisit, det *agent.Resear
 	case err != nil:
 		out.Outcome, out.Code = RevisitUnreadable, "noreader"
 		return nil
-	case det == nil || len(det.Findings) == 0 || strings.TrimSpace(det.Findings[0].Content) == "":
+	case !hasText(det):
 		out.Outcome, out.Code = revisitFailure(sig), sig.Code
 		d.emit(Event{Type: Verify, URL: out.URL, Domain: sig.Domain, Status: "dropped", Code: sig.Code, Line: verifyLabel(sig)})
 		return nil

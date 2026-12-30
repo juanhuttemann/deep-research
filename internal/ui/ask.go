@@ -164,8 +164,13 @@ func SourceTools(m *Meta) []tool.Tool {
 // before the .json stored pages.
 const noPages = "This run saved no page text, only its report, claims and source list: answer from those."
 
-// pageFor is the stored text of url, matched as the run matched pages.
+// pageFor is the stored text of url, matched as the run matched pages. The
+// address as saved comes first: an older run can hold a page's http and
+// https texts apart.
 func pageFor(m *Meta, url string) (string, bool) {
+	if page, ok := m.Pages[url]; ok {
+		return page, true
+	}
 	want := tools.CanonicalURL(url)
 	for u, page := range m.Pages {
 		if tools.CanonicalURL(u) == want {

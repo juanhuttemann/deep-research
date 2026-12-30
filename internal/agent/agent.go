@@ -698,6 +698,10 @@ type ResearchResult struct {
 	// ran them: time, model calls, retries, 429s and tokens. Absent from
 	// older records. Tokens stays the run's total.
 	Stages []StageStats `json:"stages,omitempty"`
+	// SavedSources marks Findings as a saved run's source list, one entry
+	// each: a report written again from it lists them as they were saved,
+	// where a new run's are merged by page.
+	SavedSources bool `json:"-"`
 }
 
 type runFunc func(ctx context.Context, prompt string) (string, error)

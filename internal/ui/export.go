@@ -19,6 +19,8 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -318,6 +320,12 @@ func citedOnly(cits []MetaCitation) []MetaCitation {
 // citations is the deduplicated, URL-ordered citation list for a result, with
 // each entry marked according to whether the report body references it.
 //
+// A page found under two addresses that differ only as CanonicalURL ignores,
+// http and https say, is one entry under the first, cited when the body links
+// any of them.
+//
+// A saved run's sources (SavedSources) are listed as they were saved.
+//
 // A finding without a URL is listed under its title: it is counted as a
 // source, and leaving it out made "sources 5" arrive with a list of two.
 func citations(res *agent.ResearchResult, body string) []MetaCitation {
@@ -326,6 +334,9 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 	var cits []MetaCitation
 	for _, f := range res.Findings {
 		key := f.URL
+		if !res.SavedSources {
+			key = cmp.Or(tools.CanonicalURL(f.URL), f.URL)
+		}
 		if key == "" {
 			key = "title:" + f.Title
 		}
@@ -336,21 +347,81 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 		c := MetaCitation{
 			Query: f.Query, Title: f.Title, URL: f.URL,
 			Confidence: f.Confidence, Status: citationStatus(f), Domain: tools.DomainOf(f.URL),
-			// Every body contains the empty string: a URL-less finding was
-			// always "cited", which also defeated the cited-nothing fallback.
-			Cited:        f.URL != "" && strings.Contains(body, f.URL),
 			SearchEngine: f.SearchEngine,
 		}
 		// The status and reader are those of the text saved for the page,
 		// which pages holds: a page found twice could pair one finding's
 		// status with another's text.
-		if s, ok := saved[f.URL]; ok {
+		s, ok := saved[f.URL]
+		if res.SavedSources {
+			s, ok = f, fetched(f)
+		}
+		if ok {
 			c.Status, c.Reader = citationStatus(s), s.Reader
 		}
 		cits = append(cits, c)
 	}
+	markCited(cits, body)
 	sort.Slice(cits, func(i, j int) bool { return cits[i].URL < cits[j].URL })
 	return cits
+}
+
+// markCited marks the citations body links, each link's by its whole
+// address: a link to "/guide/limits" does not cite "/guide". The page's
+// http and https addresses are one citation, except in a run saved while
+// they were two sources: there a link cites the entry that has its address.
+func markCited(cits []MetaCitation, body string) {
+	byPage := map[string][]int{}
+	for i := range cits {
+		cits[i].Cited = false
+		if c := tools.CanonicalURL(cits[i].URL); c != "" {
+			byPage[c] = append(byPage[c], i)
+		}
+	}
+	for _, link := range linkTargets(body) {
+		if entries := byPage[tools.CanonicalURL(link)]; len(entries) > 0 {
+			cits[linkedEntry(cits, entries, link)].Cited = true
+		}
+	}
+}
+
+// linkedEntry is which of a page's entries link cites: the one with its
+// address, else with its scheme, else the first.
+func linkedEntry(cits []MetaCitation, entries []int, link string) int {
+	for _, same := range []func(url string) bool{
+		func(url string) bool { return url == link },
+		func(url string) bool { return schemeOf(url) == schemeOf(link) },
+	} {
+		if n := slices.IndexFunc(entries, func(i int) bool { return same(cits[i].URL) }); n >= 0 {
+			return entries[n]
+		}
+	}
+	return entries[0]
+}
+
+// schemeOf is url's scheme, in lower case.
+func schemeOf(url string) string {
+	scheme, _, _ := strings.Cut(url, "://")
+	return strings.ToLower(scheme)
+}
+
+// linkTargets are the addresses body links, bare ones included.
+func linkTargets(body string) []string {
+	src := []byte(body)
+	var out []string
+	_ = ast.Walk(markdownParser.Parse(text.NewReader(src)), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.Link:
+			out = append(out, linkDestination(n))
+		case *ast.AutoLink:
+			out = append(out, string(n.URL(src)))
+		}
+		return ast.WalkContinue, nil
+	})
+	return out
 }
 
 func splitCited(in []MetaCitation) (cited, retrieved []MetaCitation) {
@@ -715,8 +786,8 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 
 // passages collects the fetched pages and resolves every fact-check quote to
 // one of them, keeping exactly the pages fetchedPages keeps: like it, a
-// quote's page is the first saved one for its canonical URL
-// (savedByCanon), and a hostless URL is left out.
+// quote's page is the one saved for its canonical URL (savedByCanon), and a
+// hostless URL is left out.
 func passages(res *agent.ResearchResult) (map[string]string, []MetaPassage) {
 	pages := map[string]string{}
 	for u, f := range savedPages(res.Findings) {
@@ -741,37 +812,47 @@ func passages(res *agent.ResearchResult) (map[string]string, []MetaPassage) {
 	return pages, out
 }
 
-// savedPages is the finding whose text is saved for each page, by exact
-// URL: the first fetched one, unless a later one read the page in full
-// where it had a snippet, as mergeFindings keeps them. The page's text, its
-// status and its reader are all that one finding's.
-func savedPages(findings []agent.Finding) map[string]agent.Finding {
-	out := map[string]agent.Finding{}
+// pageAddresses is, per canonical URL, the address a page found under
+// several is listed under: the first found, as mergeFindings keeps it. Claims,
+// citations and saved pages all name a page by it, so each finds the others.
+// Not under "": a hostless URL ("/") canonicalises to it, and so does every
+// quote source that names no page, which it would then back.
+func pageAddresses(findings []agent.Finding) map[string]string {
+	out := map[string]string{}
 	for _, f := range findings {
-		if tools.CanonicalURL(f.URL) == "" || !fetched(f) {
-			continue
-		}
-		if old, seen := out[f.URL]; !seen || old.Status != "ok" && f.Status == "ok" {
-			out[f.URL] = f
+		if c := tools.CanonicalURL(f.URL); c != "" && out[c] == "" {
+			out[c] = f.URL
 		}
 	}
 	return out
 }
 
-// savedByCanon is, per canonical URL, the exact URL whose saved text a
-// quote naming the page is checked against: the first saved one in the
-// findings' order. The fact-check's governance and the export resolve
-// quotes by it, so both check the same text. Not under "": a hostless URL
-// ("/") canonicalises to it, and so does every quote source that names no
-// page, which it would then back.
-func savedByCanon(findings []agent.Finding) map[string]string {
-	saved := savedPages(findings)
-	out := map[string]string{}
+// savedPages is the finding whose text is saved for each page, by the page's
+// address (pageAddresses): the first fetched one, unless a later one read
+// the page in full where it had a snippet, as mergeFindings keeps them. The
+// page's text, its status and its reader are all that one finding's.
+func savedPages(findings []agent.Finding) map[string]agent.Finding {
+	addrs := pageAddresses(findings)
+	out := map[string]agent.Finding{}
 	for _, f := range findings {
-		c := tools.CanonicalURL(f.URL)
-		if _, ok := saved[f.URL]; ok && c != "" && out[c] == "" {
-			out[c] = f.URL
+		u := addrs[tools.CanonicalURL(f.URL)]
+		if u == "" || !fetched(f) {
+			continue
 		}
+		if old, seen := out[u]; !seen || old.Status != "ok" && f.Status == "ok" {
+			out[u] = f
+		}
+	}
+	return out
+}
+
+// savedByCanon is, per canonical URL, the address whose saved text a quote
+// naming the page is checked against. The fact-check's governance and the
+// export resolve quotes by it, so both check the same text.
+func savedByCanon(findings []agent.Finding) map[string]string {
+	out := map[string]string{}
+	for u := range savedPages(findings) {
+		out[tools.CanonicalURL(u)] = u
 	}
 	return out
 }

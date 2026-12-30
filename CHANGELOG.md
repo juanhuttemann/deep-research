@@ -13,6 +13,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `drsh setup model` checks each `model_fallback` backup before saving, with the free check of `drsh doctor --only model`. If one fails, you can check again, edit, save anyway or quit.
 - In Hebrew and Arabic numbered lists in the PDF, the period or parenthesis now stands between the number and the text. It was on the number's outer side.
 - Hebrew and Arabic lines copied from the PDF in MuPDF-based viewers stay on one line. They broke before a number, a bracket or a list item's text.
+- A page found at both its `http://` and `https://` addresses now counts as one source: it is analyzed once and has one entry in the report's citations and in the `.json`'s `citations` and `pages`. Runs already saved keep their entries.
+- `drsh kb` groups a page's `http://` and `https://` captures as one source, and `canonical_url` is the `https://` address for both. The search index is rebuilt once.
 
 ## [0.96.0] - 2026-12-30
 

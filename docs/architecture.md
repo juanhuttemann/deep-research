@@ -67,7 +67,9 @@ model's own words count as a source. With search turned off the same call
 supplies every page. There, a page that could not be fetched for a reason
 other than being gone keeps the model's description, marked `unverified`.
 
-The same page found twice is one source (`tools.CanonicalURL`). Once a page is
+The same page found twice is one source (`tools.CanonicalURL`), under the
+address found first. A trailing slash, a fragment, or `http` for `https` with no
+port of its own makes no other page. Once a page is
 cited with its full text, later searches skip it and read something else.
 
 Prompts carry excerpts, not whole pages. An excerpt is the set of passages

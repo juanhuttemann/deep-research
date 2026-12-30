@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- A revisited page still shows which reader read it when the run saved it at `https://` and it was picked at `http://`, or the other way round.
+
 ## [0.35.2] - 2026-12-30
 
 ### Fixed

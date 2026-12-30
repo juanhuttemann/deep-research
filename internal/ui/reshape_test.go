@@ -14,6 +14,7 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/compute"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // reportWriter is fakeAssistant recording the report call's prompt. With
@@ -294,6 +295,65 @@ func TestPickerTellsCtrlCFromEsc(t *testing.T) {
 		got := pickOptions(NewByteReader([]byte(tc.keys)), r, PickOptions{Rows: rows, NoFilter: true})
 		if got.OK || got.Stop != tc.stop {
 			t.Errorf("%s: got %+v, want OK false, Stop %v", tc.name, got, tc.stop)
+		}
+	}
+}
+
+// An older run kept a page at http and at https as two sources, and its
+// claims name either: merged in the reshaped .json, one claim lost its
+// source, and merged in the .md and PDF alone, they linked the address the
+// report did not.
+func TestReshapeKeepsAnOlderRunsHTTPAndHTTPSEntries(t *testing.T) {
+	const plain, secure = "http://twin.example/acme", "https://twin.example/acme"
+	path, m := reshapeRun(t, func(m *Meta) {
+		m.Citations = append(m.Citations,
+			MetaCitation{URL: plain, Title: "Twin", Status: "degraded"},
+			MetaCitation{URL: secure, Title: "Twin", Status: "ok", Reader: "direct/1"})
+		m.Pages[plain], m.Pages[secure] = "Acme is sold.", "Acme is sold twice."
+	})
+	w := &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\nAcme is fast [Twin](" + secure + ")."}}
+	got, res := reshapeTo(t, w, path, m, ReportSpec{Format: "brief", Words: 400, Tables: "none"})
+
+	want := slices.Clone(m.Citations)
+	for i := range want {
+		want[i].Cited, want[i].Domain = want[i].URL == secure, tools.DomainOf(want[i].URL)
+	}
+	slices.SortFunc(want, func(a, b MetaCitation) int { return strings.Compare(a.URL, b.URL) })
+	if !slices.Equal(got.Citations, want) {
+		t.Errorf("citations %+v, want them as saved with only the linked one cited: %+v", got.Citations, want)
+	}
+	md, err := os.ReadFile(res.MDPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(md), "## "+citationsHeading)
+	if !strings.Contains(list, "]("+secure+")") || strings.Contains(list, plain) {
+		t.Errorf("the .md lists another address than the report links:\n%s", list)
+	}
+	if again := MetaMarkdown(got); again != string(md) {
+		t.Errorf("exported again from the .json, the report changed:\n%s\nwas\n%s", again, md)
+	}
+}
+
+// Such a run's two texts can differ, and the report is written from both: a
+// quote that only the second holds was shown without its marks, as found in
+// no page. One neither holds still is.
+func TestReshapeFindsQuotesInBothOfAPagesSavedTexts(t *testing.T) {
+	const plain, secure = "http://twin.example/acme", "https://twin.example/acme"
+	const first, second = "Acme opened its first depot by the northern harbour", "Acme moved every depot inland after the spring floods"
+	const invented = "Acme will close all its depots before next winter"
+	path, m := reshapeRun(t, func(m *Meta) {
+		for u, text := range map[string]string{plain: first, secure: second} {
+			m.Citations = append(m.Citations, MetaCitation{URL: u, Title: "Twin", Status: "ok"})
+			m.Pages[u] = text + "."
+		}
+	})
+	link := func(quote, url string) string { return `"` + quote + `" [Twin](` + url + ")" }
+	w := &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\n" + link(first, plain) + ". " + link(second, secure) + ". " + link(invented, secure) + "."}}
+	got, _ := reshapeTo(t, w, path, m, ReportSpec{Format: "brief", Words: 400, Tables: "none"})
+	for quote, kept := range map[string]bool{first: true, second: true, invented: false} {
+		if !strings.Contains(got.Report, quote) || strings.Contains(got.Report, `"`+quote+`"`) != kept {
+			t.Errorf("%q in quotation marks: want %v in\n%s", quote, kept, got.Report)
 		}
 	}
 }

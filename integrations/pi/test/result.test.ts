@@ -347,6 +347,14 @@ test("a revisited page names its reader, and the two that could not be compared"
 	const old = say({ ...unknown, read_url: "https://ice.example/b" }, [{ url: "https://ice.example/b/", status: "ok", reader: "liteparse" }]);
 	assert.match(old, /a: read by liteparse, now at https:\/\/ice\.example\/b; not compared: the two reads are not both known to be by the built-in page reader$/m);
 	assert.doesNotMatch(old, /reader unknown/);
+	// drsh names no redirect from http to https: the two are one page.
+	for (const [read_url, url, found] of [
+		["http://ice.example/b", "https://ice.example/b", true],
+		["http://ice.example:8080/b", "https://ice.example:8080/b", false],
+	] as const) {
+		const text = say({ ...unknown, read_url }, [{ url, status: "ok", reader: "liteparse" }]);
+		assert.equal(text.includes("read by liteparse"), found, text);
+	}
 });
 
 test("an approved statement resting on one site or owner is said, as no fault", () => {

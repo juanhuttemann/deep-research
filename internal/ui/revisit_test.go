@@ -216,6 +216,49 @@ func TestRevisitsRedirectingToOnePageAreOneSource(t *testing.T) {
 	}
 }
 
+// A page chosen at both http and https is one page: the second address is
+// read only when the first gives no text, and the page counts once.
+func TestAPageChosenAtBothSchemesIsReadWhereItAnswers(t *testing.T) {
+	const plain, secure = "http://tides.example/a", "https://tides.example/a"
+	page := func(u string) agent.Finding {
+		return agent.Finding{URL: u, Title: "Tides", Content: "the tide at " + u}
+	}
+	for name, tc := range map[string]struct {
+		pages    map[string]agent.Finding
+		outcomes []string
+		read     []string
+		found    string
+	}{
+		"first answers": {map[string]agent.Finding{plain: page(plain), secure: page(secure)}, []string{RevisitRead, RevisitDuplicate}, []string{plain}, plain},
+		"first fails":   {map[string]agent.Finding{secure: page(secure)}, []string{RevisitGone, RevisitRead}, []string{plain, secure}, secure},
+		"neither":       {nil, []string{RevisitGone, RevisitGone}, []string{plain, secure}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			plan := newTestPlan("quick", []agent.SubTopic{{ID: "1", Name: "Flow"}})
+			// Room for one page beside the sub-topic's.
+			plan.MaxSources = 2
+			plan.Revisit = []Revisit{{ID: "a1.x", URL: plain}, {ID: "a1.y", URL: secure}}
+			fa := &revisitingAssistant{pages: tc.pages, codes: map[string]string{plain: "404", secure: "404"}}
+			d := NewDriver(fa, &MultiSink{}, nil, 1)
+			found, err := d.revisit(t.Context(), plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []string{d.Revisits()[0].Outcome, d.Revisits()[1].Outcome}
+			if !slices.Equal(got, tc.outcomes) || !slices.Equal(fa.read, tc.read) {
+				t.Errorf("outcomes %v after reading %v, want %v after %v", got, fa.read, tc.outcomes, tc.read)
+			}
+			var urls []string
+			for _, f := range found {
+				urls = append(urls, f.URL)
+			}
+			if strings.Join(urls, " ") != tc.found || (d.sources == 1) != (tc.found != "") {
+				t.Errorf("found %v, %d sources, want %q once", urls, d.sources, tc.found)
+			}
+		})
+	}
+}
+
 // A revisited page joins the run as a source like any other: its text is
 // the page as read now, its query the run's question, and a search that
 // finds it again adds its query to it. Two pages read take two slots of

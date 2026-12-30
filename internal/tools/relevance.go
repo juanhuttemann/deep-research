@@ -563,10 +563,26 @@ func rankByRelevanceMode(in []SearchResult, terms []string, anyPositive bool) (k
 	}
 	folded := foldAll(terms)
 	scored := make([]ScoredResult, len(in))
-	for i, r := range in {
-		score := relevance(folded, r.Title, r.Content)
+	scoreOf := func(r SearchResult) float64 {
 		if anyPositive {
-			score = mentionedShareWith(folded, fold(r.Title+" "+r.Content), containsInstantWord)
+			return mentionedShareWith(folded, fold(r.Title+" "+r.Content), containsInstantWord)
+		}
+		return relevance(folded, r.Title, r.Content)
+	}
+	for i, r := range in {
+		score := scoreOf(r)
+		// Engines describe one page each in its own words: judged by the
+		// first's alone, a page the second showed to be relevant was dropped.
+		// The words that won stay, as they are its text if no read succeeds;
+		// the others are kept beside them, for a winner without a snippet.
+		if r.other != nil {
+			if s := scoreOf(*r.other); s > score {
+				other := *r.other
+				score = s
+				r.Title, other.Title = other.Title, r.Title
+				r.Content, other.Content = other.Content, r.Content
+				r.other = &other
+			}
 		}
 		scored[i] = ScoredResult{SearchResult: r, Score: score}
 	}

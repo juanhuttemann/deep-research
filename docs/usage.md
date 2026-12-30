@@ -456,6 +456,9 @@ a configured Firecrawl, Exa or Tavily tries with caching off. Revisits
 share the page budget: at most `min(10, pages per sub-topic, pages −
 sub-topics)`.
 
+A page picked at both its `http://` and `https://` addresses is read once: the
+second address is tried only when the first gives no text.
+
 Each outcome is an `info` event with a `revisit` field (`id`, `url`,
 `read_url`, `run_date`, `outcome`, `code`, `text`, `text_reason`, `reader`,
 `saved_reader`) and a

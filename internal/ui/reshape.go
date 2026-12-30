@@ -60,6 +60,20 @@ func savedFactCheck(m *Meta) *agent.FactCheckResult {
 	return &fc
 }
 
+// savedTexts are the texts a rewritten report's quotes are looked for in:
+// every one the run saved, by its exact address. An older run kept a page's
+// http and https texts apart, and the report is written from both: held to
+// one of them (fetchedPages), a quote of the other lost its marks.
+func savedTexts(findings []agent.Finding) map[string]*pageText {
+	out := map[string]*pageText{}
+	for _, f := range findings {
+		if f.URL != "" && fetched(f) {
+			out[f.URL] = newPageTextWithTitle(f.Content, f.Title)
+		}
+	}
+	return out
+}
+
 // Reshape writes a saved run's report again in the shape spec, with the one
 // report call. The analysis and its verdicts stand as they were saved, the
 // confidence with them: nothing is searched, analyzed or checked again.
@@ -75,13 +89,16 @@ func (d *Driver) Reshape(ctx context.Context, m *Meta, spec ReportSpec) (*agent.
 	findings := m.savedFindings()
 	d.startTime, d.sources, d.domains = d.now(), m.Sources, m.Domains
 	budget := pageBudgetFor(plan, &analysis, fc, findings, savedImageSpaces(spec, d.capturedImages))
-	summary, err := d.writeReport(ctx, plan, &analysis, fc, findings, fetchedPages(findings), budget)
+	summary, err := d.writeReport(ctx, plan, &analysis, fc, findings, savedTexts(findings), budget)
 	if err != nil {
 		return nil, err
 	}
 	summary.Confidence = cmp.Or(m.Confidence, runConfidence(&analysis, fc, nil))
 	result := &agent.ResearchResult{Question: m.Question, Title: m.Title, Findings: findings, Analysis: &analysis,
-		FactCheck: fc, Summary: summary, Clarifications: m.Clarifications}
+		FactCheck: fc, Summary: summary, Clarifications: m.Clarifications,
+		// The saved claims name their sources as the saved list does: merged
+		// anew, a page an older run kept at both http and https lost one.
+		SavedSources: true}
 	if spec.Images {
 		result.Images = matchingImages(summary.Report, d.capturedImages, budget.imageLimit(spec))
 		result.Images.Planned = budget.images

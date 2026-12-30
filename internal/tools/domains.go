@@ -474,7 +474,7 @@ func (s *SearchTools) checkExtract(ctx context.Context, c DomainCheck, samples [
 		// A run keeps a page's snippet when it cannot read the page, scraper
 		// or not. Counting a snippet only without one meant configuring
 		// Firecrawl dropped every site it was refused on.
-		snippet = snippet || strings.TrimSpace(r.Content) != ""
+		snippet = snippet || strings.TrimSpace(r.snippet()) != ""
 	}
 	if snippet {
 		c.Status, c.Detail = DomainSnippetOnly, snippetDetail(c.engine, first, c.Chars)
@@ -562,7 +562,7 @@ func (s *SearchTools) Leads(ctx context.Context, query string, n int) ([]SearchR
 	for i := range res {
 		// Exa and Tavily send the page with the result; the planner is shown
 		// the snippet, and the cache need not keep the rest.
-		res[i].Body = ""
+		res[i].Content, res[i].Body = res[i].snippet(), ""
 	}
 	return res, nil
 }

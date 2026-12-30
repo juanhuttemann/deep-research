@@ -1009,3 +1009,16 @@ func TestSearchRanksCoverageBeforeBM25(t *testing.T) {
 		t.Fatalf("want full body match before partial title match, got %+v", res.Results)
 	}
 }
+
+// One page saved at http by one run and at https by another took two of the
+// results, each saying no other run had it.
+func TestSearchGroupsHTTPAndHTTPSCaptures(t *testing.T) {
+	root := t.TempDir()
+	text := "gneiss bands fold under pressure"
+	writeRun(t, filepath.Join(root, "a.json"), run("q1", day(1), text, "http://rock.example/gneiss"))
+	writeRun(t, filepath.Join(root, "b.json"), run("q2", day(2), text, "https://rock.example/gneiss"))
+	writeRun(t, filepath.Join(root, "c.json"), run("q3", day(3), text, "http://rock.example:8080/gneiss"))
+	if res := search(t, root, "gneiss", 10); len(res.Results) != 2 {
+		t.Errorf("%d results, want the page once and the other port's", len(res.Results))
+	}
+}

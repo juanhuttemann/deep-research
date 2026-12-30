@@ -38,7 +38,7 @@ function urlDisplay(u) {
   return x.host.replace(/^www\./, "") + seen(rest);
 }
 // canonicalURL is the address by which drsh knows a page: two that differ
-// only in it are one source (tools.CanonicalURL, whose rule this repeats;
+// only in it, or in http for https, are one source (tools.CanonicalURL, whose rule this repeats;
 // testdata/canonical-urls.json holds the two together). The browser's URL
 // parser is no help: it also resolves dots and rewrites queries, which Go
 // leaves as written.
@@ -53,7 +53,8 @@ function canonicalURL(raw) {
   if (!m || /[\x00-\x1f\x7f]/.test(u) || /%(?![0-9a-f]{2})/i.test(m[3] + (m[5] || ""))) return asWritten;
   const scheme = m[1].toLowerCase(), at = m[2].lastIndexOf("@");
   const user = canonicalUser(m[2].slice(0, at + 1)), host = canonicalHost(scheme, m[2].slice(at + 1));
-  return user === null || !host ? asWritten : scheme + "://" + user + host + canonicalPath(m[3]) + (m[4] || "");
+  const web = scheme === "http" && !/:\d+$/.test(host) ? "https" : scheme;
+  return user === null || !host ? asWritten : web + "://" + user + host + canonicalPath(m[3]) + (m[4] || "");
 }
 // Escapes are of bytes, one character each here, as one need not be UTF-8.
 const utf8Bytes = s => Array.from(new TextEncoder().encode(s), b => String.fromCharCode(b)).join("");

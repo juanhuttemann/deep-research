@@ -295,11 +295,13 @@ function readBy(citations: Citation[]): Pick<Digest, "readers" | "snippets"> {
 }
 
 // pageKey is a URL as drsh compares two (CanonicalURL, internal/tools): a
-// citation can differ from the revisit's URL by a slash or a fragment.
+// citation can differ from the revisit's URL by a slash, a fragment or http for
+// https (a port of its own keeps its scheme).
 function pageKey(url: string): string {
 	try {
 		const u = new URL(url);
 		u.hash = "";
+		if (u.protocol === "http:" && !u.port) u.protocol = "https:";
 		u.pathname = u.pathname.replace(/\/+$/, "");
 		return u.href;
 	} catch {

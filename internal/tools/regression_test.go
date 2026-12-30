@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"github.com/juanhuttemann/deep-research/internal/limit"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -357,11 +358,11 @@ func TestCancelledDiscoveryDoesNotPoisonLaterQueries(t *testing.T) {
 
 func TestCanonicalURLDoesNotCountDefaultPortsAsDifferentSources(t *testing.T) {
 	for _, tc := range []struct{ raw, want string }{
-		{"HTTP://EXAMPLE.COM:80/x", "http://example.com/x"},
+		{"HTTP://EXAMPLE.COM:80/x", "https://example.com/x"},
 		{"HTTPS://EXAMPLE.COM:443/x", "https://example.com/x"},
 		{"http://example.com:443/x", "http://example.com:443/x"},
 		{"https://example.com:8443/x", "https://example.com:8443/x"},
-		{"http://[2001:db8::1]:80/x", "http://[2001:db8::1]/x"},
+		{"http://[2001:db8::1]:80/x", "https://[2001:db8::1]/x"},
 		{"https://[2001:db8::1]:443/x", "https://[2001:db8::1]/x"},
 		{"https://[2001:db8::1]:8443/x", "https://[2001:db8::1]:8443/x"},
 	} {
@@ -2622,5 +2623,183 @@ func TestSettingStopNoteNamesTheEngineNotAsked(t *testing.T) {
 		if got := SettingStopNote(err); err == nil || (got == "") != (tc.want == "") || !strings.HasSuffix(got, tc.want) {
 			t.Errorf("%s: note %q for %v", name, got, err)
 		}
+	}
+}
+
+// schemeScraper reads only the addresses it holds text for.
+type schemeScraper struct {
+	mu    sync.Mutex
+	pages map[string]string
+	asked []string
+}
+
+func (*schemeScraper) Name() string { return "stub" }
+
+func (s *schemeScraper) ScrapeURL(_ context.Context, url string) (*ScrapedContent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.asked = append(s.asked, url)
+	text, ok := s.pages[url]
+	if !ok {
+		return nil, errors.New("connection refused")
+	}
+	return &ScrapedContent{URL: url, Content: text, Reader: "stub"}, nil
+}
+
+// A search returns a page at http and at https, one source: when only the
+// second address answers, the page is read there and not left a snippet.
+func TestSearchReadsAPageAtItsOtherScheme(t *testing.T) {
+	const plain, secure = "http://tides.example/atlas", "https://tides.example/atlas"
+	long := strings.Repeat("tides turn twice a day ", 20)
+	for name, tc := range map[string]struct {
+		pages  map[string]string
+		status string
+		text   string
+		asked  []string
+	}{
+		"first answers":  {map[string]string{plain: long, secure: long + "at https"}, "ok", long, []string{plain}},
+		"first is thin":  {map[string]string{plain: "tides moved", secure: long}, "ok", long, []string{plain, secure}},
+		"both are thin":  {map[string]string{plain: "tides moved", secure: "tides"}, "ok", "tides moved", []string{plain, secure}},
+		"first fails":    {map[string]string{secure: "tides, see [ports](/ports)"}, "ok", "tides, see [ports](/ports)", []string{plain, secure}},
+		"first is empty": {map[string]string{plain: " ", secure: "tides at https"}, "ok", "tides at https", []string{plain, secure}},
+		"neither":        {nil, "degraded", "tides snippet", []string{plain, secure}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newSearXNGServer(t, []map[string]any{
+				{"title": "Tides", "url": plain, "content": "", "engine": "a"},
+				{"title": "Tides", "url": secure, "content": "tides snippet", "engine": "b"},
+			})
+			st := newSearchTools(server.URL, "", time.Second)
+			scraper := &schemeScraper{pages: tc.pages}
+			st.Scraper = scraper
+			res, err := st.Search(t.Context(), "tides", []string{"tides"})
+			if err != nil || len(res.Findings) != 1 {
+				t.Fatalf("%+v, %v, want one finding", res, err)
+			}
+			f := res.Findings[0]
+			if f.URL != plain || f.Content != tc.text || res.Signals[0].Status != tc.status || !slices.Equal(scraper.asked, tc.asked) {
+				t.Errorf("%s: %q, %s, after asking %v", f.URL, f.Content, res.Signals[0].Status, scraper.asked)
+			}
+			if name == "first fails" && !slices.Equal(linkURLs(f.Links), []string{"https://tides.example/ports"}) {
+				t.Errorf("links %v, want them resolved where the page was read", linkURLs(f.Links))
+			}
+		})
+	}
+}
+
+// Two searches at once, one given the page at http and one at https: the
+// http scrape's failure is not the https one's.
+func TestAnHTTPScrapeIsNotSharedWithHTTPS(t *testing.T) {
+	if flightKey("http://tides.example/a/") == flightKey("https://tides.example/a") {
+		t.Error("one flight reads both addresses")
+	}
+	if flightKey("http://tides.example:80/a/") != flightKey("HTTP://tides.example/a") {
+		t.Error("one address took two flights")
+	}
+}
+
+// Two engines return a page at http and at https, each with its own snippet:
+// judged by the first's alone, a page the second showed to be on the
+// subject was dropped as off-topic without a read.
+func TestSearchRanksAPageByTheBetterOfItsTwoResults(t *testing.T) {
+	const plain, secure = "http://tides.example/atlas", "https://tides.example/atlas"
+	home := map[string]any{"title": "Atlas", "content": "Home", "engine": "a"}
+	about := map[string]any{"title": "Atlas of the coast", "content": "Tides in estuaries, by month", "engine": "b"}
+	titled := map[string]any{"title": "Tides and estuaries", "content": "", "engine": "b"}
+	at := func(u string, r map[string]any) map[string]any {
+		r = maps.Clone(r)
+		r["url"] = u
+		return r
+	}
+	terms := []string{"tides", "estuaries"}
+	for name, tc := range map[string]struct {
+		results []map[string]any
+		instant bool
+		pages   map[string]string
+		text    string
+	}{
+		"second is relevant":            {[]map[string]any{at(plain, home), at(secure, about)}, false, map[string]string{plain: "the page"}, "the page"},
+		"first is relevant":             {[]map[string]any{at(plain, about), at(secure, home)}, false, nil, "Tides in estuaries, by month"},
+		"second is relevant, no read":   {[]map[string]any{at(plain, home), at(secure, about)}, false, nil, "Tides in estuaries, by month"},
+		"second is only a title":        {[]map[string]any{at(plain, home), at(secure, titled)}, false, nil, "Home"},
+		"second is relevant, instantly": {[]map[string]any{at(plain, home), at(secure, about)}, true, map[string]string{secure: "the page"}, "the page"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := newSearchTools(newSearXNGServer(t, tc.results).URL, "", time.Second)
+			st.Scraper = &schemeScraper{pages: tc.pages}
+			ctx := t.Context()
+			if tc.instant {
+				ctx = WithAnyTermMatch(ctx)
+			}
+			res, err := st.Search(ctx, "tides estuaries", terms)
+			if err != nil || len(res.Findings) != 1 || len(res.Skipped) != 0 {
+				t.Fatalf("%+v, %v, want the page kept", res, err)
+			}
+			if f := res.Findings[0]; f.URL != plain || f.Content != tc.text {
+				t.Errorf("%s: %q, want %q at the first address", f.URL, f.Content, tc.text)
+			}
+		})
+	}
+	st := newSearchTools(newSearXNGServer(t, []map[string]any{at(plain, home), at(secure, home)}).URL, "", time.Second)
+	if res, err := st.Search(t.Context(), "tides estuaries", terms); err != nil || len(res.Findings) != 0 || len(res.Skipped) != 1 {
+		t.Errorf("%+v, %v, want a page neither result shows relevant skipped once", res, err)
+	}
+}
+
+// One result's title and the other's snippet matched a term each, and scored
+// together they took the budget's last place from a page that beat both.
+func TestAPagesTwoResultsAreScoredApart(t *testing.T) {
+	const plain, secure, rival = "http://tides.example/atlas", "https://tides.example/atlas", "https://rival.example/"
+	server := newSearXNGServer(t, []map[string]any{
+		{"title": "Tides", "url": plain, "content": "", "engine": "a"},
+		{"title": "Atlas", "url": secure, "content": "estuaries by month", "engine": "b"},
+		{"title": "Coast", "url": rival, "content": "tides, estuaries", "engine": "a"},
+	})
+	st := newSearchTools(server.URL, "", time.Second)
+	st.Scraper, st.MaxURLsPerQuery = &schemeScraper{}, 1
+	res, err := st.Search(t.Context(), "tides", []string{"tides", "estuaries", "moorings"})
+	if err != nil || len(res.Findings) != 1 || res.Findings[0].URL != rival {
+		t.Errorf("%+v, %v, want the one place given to %s", res, err, rival)
+	}
+}
+
+// The planner's leads are not ranked, and are shown the snippet either
+// address came with.
+func TestALeadTakesItsOtherAddresssSnippet(t *testing.T) {
+	server := newSearXNGServer(t, []map[string]any{
+		{"title": "Atlas", "url": "http://tides.example/atlas", "content": "", "engine": "a"},
+		{"title": "Atlas", "url": "https://tides.example/atlas", "content": "tides by month", "engine": "b"},
+	})
+	res, err := newSearchTools(server.URL, "", time.Second).Leads(t.Context(), "tides", 5)
+	if err != nil || len(res) != 1 || res[0].Content != "tides by month" {
+		t.Errorf("%+v, %v", res, err)
+	}
+}
+
+// The --domains check reads a page's two addresses as a run does: judged by
+// the first alone, a site a run could use stopped it before planning.
+func TestCheckDomainsUsesAPagesOtherAddress(t *testing.T) {
+	const plain, secure = "http://tides.example/atlas", "https://tides.example/atlas"
+	long := strings.Repeat("tides turn twice a day ", 20)
+	server := newSearXNGServer(t, []map[string]any{
+		{"title": "Atlas", "url": plain, "content": "", "engine": "a"},
+		{"title": "Atlas", "url": secure, "content": "tides by month", "engine": "b"},
+	})
+	for name, tc := range map[string]struct {
+		pages map[string]string
+		want  string
+	}{
+		"neither can be read":   {nil, DomainSnippetOnly},
+		"the second can":        {map[string]string{secure: long}, DomainOK},
+		"the first gives a bit": {map[string]string{plain: "moved", secure: long}, DomainOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st := newSearchTools(server.URL, "", time.Second)
+			st.Scraper = &schemeScraper{pages: tc.pages}
+			got := st.CheckDomains(t.Context(), []string{"tides.example"})[0]
+			if got.Status != tc.want || !got.Usable() || got.Pages != 1 {
+				t.Errorf("%+v, want %s from one page", got, tc.want)
+			}
+		})
 	}
 }

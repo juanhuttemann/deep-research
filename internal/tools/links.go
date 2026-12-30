@@ -81,12 +81,26 @@ func (s *linkSet) add(href, text, context string) {
 		s.seenImage[key] = true
 		s.imageLinks = append(s.imageLinks, target)
 	}
+	if s.seen[key] && u.Scheme == "https" {
+		s.preferHTTPS(key, target)
+	}
 	if len(s.links) >= maxPageLinks || key == s.self || s.seen[key] || notAPage(u) {
 		return
 	}
 	s.seen[key] = true
 	s.links = append(s.links, PageLink{URL: target, Text: clipLink(text, maxLinkTextChars),
 		Context: clipLink(context, maxLinkContextChar)})
+}
+
+// preferHTTPS gives the link kept for key the https address the page also
+// links it by: of the two, http is the one that may no longer answer.
+func (s *linkSet) preferHTTPS(key, target string) {
+	for i := range s.links {
+		if l := &s.links[i]; strings.HasPrefix(l.URL, "http://") && CanonicalURL(l.URL) == key {
+			l.URL = target
+			return
+		}
+	}
 }
 
 func commonsFileLink(u *url.URL) bool {

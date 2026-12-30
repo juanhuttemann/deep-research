@@ -544,9 +544,7 @@ func RevisedMarkdown(m *Meta, r Revision) string {
 	sb.WriteString("\n\n")
 	writeFactCheck(&sb, m.Analysis, true)
 	cits := slices.Clone(m.Citations)
-	for i := range cits {
-		cits[i].Cited = cits[i].URL != "" && strings.Contains(r.Report, cits[i].URL)
-	}
+	markCited(cits, r.Report)
 	writeCitations(&sb, citedOnly(cits))
 	return sb.String()
 }

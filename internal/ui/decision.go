@@ -84,12 +84,13 @@ func checkAnalysis(a *agent.Analysis, findings []agent.Finding) {
 // unverified, so they all count.
 func evidenceURLs(findings []agent.Finding) map[string]string {
 	retrieved := sourcesRetrieved(findings)
+	addrs := pageAddresses(findings)
 	out := map[string]string{}
 	for _, f := range findings {
 		// A URL with no host ("/", " ") canonicalises to "", the key every
 		// unresolvable source looks up: keyed, it would back them all.
 		if c := tools.CanonicalURL(f.URL); c != "" && (fetched(f) || !retrieved) {
-			out[c] = f.URL
+			out[c] = addrs[c]
 		}
 	}
 	return out

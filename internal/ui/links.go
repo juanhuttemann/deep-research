@@ -49,7 +49,7 @@ func (d *Driver) unreadLinks(findings []agent.Finding) []candidateLink {
 	have := map[string]bool{}
 	for _, f := range findings {
 		if f.Status == "ok" {
-			have[eitherScheme(f.URL)] = true
+			have[tools.CanonicalURL(f.URL)] = true
 		}
 	}
 	at := map[string]int{}
@@ -59,8 +59,8 @@ func (d *Driver) unreadLinks(findings []agent.Finding) []candidateLink {
 			continue
 		}
 		for _, l := range f.Links {
-			key := eitherScheme(l.URL)
-			if have[key] || d.haveInFull(l.URL) || d.haveInFull(key) || !d.readable(l.URL) {
+			key := tools.CanonicalURL(l.URL)
+			if have[key] || d.haveInFull(l.URL) || !d.readable(l.URL) {
 				continue
 			}
 			i, seen := at[key]
@@ -76,16 +76,6 @@ func (d *Driver) unreadLinks(findings []agent.Finding) []candidateLink {
 		}
 	}
 	return out
-}
-
-// eitherScheme is a link's identity among the candidates: pages link the
-// same paper over http and https, which took two of the offered places.
-func eitherScheme(url string) string {
-	key := tools.CanonicalURL(url)
-	if rest, ok := strings.CutPrefix(key, "http://"); ok {
-		return "https://" + rest
-	}
-	return key
 }
 
 func (d *Driver) readable(url string) bool {
