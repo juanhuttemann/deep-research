@@ -1215,6 +1215,13 @@ a locked password manager, the search and page steps still start on your saved
 settings; an engine whose own key is locked cannot be checked.
 
 - **Model**: any provider's model; a free check of the key and [the model](#the-model-line) follows.
+  `drsh setup model` alone then offers [backups](configuration.md#falling-back-to-another-model-provider)
+  (`model_fallback`): the providers whose key is stored or in the environment,
+  each with its default model or the one `config.yaml` names, and local Ollama
+  models. Space adds or removes one, numbered in the order they are tried;
+  Enter confirms; "no fallback" clears them. Backups you leave as they are are
+  not written again; one whose key is no longer stored is marked and not kept. A Claude model takes no backups, so the step is skipped,
+  and the review warns when a `model_fallback` would stop its runs.
 - **Web search**: public SearXNG (default), local SearXNG in Docker, your
   own SearXNG, your own degoog, your own OpenSERP, Exa, Tavily, Brave, or none
   (the model suggests URLs; see

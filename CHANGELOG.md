@@ -5,6 +5,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh setup model` now has a step for the `model_fallback` backups after the model: pick the providers with a stored key, or a local Ollama model, in the order to try them, or no fallback. The review shows them before anything is saved, and warns when a Claude model is picked while `model_fallback` is set.
 - Recent runs in `drsh serve` can be filtered by date: the last 24 hours, 7 days or 30 days, or custom dates. `GET /api/runs` takes `since` and `until` with the same dates, times and ages as `drsh list`.
 - `drsh config`, `drsh doctor` and `drsh setup model --fallback` no longer show the password of an address pasted as a `model_fallback` model when the part after a comma in it starts with a provider's name, as in `ollama:`. Such a list is now refused.
 - `drsh login --keep-model` no longer replaces the key a configured `model_fallback` backup uses, as a key for a second `ollama` address did. It refuses and saves nothing.

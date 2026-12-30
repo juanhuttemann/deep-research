@@ -97,7 +97,7 @@ const (
 	MarkStored = "✓ key stored"
 	MarkEnv    = "✓ key from your environment"
 	markNoKey  = "✓ no key: runs through Claude Code, billed to your plan"
-	markOllama = "✓ no key needed"
+	MarkOllama = "✓ no key needed"
 )
 
 // Model is the Bubble Tea model. Exported for tests that drive it with key
@@ -211,7 +211,7 @@ func (m Model) keyMark(p catalog.Provider) string {
 	case p.NoKey:
 		return markNoKey
 	case p.ID == catalog.Ollama:
-		return markOllama
+		return MarkOllama
 	case p.ID == catalog.Custom:
 		// The custom URL is not known yet: any stored key marks it.
 		if _, ok := m.opts.StoredEndpoint(p.ID); ok {

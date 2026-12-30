@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -226,6 +227,13 @@ func (s *Store) Set(provider string, c Credential) error {
 	}
 	s.creds[provider] = c
 	return s.save()
+}
+
+// With is s as Set would leave it, without saving anything.
+func (s *Store) With(provider string, c Credential) *Store {
+	creds := maps.Clone(s.creds)
+	creds[provider] = c
+	return &Store{dir: s.dir, creds: creds}
 }
 
 // Delete removes provider's key and saves the file. It reports whether there

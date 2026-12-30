@@ -27,6 +27,16 @@ type ModelFallbackDraft struct {
 // a key's command, and asks nothing of the network. The setting it replaces
 // may be one no run accepts.
 func DraftModelFallback(raw string) (ModelFallbackDraft, error) {
+	d, err := draftModelFallback(raw, NewPrimary{})
+	if err == nil && len(d.Names) == 0 && !isFallbackOff(raw) {
+		return ModelFallbackDraft{}, fmt.Errorf("--fallback names no model besides %s, which runs use now (off for none)", d.Primary)
+	}
+	return d, err
+}
+
+// draftModelFallback is DraftModelFallback behind p. Names is empty too when
+// raw names p alone.
+func draftModelFallback(raw string, p NewPrimary) (ModelFallbackDraft, error) {
 	dir, err := AuthDir()
 	if err != nil {
 		return ModelFallbackDraft{}, err
@@ -37,19 +47,17 @@ func DraftModelFallback(raw string) (ModelFallbackDraft, error) {
 	if err != nil && !off {
 		return ModelFallbackDraft{}, fmt.Errorf("the configuration does not load: %w", err)
 	}
+	cfg = p.on(cfg)
 	value := "off"
 	if !off {
 		value = parseModelFallbackRaw(raw)
-		if err := cfg.checkModelFallback(value); err != nil {
+		if err := cfg.checkModelFallback(value, p); err != nil {
 			return ModelFallbackDraft{}, err
 		}
 	}
 	d := ModelFallbackDraft{Primary: safeText(cfg.OpenAIModel), Overrides: cfg.modelFallbackOverrides(value)}
 	if !off {
 		d.Names = safeFallbackNames(resolvedFallbackNames(cfg, value))
-		if len(d.Names) == 0 {
-			return ModelFallbackDraft{}, fmt.Errorf("--fallback names no model besides %s, which runs use now (off for none)", d.Primary)
-		}
 	}
 	d.File, err = settingsFile(dir, [][2]string{{"model_fallback", value}}, true)
 	return d, err
@@ -57,7 +65,8 @@ func DraftModelFallback(raw string) (ModelFallbackDraft, error) {
 
 // checkModelFallback refuses a list a run on c would refuse, or one with a
 // backup that has no key, naming the --fallback flag it came from.
-func (c Config) checkModelFallback(list string) error {
+// The keys are the ones there will be once primary is saved.
+func (c Config) checkModelFallback(list string, primary NewPrimary) error {
 	const name = "name a provider whose key is stored; drsh login --keep-model stores one"
 	if list == "" {
 		return errors.New("--fallback names no provider (off for none): " + name)
@@ -69,6 +78,7 @@ func (c Config) checkModelFallback(list string) error {
 	if err != nil {
 		return err
 	}
+	store = primary.keys(store)
 	ps := catalog.Cached(catalog.CacheDir())
 	n := 0 // the entries before g
 	for _, g := range groupFallbacks(ps, list) {

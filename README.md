@@ -233,8 +233,9 @@ your Claude subscription through Claude Code,
 - **Backup providers (`model_fallback`):** to keep running past a daily cap,
   rate limit or outage, store keys for backup providers with
   `drsh login --keep-model` (for example free keys for `nvidia` or
-  `google-ai-studio`), which leaves your primary model as it is, and list
-  them in order with `drsh setup model --fallback nvidia,google-ai-studio`
+  `google-ai-studio`), which leaves your primary model as it is, and pick
+  them in order in `drsh setup model`, or script it with
+  `drsh setup model --fallback nvidia,google-ai-studio`
   ([details](docs/configuration.md#falling-back-to-another-model-provider)). Each key
   stays bound to its own endpoint.
 - **Paid APIs, subscriptions and local servers:** pick any paid provider, your

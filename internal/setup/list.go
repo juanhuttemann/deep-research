@@ -35,6 +35,9 @@ type list struct {
 	// plain lists are a handful of choices: no search box, and typing does
 	// nothing but move.
 	plain bool
+	// fixed lists have no search box either, but their rows are the
+	// searchable list's: one line each, wrapped when they do not fit.
+	fixed bool
 }
 
 // maxColumn is the widest a list's title column grows.
@@ -166,7 +169,7 @@ func (l list) update(msg tea.Msg) (list, tea.Cmd) {
 			return l, nil
 		}
 	}
-	if l.plain {
+	if l.plain || l.fixed {
 		return l, nil
 	}
 	before := l.filter.Value()
@@ -183,7 +186,7 @@ func (l list) update(msg tea.Msg) (list, tea.Cmd) {
 // terminal's size is known, draws every row on one line.
 func (l list) view(st styles, width int) string {
 	var b strings.Builder
-	if !l.plain {
+	if !l.plain && !l.fixed {
 		b.WriteString(l.filter.View())
 		b.WriteString("\n\n")
 	}

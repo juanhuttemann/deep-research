@@ -57,7 +57,7 @@ func setupCmd() *cobra.Command {
 func setupModelCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "model",
-		Short: "choose the model, or its backups with --fallback",
+		Short: "choose the model and its backups",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("fallback") {
@@ -127,6 +127,7 @@ func cmdContext(cmd *cobra.Command) context.Context {
 // the review is confirmed.
 type setupDraft struct {
 	model    setup.Result
+	backups  backupsDraft
 	services setup.Services
 	asked    sections
 }
@@ -214,6 +215,9 @@ func collect(ctx context.Context, st loginState, d setupDraft) (setupDraft, bool
 			return d, false, err
 		}
 		d.model = res
+		if d.backups, ok, err = collectBackups(ctx, d); err != nil || !ok {
+			return d, false, err
+		}
 	}
 	if d.asked.search || d.asked.scraper {
 		cur := currentServices(st)
@@ -409,6 +413,12 @@ func review(st loginState, d setupDraft, width int) string {
 		text, note := modelLine(st, d.model)
 		row("model", text, note)
 	}
+	if d.backups.asked {
+		text, note := backupsLine(d.backups)
+		row("fallback", text, note)
+	} else if d.backups.note != "" {
+		row("fallback", d.backups.note, "")
+	}
 	full, _ := settings(d.services)
 	if d.services.SearchAsked {
 		row("search", engineLine(d.services), "→ config.yaml")
@@ -432,6 +442,7 @@ func review(st loginState, d setupDraft, width int) string {
 	if d.model.Selection.Model != "" {
 		overrides = append(overrides, config.ModelOverrides(d.model.Selection)...)
 	}
+	overrides = append(overrides, d.backups.overrides...)
 	if d.services.Asked() {
 		overrides = append(overrides, config.SearchOverrides(full)...)
 	}
@@ -746,6 +757,14 @@ func saveSetup(out io.Writer, st loginState, d setupDraft) error {
 		}
 		cfgFile = &p
 	}
+	if d.backups.changed {
+		// Only setup model asks for backups, so there are no services above.
+		b, err := d.backups.from.Draft(d.backups.entries)
+		if err != nil {
+			return fmt.Errorf("nothing saved: %w", err)
+		}
+		cfgFile = &b.File
+	}
 	wrote, err := writeSetup(st, d, cfgFile)
 	for _, f := range wrote {
 		fmt.Fprintf(out, "saved %s\n", f)
@@ -865,20 +884,33 @@ func saveKeys(st loginState, d setupDraft) (saved int, err error) {
 	return saved, nil
 }
 
+// describeSaved is what a run now uses, and whether its model lacks a key.
+//
+// A model with no key was listed as ready beside two checked services,
+// with a run as the next step: the run then failed on its first call.
+// Only an OpenAI-compatible endpoint is known to need one here; Claude
+// may answer through the Claude Code sign-in, which this does not read.
+func describeSaved(d setupDraft) (s agent.Setup, noKey bool, err error) {
+	if d.backups.asked {
+		// Loading for a run would run the command behind each backup's key.
+		s, keyed, err := config.DescribeSetup()
+		return s, !keyed, err
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return s, false, err
+	}
+	return cfg.Describe(), cfg.Provider != "claude" && strings.TrimSpace(cfg.OpenAIAPIKey) == "", nil
+}
+
 // setupDone says what a run now uses, read back the way a run reads it, and
 // what is left to do.
 func setupDone(out io.Writer, st loginState, d setupDraft) {
-	cfg, err := config.Load()
+	s, noKey, err := describeSaved(d)
 	if err != nil {
 		fmt.Fprintf(out, "\nsaved, but the configuration does not load: %v\n", err)
 		return
 	}
-	s := cfg.Describe()
-	// A model with no key was listed as ready beside two checked services,
-	// with a run as the next step: the run then failed on its first call.
-	// Only an OpenAI-compatible endpoint is known to need one here; Claude
-	// may answer through the Claude Code sign-in, which this does not read.
-	noKey := cfg.Provider != "claude" && strings.TrimSpace(cfg.OpenAIAPIKey) == ""
 	unkeyed := ""
 	if noKey {
 		unkeyed = "   (no API key yet)"
