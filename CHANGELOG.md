@@ -7,6 +7,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 - `drsh setup model --fallback` checks each backup before saving, with the free check of `drsh doctor --only model`. If one fails it exits with an error and saves nothing; the new `--no-check` saves without checking.
 - The deep-research skill and `docs/usage.md` now say that `--plan-only` with images on can make one or two model requests for the vision check besides the planner's, and none once a pass is cached.
+- `docs/usage.md` now says that `drsh update` and `drsh update --check` print the status line first, and "What's new:" after it only when there is a newer release.
 
 ## [0.97.0] - 2026-12-30
 

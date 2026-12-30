@@ -1636,9 +1636,14 @@ drsh update --no-color  # plain text, no ANSI colour
 
 Replaces the binary with the latest GitHub release if newer, after checking
 it against `deep-research_checksums.txt` and its `--version`; on failure the
-old binary stays. Both print "What's new:" from the changelog, then one of
-`updated vX -> vY`, `update available: …`, `up to date (…)` or
-`latest release: …`.
+old binary stays.
+
+`drsh update` and `drsh update --check` first print one status line:
+`updated vX -> vY`, `update available: …`, `up to date (…)`,
+`vX is newer than the latest release vY`, or, for `--check` on a source
+build, `latest release: …`. When there is a newer release, "What's new:"
+follows with the changes since your version, unless the changelog could not
+be read.
 
 It needs write access to the binary's directory (`sudo drsh update` for
 `/usr/local/bin`). It refuses source builds (`--check` still works). On
