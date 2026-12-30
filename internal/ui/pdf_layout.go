@@ -733,20 +733,45 @@ func (l *pdfLayout) paragraph(b pdfBlock, left float64) {
 }
 
 // marker draws a list item's bullet or number in the indent beside box: on
-// its left, or on its right when the item is set flush right. There the
-// text starts to the marker's left, a step back for a reader, which adds no
-// space for the gap as it does rightwards: the marker's last glyph copies
-// out with one instead (withSpaceAfter).
+// its left, or on its right when the item is set flush right (rtlMarker).
 func (l *pdfLayout) marker(s string, box pdfBox, base, size float64) {
 	refs := pdfResolveText(s, fontRegular)
 	x := box.left - 4 - pdfRefsWidth(refs, size)
 	if box.alignRight {
 		x = box.right + 4
-		if spaced, ok := withSpaceAfter(refs, fontRegular); ok {
-			refs = spaced
-		}
+		refs = rtlMarker(s)
 	}
 	l.page.glyphs(x, base, fontRegular, size, pdfInk, refs)
+}
+
+// rtlMarker is a right-to-left item's marker in display order: a number's
+// period or parenthesis stands on its left, between it and the text. The
+// text starts to the marker's left, a step back for a reader, which adds no
+// space for the gap as it does rightwards: the marker's last glyph copies
+// out with one instead (withSpaceAfter). A step back inside the marker, its
+// number drawn before its punctuation, made MuPDF copy them on two lines.
+// So it is drawn left to right, each glyph copying out as the character at
+// its place in the marker as written: ".1" as "1", then ". ". Each is a copy
+// of the glyph kept for that text (ttFont.alias): the glyph itself, copying
+// out as many characters, would embed the face again and again
+// (ttVariants).
+func rtlMarker(s string) []pdfGlyphRef {
+	var refs []pdfGlyphRef
+	for _, pc := range pdfBidiPieces([]pdfSeg{{text: s, font: fontRegular}}, true) {
+		refs = append(refs, pc.refs...)
+	}
+	spaced, ok := withSpaceAfter(refs, fontRegular)
+	if !ok {
+		return refs
+	}
+	for i, r := range []rune(s) {
+		g := &spaced[i]
+		g.copied = r
+		if gid, ok := g.tt.alias(g.gid, g.copyText()); ok {
+			g.gid = gid
+		}
+	}
+	return spaced
 }
 
 // pdfBox is the room a line is set in, and its direction.

@@ -8162,6 +8162,71 @@ func TestPDFRightToLeftListMarkerCopiesWithSpace(t *testing.T) {
 	}
 }
 
+// A right-to-left item's number was drawn left to right, its period or
+// parenthesis at the outer edge, away from the text. It now stands on the
+// number's left, between it and the text, the parenthesis mirrored. The
+// marker's strings follow on rightwards, copying out as written: MuPDF
+// copied a number drawn before the punctuation on its left as two lines.
+func TestPDFRightToLeftListNumberPunctuationFacesText(t *testing.T) {
+	withFallbackFonts(t, nil, nil)
+	for marker, drawn := range map[string]string{"1.": ".1", "10)": "(10", "11.": ".11", "100.": ".100", "•": "•"} {
+		var got strings.Builder
+		refs := rtlMarker(marker)
+		for _, g := range refs {
+			got.WriteRune(g.r)
+		}
+		if got.String() != drawn {
+			t.Errorf("marker %q drawn %q, want %q", marker, got.String(), drawn)
+		}
+		if got, want := pdfRefsWidth(refs, 10), pdfWidth(marker, fontRegular, 10); got != want {
+			t.Errorf("marker %q is %v wide, want %v", marker, got, want)
+		}
+
+		want := marker + " שלום"
+		pdf := buildReportPDF(strings.Replace(want, "•", "-", 1)+"\n", "", nil)
+		if text := pdfReaderText(t, pdf); !strings.Contains(text, want) {
+			t.Errorf("MuPDF text lacks %q:\n%q", want, text)
+		}
+		if text := pdfjsText(t, pdf); !strings.Contains(text, want) {
+			t.Errorf("pdf.js text lacks %q:\n%q", want, text)
+		}
+
+		l := &pdfLayout{}
+		l.newPage()
+		l.block(pdfBlock{kind: blockPara, indent: 1, marker: marker, runs: []pdfRun{{text: "שלום"}}})
+		xs := tmXs(t, l.page.ops.String())
+		if len(xs) < 2 {
+			t.Fatalf("marker %q: strings at %v, want the marker and the text", marker, xs)
+		}
+		text := xs[len(xs)-1]
+		xs = xs[:len(xs)-1]
+		if want := pdfRound(pdfPageWidth - pdfMargin - pdfIndentStep + 4); xs[0] != want || !slices.IsSorted(xs) || text >= xs[0] {
+			t.Errorf("marker %q drawn at %v and its text at %v, want the marker rightwards from %v and the text on its left", marker, xs, text, want)
+		}
+	}
+}
+
+// The numbers of a right-to-left list copy out as written from glyphs drawn
+// in another order. Giving each number a font resource for that embedded the
+// face once per number, 90 times for a list of 100.
+func TestPDFRightToLeftListNumbersShareOneFont(t *testing.T) {
+	withFallbackFonts(t, nil, nil)
+	var src strings.Builder
+	for i := 1; i <= 100; i++ {
+		fmt.Fprintf(&src, "%d. שלום\n", i)
+	}
+	pdf := buildReportPDF(src.String(), "", nil)
+	if n := bytes.Count(pdf, []byte("/FontFile2")); n != 1 {
+		t.Errorf("%d font files embedded, want 1", n)
+	}
+	text := pdfReaderText(t, pdf)
+	for i := 1; i <= 100; i++ {
+		if want := fmt.Sprintf("%d. שלום", i); !strings.Contains(text, want) {
+			t.Errorf("text lacks %q", want)
+		}
+	}
+}
+
 // cjkFaces is a stand-in for Noto Sans CJK's collection: one face per
 // region, the Japanese first, all with the same Han characters, kana and
 // Hangul.

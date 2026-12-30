@@ -12,7 +12,8 @@ import (
 
 // Glyphs the export composes from a face's own, numbered after them: an
 // Indic syllable's (pdf_indic.go), a Hebrew or Arabic letter's with its
-// marks (pdf_marks.go). A TrueType face's is a composite glyph, a
+// marks (pdf_marks.go), a list number's copied as another character
+// (rtlMarker). A TrueType face's is a composite glyph, a
 // CFF face's a charstring drawing the outlines of its parts. They are the
 // face's for the process, as its font resources are (ttVariants), so
 // every page and document agrees on their numbers.
@@ -65,14 +66,26 @@ func (f *ttFont) compose(parts []glyphPart, advance int, text string) (uint16, b
 }
 
 // blank is the number of a glyph that draws nothing, has no advance and
-// stands for text. A CFF face's charstring is made through its shaper.
+// stands for text.
 func (f *ttFont) blank(text string) (uint16, bool) {
+	return f.composeAlone(nil, 0, text)
+}
+
+// alias is the number of a glyph that draws gid, one of the face's own, as
+// wide, and stands for text.
+func (f *ttFont) alias(gid uint16, text string) (uint16, bool) {
+	return f.composeAlone([]glyphPart{{gid: gid}}, int(f.advances[gid]), text)
+}
+
+// composeAlone is compose outside the shaping of a syllable. A CFF face's
+// charstring is made through its shaper.
+func (f *ttFont) composeAlone(parts []glyphPart, advance int, text string) (uint16, bool) {
 	f.shapeMu.Lock()
 	defer f.shapeMu.Unlock()
 	if f.cff != nil && !f.loadShaper() {
 		return 0, false
 	}
-	return f.compose(nil, 0, text)
+	return f.compose(parts, advance, text)
 }
 
 // advance is a glyph's advance width in font units, a composed one's
