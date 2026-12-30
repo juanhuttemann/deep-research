@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-30
+
 - When the fact-check finds claims contradicted or disputed, a deep run now makes up to 2 more searches for what would settle them and judges those claims again, in 2 more model requests. `--resolve-conflicts auto|on|off` (`resolve_conflicts`, `DEEP_RESEARCH_RESOLVE_CONFLICTS`, and the start screens) turns it on at every checked depth or off.
 - `drsh audit`, the page's Audit and `conflict_round` in the `.json` show each contradicted claim's status before and after, with the searches made for it, or why there were none.
 - The follow-up searches are now chosen knowing which searches were tried, what failed and how much of the run's caps is left.
