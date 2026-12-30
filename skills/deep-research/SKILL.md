@@ -228,6 +228,9 @@ cmd /c "drsh -p ""QUESTION"" --jsonl --reports ""$dir"" > ""$dir\events.jsonl"""
   the facets to cover.
 - `--no-follow-ups` skips the follow-up searches after the planned ones:
   one model request fewer, for a question the plan already covers.
+- `--resolve-conflicts on|off`: when claims are contradicted, up to two more
+  searches for what would settle them and one more check, two model requests
+  in all. The default `auto` does it in deep runs with follow-ups on.
 - `--format brief|detailed|table` shapes the report (default `standard`):
   `brief` for a quick answer (about 300 words), `table` when the user wants
   a comparison laid out, `detailed` when they ask for depth. `--words N`
@@ -270,13 +273,13 @@ command also makes the vision check unless a pass is cached: one request
 before the planner's, two if the model misreads the test image. With
 `report.images` set in the plan instead, the second command makes it.
 
-`--plan` carries its own question, tier, follow-up setting
-(`no_follow_ups`), report shape (`report`), sites, pages to revisit and
-clarifications, so it takes no `-p` (`--prompt`), `--mode`, `--sources`,
-`--depth`, `--topics`, `--no-follow-ups`, `--format`, `--words`, `--pages`,
-`--tables`, `--images`, `--domains`, `--revisit`, `--clarify`,
-`--clarify-only`, `--answers`, `--plan-only`, `--replay`, `--resume` or
-`--resume-latest`.
+`--plan` carries its own question, tier, follow-up setting (`no_follow_ups`),
+conflict setting (`resolve_conflicts`), report shape (`report`), sites, pages
+to revisit and clarifications, so it takes no `-p` (`--prompt`), `--mode`,
+`--sources`, `--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`,
+`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
+`--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan-only`,
+`--replay`, `--resume` or `--resume-latest`.
 
 A `--jsonl` run asks no clarifying questions. When the question is
 ambiguous (which market, product, period or audience) and the user can
@@ -391,8 +394,9 @@ their count).
 
 The checkpoint carries the confirmed plan and its settings, so `--resume` and
 `--resume-latest` take no `-p` (`--prompt`), `--mode`, `--sources`,
-`--depth`, `--topics`, `--no-follow-ups`, `--format`, `--words`, `--pages`,
-`--tables`, `--images`, `--domains`, `--revisit`, `--clarify`,
+`--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`, `--format`,
+`--words`, `--pages`, `--tables`, `--images`, `--domains`, `--revisit`,
+`--clarify`,
 `--clarify-only`, `--answers`, `--plan`, `--plan-only`, `--refine` or
 `--replay`. Whether the report has images also comes from the checkpoint: a
 resume cannot turn them on or off.

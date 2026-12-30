@@ -38,6 +38,15 @@ func (d *Driver) replaceUnread(ctx context.Context, query string, det *agent.Res
 	if len(unread) == 0 {
 		return det
 	}
+	if isConflict(id) {
+		// Counted from the outcome, not from what is left of the search's own
+		// limit: one a resume serves from its checkpoint fetched nothing here.
+		left := conflictSources - fetchedCount(det)
+		if left <= 0 {
+			return det
+		}
+		ctx = tools.WithFetchLimit(ctx, left)
+	}
 	d.emit(Event{Type: Info, SubID: id, Detail: fmt.Sprintf("%d %s could not be read; asking for others", len(unread), pagesNoun(len(unread)))})
 	rep, err := r.ReplaceUnread(ctx, query, unread)
 	if err != nil || rep == nil {
@@ -56,6 +65,16 @@ func (d *Driver) readNew(det *agent.ResearchDetail) int {
 		if i < len(det.Findings) && (s.Status == "ok" || s.Status == "degraded") && !d.citedURLs[tools.CanonicalURL(det.Findings[i].URL)] {
 			n++
 		}
+	}
+	return n
+}
+
+// fetchedCount is how many pages were fetched for det, however each went. An
+// unverified page with no code was never asked for.
+func fetchedCount(det *agent.ResearchDetail) int {
+	n := 0
+	for _, s := range det.Signals {
+		n += btoi(s.Status != "unverified" || s.Code != "")
 	}
 	return n
 }

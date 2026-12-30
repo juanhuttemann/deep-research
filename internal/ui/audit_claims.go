@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -276,6 +277,44 @@ func (w *auditWriter) revisitRow(label string, paint func(string) string, url st
 	lines := append([]string{head}, wrapWords(strings.TrimPrefix(url, head), rest)...)
 	hang := "\n" + strings.Repeat(" ", indent+sourceTagWidth)
 	w.sb.WriteString(strings.Repeat(" ", indent) + paint(label) + pad + strings.Join(lines, hang) + "\n")
+}
+
+// conflicts writes what the conflict round searched for each contradicted or
+// disputed claim, and what that came to. A run with none has no section.
+func (w *auditWriter) conflicts() {
+	r := w.m.ConflictRound
+	if r == nil || len(r.Claims) == 0 {
+		return
+	}
+	w.heading("CONFLICT FOLLOW-UPS", len(r.Claims), "")
+	if r.Skipped != "" {
+		w.line(2, "Not searched: "+r.Skipped+".", w.t.dim)
+	}
+	for _, c := range r.Claims {
+		row := w.t.cyan(upperFirst(w.refs(c.Claim))) + "  " + w.verdictTag(c.Before)
+		if c.After != c.Before {
+			row += " → " + w.verdictTag(c.After)
+		}
+		w.raw(2, row)
+		if c.Note != "" {
+			w.line(4, c.Note, w.t.dim)
+		}
+		for _, s := range r.Searches {
+			if slices.Contains(c.Searches, s.ID) {
+				w.conflictSearch(s)
+			}
+		}
+	}
+}
+
+func (w *auditWriter) conflictSearch(s ConflictSearch) {
+	w.line(4, "searched: "+s.Query, nil)
+	for _, p := range s.Pages {
+		w.line(6, p, w.t.dim)
+	}
+	if len(s.Pages) == 0 {
+		w.line(6, "found no page", w.t.dim)
+	}
 }
 
 // searches are the analysis's follow-up queries, which were never run.

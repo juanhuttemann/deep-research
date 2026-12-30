@@ -311,6 +311,7 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 		done("no sources found")
 		return nil, 0
 	}
+	d.noteTopic(sub, func(t *topicState) { t.reads(det.Signals) })
 	sig := det.Signals[0]
 	if sig.Status == "duplicate" {
 		// Another sub-agent has it: what this one wanted of it still picks
@@ -327,6 +328,7 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 	}
 	f := det.Findings[0]
 	f.Status = "ok"
+	d.noteEvidence(sub, []agent.Finding{f})
 	d.emit(Event{Type: Verify, URL: link, Domain: domain, Status: "ok", SubID: id,
 		Line: verifyLabel(agent.SourceSignal{Domain: domain, Status: "ok"})})
 	if !d.claimLinked(link, f.URL) {

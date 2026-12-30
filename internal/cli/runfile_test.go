@@ -180,7 +180,7 @@ func TestResumeLatestFailsBeforeSettings(t *testing.T) {
 	fail("no stopped runs to resume in", "--reports", dir)
 	for _, flag := range []string{
 		"--resume=x.partial.json", "-p=q", "--plan=x", "--plan-only", "--replay=x", "--refine=x", "--revisit=x",
-		"--mode=deep", "--sources=1", "--depth=1", "--domains=example.org", "--topics=1", "--no-follow-ups",
+		"--mode=deep", "--sources=1", "--depth=1", "--domains=example.org", "--topics=1", "--no-follow-ups", "--resolve-conflicts=on",
 		"--format=brief", "--words=300", "--pages=1", "--tables=1", "--images=1", "--clarify=off", "--clarify-only", "--answers=x",
 	} {
 		fail("resume-latest", "--reports", dir, flag)

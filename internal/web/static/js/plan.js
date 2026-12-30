@@ -345,6 +345,7 @@ async function applyPlanEdit(key, value) {
     // launched its plan at 2 or 3.
     brief.concurrency = p.concurrency || 0;
     brief.effort = p.effort || "";
+    brief.resolve_conflicts = p.resolve_conflicts || "";
     // The image check's probe is planning the run pays for: its cost comes
     // back on the plan, and the run counts it once.
     setReviewCost(p.cost || null);
@@ -470,6 +471,7 @@ function editedPlan() {
     concurrency: brief.concurrency || 0,
     // The run's chosen reasoning effort cap goes on with the plan too.
     effort: brief.effort || "",
+    resolve_conflicts: brief.resolve_conflicts || "",
     scope: brief.scope || "",
     domains: brief.domains || [],
     // The round's setting is the plan's, as in the CLI brief's f key; left
@@ -727,6 +729,7 @@ function showRunReading(cs) {
 // question, not the reading, so new answers keep them (Options.replan).
 function reviewAsked() {
   const req = planAsked || { question: brief.asked || brief.question, settings: {} };
-  const settings = { ...(req.settings || {}), ...(brief.effort ? { effort: brief.effort } : {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
+  const settings = { ...(req.settings || {}), ...(brief.effort ? { effort: brief.effort } : {}),
+    ...(brief.resolve_conflicts ? { "resolve-conflicts": brief.resolve_conflicts } : {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
   return { question: req.question, settings, domains: brief.domains || [], revisit: (brief.revisit || []).map(r => r.id), ...reviewCaps };
 }

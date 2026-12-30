@@ -292,7 +292,7 @@ func TestDoctorReportsProblemsAndBudget(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "1 problem") {
 		t.Errorf("err = %v, want one problem (the missing key)", err)
 	}
-	for _, want := range []string{"config", "embedded defaults", "✗ model", "openrouter.ai/keys", "✓ search", "budget", "35 in quick", "47 in deep"} {
+	for _, want := range []string{"config", "embedded defaults", "✗ model", "openrouter.ai/keys", "✓ search", "budget", "35 in quick", "53 in deep"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("doctor output lacks %q:\n%s", want, out.String())
 		}
@@ -631,11 +631,11 @@ func TestDoctorSaysWhatToDoNext(t *testing.T) {
 func TestCallBudget(t *testing.T) {
 	const more = "; retries, report images and more sub-topics add to it"
 	for webSearch, want := range map[bool]string{
-		true: "model requests per run: at most 17 in quick, standard and deep, plus 1 per failed search (up to 9, 11 and 15); " +
+		true: "model requests per run: at most 17 in quick, 17 in standard and 19 in deep, plus 1 per failed search (up to 9, 11 and 17); " +
 			"1 in instant, 2 if its search fails" + more,
-		false: "model requests per run: at most 35 in quick, 39 in standard and 47 in deep" + more + "; instant needs web search",
+		false: "model requests per run: at most 35 in quick, 39 in standard and 53 in deep" + more + "; instant needs web search",
 	} {
-		if got := callBudget(webSearch, ui.MaxRunCalls); got != want {
+		if got := callBudget(webSearch, ui.MaxRunCalls, resolvesAt(config.Config{})); got != want {
 			t.Errorf("callBudget(%v) = %q\nwant %q", webSearch, got, want)
 		}
 	}
@@ -678,6 +678,36 @@ func TestNoFollowUpsReachesTheRunAndItsResume(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Errorf("%d follow-up calls with the round off, want none", calls)
+	}
+}
+
+// The conflict setting reaches the plan from the flag over the config, is
+// checked before any call, and a resumed run keeps the one it was planned with.
+func TestResolveConflictsReachesThePlan(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct{ flag, want string }{{"on", `"resolve_conflicts": "on"`}, {"off", `"resolve_conflicts": "off"`}, {"auto", ""}} {
+		out, err := runCLI(t, dir, stub{}, "-p", "q", "--plan-only", "--reports", dir, "--resolve-conflicts", tc.flag)
+		if err != nil || !strings.Contains(out, tc.want) || (tc.want == "" && strings.Contains(out, "resolve_conflicts")) {
+			t.Errorf("%s: %v\n%s", tc.flag, err, out)
+		}
+	}
+	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir, "--resolve-conflicts", "maybe"); err == nil || !strings.Contains(err.Error(), "--resolve-conflicts") {
+		t.Errorf("err = %v, want the flag named", err)
+	}
+	cp := filepath.Join(dir, "q.abc.partial.json")
+	b, _ := json.Marshal(replay.Trace{Version: 1, Question: "q", Mode: "quick", Plan: []agent.SubTopic{{ID: "1", Name: "A"}}, ResolveConflicts: "on"})
+	if err := os.WriteFile(cp, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, dir, stub{}, "--resume", cp, "--silent", "--trace", "--reports", dir); err != nil {
+		t.Fatal(err)
+	}
+	traces, _ := filepath.Glob(filepath.Join(dir, "*", "*.trace.json"))
+	if len(traces) != 1 {
+		t.Fatalf("traces = %q", traces)
+	}
+	if tr, err := replay.Load(traces[0]); err != nil || tr.ResolveConflicts != "on" {
+		t.Errorf("resumed with %q, %v", tr.ResolveConflicts, err)
 	}
 }
 

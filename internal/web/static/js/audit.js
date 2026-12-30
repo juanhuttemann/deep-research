@@ -184,6 +184,7 @@ function renderAudit(watched) {
   }
   resetFilter("srcs");
   auditRevisits(meta.revisits);
+  auditConflicts(meta.conflict_round);
   auditFigures(a);
   auditSearches(a, watched);
   auditStages(meta.stages);
@@ -225,6 +226,34 @@ function auditRevisits(revisits) {
   }));
   $("c-revisits").textContent = rs.length || "";
   $("revisits-wrap").hidden = !rs.length;
+}
+// auditConflicts is what the conflict round searched for each contradicted
+// claim and what that came to (auditWriter.conflicts). A page found opens
+// its saved text.
+function auditConflicts(round) {
+  const cs = round && Array.isArray(round.claims) ? round.claims : [], searches = (round && round.searches) || [];
+  $("conflicts-skipped").textContent = round && round.skipped ? "Not searched: " + round.skipped + "." : "";
+  $("conflicts-skipped").hidden = !(round && round.skipped);
+  $("conflicts").replaceChildren(...cs.map(c => {
+    const li = el("li"), row = el("div", "row static"), txt = el("span", "txt"), head = el("span", "claim-meta");
+    head.append(auditText(c.claim), verdictTag(c.before));
+    if (c.after !== c.before) head.append(" → ", verdictTag(c.after));
+    txt.append(head);
+    if (c.note) txt.append(el("span", "sub", c.note));
+    for (const s of searches.filter(s => (c.searches || []).includes(s.id))) {
+      txt.append(el("span", "sub", "searched: " + s.query));
+      for (const url of s.pages || []) {
+        const saved = savedAs(url), page = el(saved == null ? "span" : "button", "sub addr" + (saved == null ? "" : " audit-ref"), seen(url));
+        if (saved != null) { page.type = "button"; page.dataset.page = saved; page.onclick = () => showPage(saved, null, false, page); }
+        txt.append(page);
+      }
+      if (!(s.pages || []).length) txt.append(el("span", "sub", "found no page"));
+    }
+    row.append(txt); li.append(row);
+    return li;
+  }));
+  $("c-conflicts").textContent = cs.length || "";
+  $("conflicts-wrap").hidden = !cs.length;
 }
 // savedAs is the address the run saved a page's text or citation under,
 // null for a page it saved neither of. It can differ from the one asked for

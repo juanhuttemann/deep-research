@@ -622,6 +622,12 @@ type ResearchDetail struct {
 	// announced as it began and the run settles it; the run counts the
 	// search as failed then. Not recorded: a replay has no search to fail.
 	SearchErr error `json:"-"`
+	// SearchStatus is how that search failed (tools.SearchStatus). It is
+	// recorded: a resumed run's digest counts the failure too.
+	SearchStatus string `json:"search_status,omitempty"`
+	// SearchEmpty is set beside URLs the model suggested when the search
+	// answered with nothing on the subject. Recorded, as SearchStatus.
+	SearchEmpty bool `json:"search_empty,omitempty"`
 }
 
 // SkippedSource is a search result rejected as off-topic before any fetch.
@@ -2984,6 +2990,24 @@ type FollowUpQuery struct {
 	Query string `json:"query,omitempty"`
 	URL   string `json:"url,omitempty"`
 	About string `json:"about,omitempty"`
+	// Claims are the IDs of the claims a conflict round's search is to
+	// settle; a follow-up, chosen before there are claims, has none.
+	Claims []string `json:"claims,omitempty"`
+}
+
+type conflictsKey struct{}
+
+// ForConflicts marks a call as the conflict round's: a FollowUps call that
+// asks for searches to settle contradicted claims, or one of those searches,
+// which a trace keeps apart from an earlier one of the same query.
+func ForConflicts(ctx context.Context) context.Context {
+	return context.WithValue(ctx, conflictsKey{}, true)
+}
+
+// IsForConflicts reports whether ctx is ForConflicts'.
+func IsForConflicts(ctx context.Context) bool {
+	on, _ := ctx.Value(conflictsKey{}).(bool)
+	return on
 }
 
 // FollowUps asks for the searches alone. A whole analysis written only for
@@ -3044,7 +3068,8 @@ func followUpAsked(m map[string]any) []FollowUpQuery {
 		}
 		if o, ok := e.(map[string]any); ok {
 			field := func(key string) string { return strings.TrimSpace(getString(o, key, "")) }
-			q = FollowUpQuery{Name: field("name"), Query: field("query"), URL: field("url"), About: field("about")}
+			q = FollowUpQuery{Name: field("name"), Query: field("query"), URL: field("url"), About: field("about"),
+				Claims: getStringSlice(o, "claims", nil)}
 		}
 		if q.Query != "" || q.URL != "" {
 			out = append(out, q)

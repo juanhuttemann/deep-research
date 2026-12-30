@@ -174,10 +174,6 @@ func withheldVerdict(first agent.Verdict, why string) agent.Verdict {
 // claim cites and the ones that contradicted it. A claim drawn from prose
 // cites none, so its judge reads what the first one did.
 func recheckPrompt(a *agent.Analysis, contested []contested, findings []agent.Finding) string {
-	claims := make([]agent.Claim, len(contested))
-	for i, c := range contested {
-		claims[i] = c.claim
-	}
 	var sb strings.Builder
 	sb.WriteString("A first check found the claims below contradicted or disputed. Judge each again from the source pages, independently: the first verdict can be wrong either way.\n")
 	sb.WriteString("Give contradicted or disputed only when a passage is incompatible with the claim as stated; a passage about another version, period, place or subject is not, nor is one that merely leaves the claim out. Quote the deciding passages verbatim, short and contiguous; supported needs quotes that state the whole claim.\n")
@@ -186,19 +182,7 @@ func recheckPrompt(a *agent.Analysis, contested []contested, findings []agent.Fi
 	if prose {
 		sb.WriteString("The claims were drawn from an answer that names no source for each: any page below can support or contradict them.\n\n")
 	}
-	sb.WriteString(computedBlock(a))
-	sb.WriteString("Claims:\n")
-	writeClaims(&sb, claims)
-	sb.WriteString("\nFirst verdicts:\n")
-	for i, c := range contested {
-		fmt.Fprintf(&sb, "  %s %s: %s\n", c.claim.ID, c.first.Status, nameFindings(c.first.Reason, findings))
-		claims[i].Sources = slices.Clone(c.claim.Sources)
-		for _, e := range c.first.Evidence {
-			src := resolveSource(e.Source, findings)
-			fmt.Fprintf(&sb, "    %q (%s)\n", e.Quote, src)
-			claims[i].Sources = append(claims[i].Sources, src)
-		}
-	}
+	claims := writeContested(&sb, a, contested, findings)
 	sb.WriteString("\nSource pages (high-resolution excerpts):\n")
 	if prose {
 		sb.WriteString(evidenceBlock(findings, claims))
@@ -206,4 +190,27 @@ func recheckPrompt(a *agent.Analysis, contested []contested, findings []agent.Fi
 		sb.WriteString(evidenceBlockCitedOnly(findings, claims, findingBudget(findings), sweepEvidenceChars))
 	}
 	return sb.String()
+}
+
+// writeContested writes the claims with their first verdicts and the
+// passages those quote, and returns the claims citing the pages of both.
+func writeContested(sb *strings.Builder, a *agent.Analysis, contested []contested, findings []agent.Finding) []agent.Claim {
+	claims := make([]agent.Claim, len(contested))
+	for i, c := range contested {
+		claims[i] = c.claim
+	}
+	sb.WriteString(computedBlock(a))
+	sb.WriteString("Claims:\n")
+	writeClaims(sb, claims)
+	sb.WriteString("\nFirst verdicts:\n")
+	for i, c := range contested {
+		fmt.Fprintf(sb, "  %s %s: %s\n", c.claim.ID, c.first.Status, nameFindings(c.first.Reason, findings))
+		claims[i].Sources = slices.Clone(c.claim.Sources)
+		for _, e := range c.first.Evidence {
+			src := resolveSource(e.Source, findings)
+			fmt.Fprintf(sb, "    %q (%s)\n", e.Quote, src)
+			claims[i].Sources = append(claims[i].Sources, src)
+		}
+	}
+	return claims
 }

@@ -7,11 +7,13 @@ comments.
 ## The pipeline
 
 A research run has four phases. One round of follow-up searches can extend
-the first, and one repair pass can follow the fact-check:
+the first, one round for contradicted claims can extend the fact-check, and one
+repair pass can follow it:
 
 ```
 research → [follow-ups] → analyze
-        → fact-check → [repair → fact-check] → summarize
+        → fact-check → [conflict searches → re-check]
+        → [repair → fact-check] → summarize
 ```
 
 Three rules hold it together:
@@ -23,9 +25,9 @@ Three rules hold it together:
 - **Each agent method is a single model call.** No agent method loops. The
   Driver may split a phase into independent calls that run at once, as the
   fact-check does, but those calls never feed each other.
-- **Choices about a run live in its plan.** Follow-ups, the report's format,
-  the instant bit and pages to revisit are fields of `ui.Plan`, so a plan that
-  is edited, saved, resumed or replayed keeps them.
+- **Choices about a run live in its plan.** Follow-ups, the conflict round, the
+  report's format, the instant bit and pages to revisit are fields of
+  `ui.Plan`, so a plan that is edited, saved, resumed or replayed keeps them.
 
 Every prompt opens with today's date (`impl.dated`). Without it a model takes
 its training cutoff for the present and doubts anything newer.
@@ -120,6 +122,11 @@ analysis chose the follow-ups, most runs paid for a second one.
 If the call fails or names nothing, the analysis uses what the first round
 found. A plan with follow-ups off makes no call.
 
+The prompt carries a digest of the research so far (`Driver.digest`): per
+topic, the pages read, the queries tried and what failed (rate-limited,
+blocked, empty, unreadable, or search unavailable), and how much of the run's
+caps is left. It keeps the model from asking again for what already failed.
+
 ### Analysis
 
 The analysis returns structure, not prose:
@@ -160,6 +167,19 @@ address, key and model: its model, then the `model_fallback` entries, never the
 main model. The one step it adds is `models.recheck` (`ui/recheck.go`), a call
 after the sweep that judges the contradicted and disputed claims again before
 the rules below apply.
+
+The conflict round (`ui/conflicts.go`) comes next, inside the same stage, when
+claims are still contradicted or disputed and the plan's setting allows it. One
+call reads the digest and those claims' passages and names at most two
+searches, each with the claims it is for (one that names none is dropped, unless
+only one claim is contested). They run as ordinary topics (`x1`, `x2`), held to
+three fetched pages each, replacements included. One fact-check call judges
+only those claims against the old and new pages. A verdict stands only when its
+quotes are located, else the earlier one is kept. The round never repeats, and
+a run with less than a quarter of a cap left skips it, so that the report can
+still be written. `ConflictRound` in the `.json` links each claim to its
+searches and outcome, and the trace records the searches so that a replay makes
+the same ones.
 
 Code then enforces rules the model cannot override (`govern` in
 `ui/decision.go`): missing or duplicate verdicts become `insufficient`,

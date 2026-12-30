@@ -625,6 +625,28 @@ func TestBreadthAndFollowUpKeys(t *testing.T) {
 	}
 }
 
+// resolve_conflicts takes all three channels, and a value it does not know is
+// refused rather than read as auto.
+func TestResolveConflictsKey(t *testing.T) {
+	if got := loadIn(t, "model_call_retries: 2\n").ResolveConflicts; got != "" {
+		t.Errorf("default = %q, want auto", got)
+	}
+	if got := loadIn(t, "resolve_conflicts: on\n").ResolveConflicts; got != "on" { // YAML reads a bare on as text or a boolean
+		t.Errorf("config.yaml on = %q", got)
+	}
+	if got := loadIn(t, "resolve_conflicts: off\n").ResolveConflicts; got != "off" {
+		t.Errorf("config.yaml off = %q", got)
+	}
+	t.Setenv("DEEP_RESEARCH_RESOLVE_CONFLICTS", "off")
+	if got := loadIn(t, "resolve_conflicts: on\n").ResolveConflicts; got != "off" {
+		t.Errorf("env = %q, want off", got)
+	}
+	t.Setenv("DEEP_RESEARCH_RESOLVE_CONFLICTS", "sometimes")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "resolve_conflicts") {
+		t.Errorf("err = %v, want the key named", err)
+	}
+}
+
 // update_check takes all three channels: on by default, off from
 // config.yaml, and the environment over the file either way.
 func TestUpdateCheckKey(t *testing.T) {

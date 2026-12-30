@@ -77,15 +77,15 @@ each lists its choices:
 | Command | Sets |
 | ------- | ---- |
 | `/mode` | depth (`/mode deep`); `/mode instant` locks what [instant](#instant-answers) sets until another depth |
-| `/topics`, `/sources`, `/follow-ups`, `/format`, `/words`, `/pages`, `/tables`, `/images`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
+| `/topics`, `/sources`, `/follow-ups`, `/resolve-conflicts`, `/format`, `/words`, `/pages`, `/tables`, `/images`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
 | `/concurrency` | 1 up to the configured `concurrency` |
 | `/effort` | `auto`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
 Flags given with a bare `drsh` (`--mode`, `--topics`, `--sources`,
-`--no-follow-ups`, `--format`, `--words`, `--pages`, `--tables`, `--images`,
-`--clarify`, `--concurrency`, `--effort`, `--domains`, `--max-tokens`,
-`--max-cost-usd`, `--reports`, `-o`, `--trace`) apply to every run it starts.
-Typing `/` opens a menu of commands. The others:
+`--no-follow-ups`, `--resolve-conflicts`, `--format`, `--words`, `--pages`,
+`--tables`, `--images`, `--clarify`, `--concurrency`, `--effort`, `--domains`,
+`--max-tokens`, `--max-cost-usd`, `--reports`, `-o`, `--trace`) apply to every
+run it starts. Typing `/` opens a menu of commands. The others:
 
 - `/resume` lists the runs in `--reports`, filtered by what you type, with
   confidence and blocked count. A finished run reopens with its report and
@@ -138,6 +138,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--sources N` | `0` | sources per sub-agent; `0` lets `--mode` decide (3, 4, 5) |
 | `--topics N` | `0` | exactly N sub-topics (1–8); `0` lets the planner choose up to the tier's count (3, 4, 6) |
 | `--no-follow-ups` | off | skip the follow-up round |
+| `--resolve-conflicts auto\|on\|off` | `auto` | when claims are contradicted, search for what would settle them and judge them again: in deep with follow-ups on, at every checked depth, or never ([details](configuration.md#searches-that-settle-contradictions)) |
 | `--format standard\|brief\|detailed\|table` | `standard` | report shape: `brief` ~300 words, `detailed` ~1500, `table` mostly tables |
 | `--words N` | `0` | target words for the explanation, at most 6000; `0` leaves it to `--format` or `--pages` |
 | `--pages N` | `0` | target PDF pages including citations, 1–20; `0` leaves it to `--format` or `--words` ([Report length in pages](#report-length-in-pages)) |
@@ -167,13 +168,14 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--no-fullscreen` | off | draw a bare `drsh` in place |
 | `--depth N` | — | **deprecated** alias for `--sources`; refused beside it |
 
-A plan carries its settings, so `--plan` refuses `-p`, `--mode`,
-`--sources` (and `--depth`), `--topics`, `--no-follow-ups`, `--format`,
-`--words`, `--pages`, `--tables`, `--images`, `--domains`, `--revisit`,
-`--clarify`, `--clarify-only`, `--answers`, `--plan-only`, `--replay` and
-`--resume` or `--resume-latest`. `--clarify-only` refuses `--plan-only`, `--answers` and
-`--replay`. Under `--jsonl`, the `--clarify-only`, `--plan-only` and
-`--refine` results are the `clarify` or `plan` event.
+A plan carries its settings, so `--plan` refuses `-p`, `--mode`, `--sources`
+(and `--depth`), `--topics`, `--no-follow-ups`, `--resolve-conflicts`,
+`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
+`--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan-only`,
+`--replay` and `--resume` or `--resume-latest`. `--clarify-only` refuses
+`--plan-only`, `--answers` and `--replay`. Under `--jsonl`, the
+`--clarify-only`, `--plan-only` and `--refine` results are the `clarify` or
+`plan` event.
 
 ### Spending caps
 
@@ -352,7 +354,8 @@ and a failed check stops the command before planning
 ([Report images](#report-images)).
 
 A plan holds the question, `sub_topics`, the tier (`depth.key`),
-`pinned_per_topic`, `no_follow_ups`, `report` (`{"format": "brief",
+`pinned_per_topic`, `no_follow_ups`, `resolve_conflicts` (`on` or `off`,
+absent for auto), `report` (`{"format": "brief",
 "words": 300, "tables": "none"}`), `concurrency`, `effort`, `domains`,
 `revisit`, the clarifying `questions` and `clarifications`, and `cost`
 (what planning took). Before running, drsh checks the tier, requires one to
@@ -506,14 +509,14 @@ and unreadable checkpoints. If none qualify, it fails before loading
 configuration. Use either `--resume-latest` or `--resume CHECKPOINT`.
 
 A resume reuses the plan and finished searches, searches the rest live, and
-reruns every model phase with a fresh `run_timeout`. It refuses `-p`,
-`--mode`, `--sources` (and `--depth`), `--topics`, `--no-follow-ups`,
-`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
-`--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan`,
-`--plan-only`, `--refine` and `--replay`; `--concurrency` and `--effort`
-override the checkpoint's. A running run locks its checkpoint
-(`.<name>.<id>.partial.json.lock`). After rate limits, wait a few minutes
-before resuming.
+reruns every model phase with a fresh `run_timeout`. It refuses `-p`, `--mode`,
+`--sources` (and `--depth`), `--topics`, `--no-follow-ups`,
+`--resolve-conflicts`, `--format`, `--words`, `--pages`, `--tables`,
+`--images`, `--domains`, `--revisit`, `--clarify`, `--clarify-only`,
+`--answers`, `--plan`, `--plan-only`, `--refine` and `--replay`;
+`--concurrency` and `--effort` override the checkpoint's. A running run locks
+its checkpoint (`.<name>.<id>.partial.json.lock`). After rate limits, wait a
+few minutes before resuming.
 
 Since a resume redoes the analysis, cancelling during Analyze, Fact-Check or
 Summarize takes two `Esc` presses (or two clicks on the serve page) within 5
@@ -533,13 +536,14 @@ OPENAI_MODEL=other/model drsh --replay reports/<name>/<name>.trace.json
 With or without a trailing slash, `--replay reports/<name>` reads
 `reports/<name>/<name>.trace.json`. The trace must be a regular file.
 
-A replay uses the trace's question, plan and recorded follow-ups, and fails
-any search that wasn't recorded. It writes to `<reports>/replay/` (`-2` for
-the next), not the history. Sub-agents run one at a time, so replays of one
-trace match each other but may differ from the live run by a page. It
-refuses `-p`, `--topics`, `--no-follow-ups`, `--domains`, `--revisit`,
-`--clarify`, `--clarify-only`, `--answers`, `--plan`, `--plan-only`,
-`--refine`, `--resume`, `--resume-latest` and `--concurrency`.
+A replay uses the trace's question, plan, recorded follow-ups and searches for
+contradicted claims, and fails any search that wasn't recorded. It writes to
+`<reports>/replay/` (`-2` for the next), not the history. Sub-agents run one at
+a time, so replays of one trace match each other but may differ from the live
+run by a page. It refuses `-p`, `--topics`, `--no-follow-ups`,
+`--resolve-conflicts`, `--domains`, `--revisit`, `--clarify`, `--clarify-only`,
+`--answers`, `--plan`, `--plan-only`, `--refine`, `--resume`, `--resume-latest`
+and `--concurrency`.
 
 `--format`, `--words`, `--pages` and `--tables` reshape a checked replay,
 which still reruns the analysis; for a rewrite only, use
@@ -855,7 +859,8 @@ VS Code's `.vscode/mcp.json` calls the outer key `servers`, and Zed's
 | `kb_show` | `id` | `drsh kb show --json` |
 
 The run settings are those of the [flags](#flags): `mode`, `topics`,
-`sources`, `follow_ups` (`on` or `off`), `format`, `words`, `pages`, `tables`,
+`sources`, `follow_ups` (`on` or `off`), `resolve_conflicts` (`auto`, `on` or
+`off`), `format`, `words`, `pages`, `tables`,
 `images`, `concurrency` and `effort`. No clarifying questions are asked, and
 the plan is not reviewed.
 
@@ -1051,8 +1056,10 @@ drsh audit reports/<run>/<run>.json | grep -A3 "Contradicted"
 Prints a run's audit from its `.json`, with no config, key or network: the
 **Answer**, what was **Not established** and why, every **Claim** with its
 verdicts and quotes, the **Sources**, the **Revisited pages** when the run
-had any ([how each went](#revisiting-pages-from-earlier-runs)), and **Further
-searches**. It is plain text, one item per line, through a pipe.
+had any ([how each went](#revisiting-pages-from-earlier-runs)), the **Conflict
+follow-ups** when claims were contradicted (each one's status before and after,
+[the searches made for it](configuration.md#searches-that-settle-contradictions)
+and their pages, or why there were none), and **Further searches**. It is plain text, one item per line, through a pipe.
 
 The audit covers the original report, and says so when a saved edit is in
 effect. If the saved edits can't be read, a warning on stderr says that
@@ -1864,6 +1871,10 @@ It holds `title`, `model`, `provider`, `harness`, `served_by`, the full
 
 - `pages`: each fetched URL's text.
 - `passages`: each fact-check quote with `verdict`, `page` and `located`.
+- `conflict_round`: the searches made for contradicted claims, absent when
+  there were none: `claims` (`claim`, `before`, `after`, `searches`, `rejudged`,
+  `note`), `searches` (`id`, `name`, `query`, `claims`, `pages`) and `skipped`,
+  why it was not made.
 - `source_clusters`: how many distinct sites or owners back each claim.
 - `stages`: per stage (`Plan`, `Revisits`, `Research`, `Follow-ups`,
   `Analyze`, `Fact-Check`, `Revise`, `Summarize`, `Images`, `Answer`): `wall_ms`,

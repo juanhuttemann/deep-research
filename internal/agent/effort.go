@@ -68,6 +68,22 @@ func ParseRunEffort(s string) (string, error) {
 	return s, nil
 }
 
+// ConflictChoices are the values resolve_conflicts takes.
+var ConflictChoices = []string{"auto", "on", "off"}
+
+// ParseResolveConflicts normalizes a resolve_conflicts choice: "" or "auto"
+// is "", which leaves the conflict round to the run's depth.
+func ParseResolveConflicts(s string) (string, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" || s == "auto" {
+		return "", nil
+	}
+	if !slices.Contains(ConflictChoices, s) {
+		return "", fmt.Errorf("%q is not one of its choices (want %s)", s, strings.Join(ConflictChoices, ", "))
+	}
+	return s, nil
+}
+
 // Cap returns e with every pipeline phase capped at level: phases left at
 // the provider's default ("") or configured above level take level, while
 // phases already configured at or below level stay there. Chat is left on

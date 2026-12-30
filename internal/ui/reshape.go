@@ -143,6 +143,7 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	out := BuildMeta(result, sink.TimelineSnapshot(), m.Depth, driver.tokens, driver.sources)
 	out.ReportSpec, out.Clarifications = o.Report, m.Clarifications
 	out.Revisits, out.Notes, out.Replay = m.Revisits, m.Notes, m.Replay
+	out.ConflictRound = m.ConflictRound
 	// As saved: a verdict may name its source by its number among the
 	// findings, whose order the .json does not keep.
 	out.Pages, out.Passages = m.Pages, m.Passages

@@ -97,6 +97,8 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().String("mode", "standard", mode.Help)
 	root.Flags().Int("topics", 0, "plan exactly this many sub-topics, 1-8 (0 = the planner chooses, up to the --mode tier's)")
 	root.Flags().Bool("no-follow-ups", false, "skip the follow-up round: analyse what the planned searches found")
+	conflicts, _ := ui.SettingFor(ui.Settings(ui.RunSettings{}), ui.SettingConflicts)
+	root.Flags().String("resolve-conflicts", "auto", conflicts.Help+" auto | on | off")
 	root.Flags().String("format", "standard", "report format: standard | brief | detailed | table")
 	root.Flags().Int("words", 0, "the report's explanation in about this many words (0 = the --format's); sets --pages to auto")
 	root.Flags().Int("pages", 0, fmt.Sprintf("the PDF in about this many pages, citations included, 1-%d (0 = auto); a target the"+
@@ -133,7 +135,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A plan carries its own question, depth and budget. Taking them from
 	// flags as well would leave two answers to each, and a replay carries
 	// its recorded plan.
-	for _, other := range []string{"prompt", "replay", "mode", "sources", "depth", "plan-only", "topics", "no-follow-ups",
+	for _, other := range []string{"prompt", "replay", "mode", "sources", "depth", "plan-only", "topics", "no-follow-ups", "resolve-conflicts",
 		"format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("plan", other)
 	}
@@ -147,7 +149,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// live, and the recorded evidence can be written up in another shape.
 	// A replay runs its sub-agents one at a time whatever is asked, so two
 	// replays of one trace see the same evidence.
-	for _, other := range []string{"topics", "no-follow-ups", "clarify", "answers", "concurrency"} {
+	for _, other := range []string{"topics", "no-follow-ups", "resolve-conflicts", "clarify", "answers", "concurrency"} {
 		root.MarkFlagsMutuallyExclusive("replay", other)
 	}
 	root.Flags().StringSlice("domains", nil, "research only these sites (comma-separated); each is checked before planning")
@@ -162,7 +164,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A checkpoint carries the question, the confirmed plan, its tier and
 	// budget, and the searches already made.
 	for _, other := range []string{"prompt", "replay", "plan", "plan-only", "mode", "sources", "depth", "domains",
-		"topics", "no-follow-ups", "format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
+		"topics", "no-follow-ups", "resolve-conflicts", "format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
 		root.MarkFlagsMutuallyExclusive("resume-latest", other)
 	}
@@ -1042,6 +1044,20 @@ func noFollowUps(cmd *cobra.Command, d Deps) bool {
 	return d.Config.NoFollowUps
 }
 
+// resolveConflicts is the run's conflict round setting: the flag when given,
+// else the config's. "" is auto.
+func resolveConflicts(cmd *cobra.Command, d Deps) (string, error) {
+	if !cmd.Flags().Changed("resolve-conflicts") {
+		return d.Config.ResolveConflicts, nil
+	}
+	v, _ := cmd.Flags().GetString("resolve-conflicts")
+	c, err := agent.ParseResolveConflicts(v)
+	if err != nil {
+		return "", fmt.Errorf("--resolve-conflicts: %w", err)
+	}
+	return c, nil
+}
+
 // reportSpec is the run's report shape: base (the config's, or a trace's)
 // with each report flag given over its own field, so a replay asked for
 // --words keeps the format it recorded.
@@ -1090,7 +1106,8 @@ func runSettings(cmd *cobra.Command, d Deps) ui.RunSettings {
 	}
 	p, _ := cmd.Flags().GetInt("concurrency")
 	effort, _ := runEffort(cmd)
-	rs := ui.RunSettings{Mode: mode, SubTopics: subTopics(cmd, d), Sources: sourceBudget(cmd, d), NoFollowUps: noFollowUps(cmd, d),
+	conflicts, _ := resolveConflicts(cmd, d) // checkRun refuses one that does not parse
+	rs := ui.RunSettings{ResolveConflicts: conflicts, Mode: mode, SubTopics: subTopics(cmd, d), Sources: sourceBudget(cmd, d), NoFollowUps: noFollowUps(cmd, d),
 		Report: report, NoClarify: noClarify(cmd, d), Concurrency: max(p, 0), MaxConcurrency: d.Config.Concurrency, Effort: effort}
 	// The instant tier is every option at its least, over the config's
 	// values and the flags alike (warnInstantIgnores names the flags).
@@ -1153,7 +1170,8 @@ func readAnswersFile(cmd *cobra.Command, path string) ([]byte, error) {
 // the ones the serve page opens on.
 func defaultSettings(c config.Config) ui.RunSettings {
 	return ui.RunSettings{Mode: "standard", SubTopics: c.SubTopics, Sources: c.SourcesPerTopic, NoFollowUps: c.NoFollowUps,
-		Report: c.Report, NoClarify: c.NoClarify, MaxConcurrency: c.Concurrency}
+		ResolveConflicts: c.ResolveConflicts,
+		Report:           c.Report, NoClarify: c.NoClarify, MaxConcurrency: c.Concurrency}
 }
 
 // setSetting sets a setting chosen on the start screen as its flag, so every
@@ -1259,6 +1277,9 @@ func checkRun(cmd *cobra.Command, d Deps, question string) error {
 	}
 	if _, err := runEffort(cmd); err != nil {
 		return fmt.Errorf("--effort %w", err)
+	}
+	if _, err := resolveConflicts(cmd, d); err != nil {
+		return err
 	}
 	_, err := reportSpec(cmd, d.Config.Report)
 	return err
@@ -1469,17 +1490,19 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 
 	rs := runSettings(cmd, d)
 	res, err = ui.Run(ctx, ui.Options{
-		Question:        question,
-		Assistant:       assistant,
-		DepthMode:       rs.Mode,
-		SourcesPerTopic: rs.Sources,
-		SubTopics:       rs.SubTopics,
-		NoFollowUps:     rs.NoFollowUps,
-		SearchOff:       searchOff(d, st),
-		Report:          rs.Report,
-		Replay:          st.replay,
-		CapturedImages:  replayImages(st),
-		Concurrency:     effectiveConcurrency(cmd, d, st),
+		Question:         question,
+		Assistant:        assistant,
+		DepthMode:        rs.Mode,
+		SourcesPerTopic:  rs.Sources,
+		SubTopics:        rs.SubTopics,
+		NoFollowUps:      rs.NoFollowUps,
+		ResolveConflicts: rs.ResolveConflicts,
+		RunTimeout:       runDeadline(d),
+		SearchOff:        searchOff(d, st),
+		Report:           rs.Report,
+		Replay:           st.replay,
+		CapturedImages:   replayImages(st),
+		Concurrency:      effectiveConcurrency(cmd, d, st),
 		// A flag given with a plan already went on it; an instant run's
 		// implied 1 goes on with its plan.
 		ChosenConcurrency: rs.Concurrency,
@@ -1939,6 +1962,9 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		}
 		plan := ui.PlanFor(tr.Question, depth, tr.Plan, sourceBudget(cmd, d))
 		plan.NoFollowUps, plan.Scope, plan.Instant, plan.Title = tr.NoFollowUps, tr.Scope, tr.Instant, tr.Title
+		if plan.ResolveConflicts, err = agent.ParseResolveConflicts(tr.ResolveConflicts); err != nil {
+			return nil, "", fmt.Errorf("trace: resolve_conflicts %w", err)
+		}
 		plan.Questions, plan.Clarifications, plan.Revisit = tr.Questions, tr.Clarifications, tr.Revisit
 		// A resumed run keeps the concurrency and effort its run chose; a
 		// replay runs its sub-agents one at a time and uses current effort
@@ -2100,7 +2126,8 @@ func recordPlan(rec *replay.Recorder) func(*ui.Plan) {
 // tracedSettings are what the trace records of plan beside its sub-topics.
 func tracedSettings(p *ui.Plan) replay.PlanSettings {
 	return replay.PlanSettings{Mode: p.Depth.Key, Sources: p.PinnedPerTopic, NoFollowUps: p.NoFollowUps, Instant: p.Instant,
-		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit,
+		ResolveConflicts: p.ResolveConflicts,
+		Scope:            p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit,
 		Concurrency: p.Concurrency, Effort: p.Effort, Cost: p.Cost}
 }
 
@@ -2286,7 +2313,7 @@ func runDoctor(cmd *cobra.Command, d Deps, domains []string, images bool) error 
 	// Stopped before printing results so no spinner frame collides with stdout.
 	stop()
 	r := newDoctorReport(checks)
-	r.Config, r.Budget = conf, callBudget(d.Config.SearchEnabled(), runCalls(d.Config))
+	r.Config, r.Budget = conf, callBudget(d.Config.SearchEnabled(), runCalls(d.Config), resolvesAt(d.Config))
 	r.Warnings += len(conf.Warnings)
 	if asJSON {
 		if err := printDoctorJSON(out, r); err != nil {
@@ -2532,36 +2559,59 @@ func changedBudget(c config.Config) string {
 	if calls == ui.MaxRunCalls {
 		return ""
 	}
-	return callBudget(c.SearchEnabled(), calls)
+	return callBudget(c.SearchEnabled(), calls, resolvesAt(c))
 }
 
 func printBudget(w io.Writer, budget string) { fmt.Fprintf(w, "  budget   %s\n", budget) }
 
 // callBudget is how many model requests one run spends per --mode tier, which
 // is what a free model's per-day cap is counted in. With web search every
-// checked tier makes the same calls (runCalls) and one more for each
+// checked tier makes runCalls calls, the conflict round's, and one more for each
 // search that fails, whose URLs the model then suggests: that part is said
 // apart, since a run whose searches work spends none of it. With web search
 // off each search is a call, and a second replaces the pages that could not
 // be read, so they are in the figure. An instant run is one search and one
 // answer.
-func callBudget(webSearch bool, calls int) string {
+//
+// resolves is whether a run at a tier resolves conflicts, which adds calls
+// and searches of its own.
+func callBudget(webSearch bool, calls int, resolves func(ui.DepthMode) bool) string {
 	const more = "; retries, report images and more sub-topics add to it"
-	var names, extra, totals []string
+	var names, planned, extra, totals []string
 	for _, m := range ui.DepthModes {
 		// An instant run is refused without web search (checkInstant).
 		if m.IsInstant() {
 			continue
 		}
+		on := resolves(m)
+		n, searches := calls+ui.ConflictCalls(on), m.MaxSearches(on)
 		names = append(names, m.Key)
-		extra = append(extra, strconv.Itoa(m.MaxSearches()))
-		totals = append(totals, fmt.Sprintf("%d in %s", calls+2*m.MaxSearches(), m.Key))
+		planned = append(planned, strconv.Itoa(n))
+		extra = append(extra, strconv.Itoa(searches))
+		totals = append(totals, fmt.Sprintf("%d in %s", n+2*searches, m.Key))
 	}
 	if webSearch {
-		return fmt.Sprintf("model requests per run: at most %d in %s, plus 1 per failed search (up to %s); 1 in instant, 2 if its search fails",
-			calls, ui.JoinList(names, "and"), ui.JoinList(extra, "and")) + more
+		return fmt.Sprintf("model requests per run: at most %s, plus 1 per failed search (up to %s); 1 in instant, 2 if its search fails",
+			perTier(planned, names), ui.JoinList(extra, "and")) + more
 	}
 	return "model requests per run: at most " + ui.JoinList(totals, "and") + more + "; instant needs web search"
+}
+
+// perTier says each tier's figure, once for all when they are the same.
+func perTier(figures, tiers []string) string {
+	if len(slices.Compact(slices.Clone(figures))) == 1 {
+		return figures[0] + " in " + ui.JoinList(tiers, "and")
+	}
+	out := make([]string, len(tiers))
+	for i, t := range tiers {
+		out[i] = figures[i] + " in " + t
+	}
+	return ui.JoinList(out, "and")
+}
+
+// resolvesAt is callBudget's resolves for the configuration c.
+func resolvesAt(c config.Config) func(ui.DepthMode) bool {
+	return func(m ui.DepthMode) bool { return ui.ConflictsRun(c.ResolveConflicts, m, c.NoFollowUps) }
 }
 
 // checkStart checks the run before the assistant is built, so a typo is

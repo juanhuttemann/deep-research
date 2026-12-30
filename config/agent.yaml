@@ -273,6 +273,9 @@ follow_up_instructions: |
   "about" what to look for on it. Reads and searches share the three
   follow-ups.
 
+  When the input lists claims to settle, follow its own limit, and give each
+  search a "claims" list with the IDs of the claims it is for.
+
   Return JSON only:
   {"follow_up_queries": [{"name":"what it would settle", "query":"a web search that would settle it"},
                          {"name":"what it would settle", "url":"a listed link", "about":"what to find on that page"}]}

@@ -251,11 +251,14 @@ Free models are capped at 20 requests a minute and 50 a day, or 1,000 a day
 after buying 10 credits
 ([OpenRouter's limits docs](https://openrouter.ai/docs/api_reference/limits),
 checked December 2026). The planned steps of a run with web search, including
-every recheck and one repair pass, take at most 17 requests (about 2 to 3 runs
-a day at the 50-request cap), up to 8 at once in the fact-check. Each failed
-search adds one (the model then suggests pages): up to 9 in quick, 11 in
-standard and 15 in deep. Without web search the model suggests every page, and
-a run takes at most 35 in quick, 39 in standard and 47 in deep.
+every recheck and one repair pass, take at most 17 requests in quick and
+standard (about 2 to 3 runs a day at the 50-request cap) and 19 in deep, up to
+8 at once in the fact-check. Each failed search adds one (the model then
+suggests pages): up to 9 in quick, 11 in standard and 17 in deep. Without web
+search the model suggests every page, and a run takes at most 35 in quick, 39
+in standard and 53 in deep. The deep figures include the 2 requests and 2
+searches of [`resolve_conflicts`](#searches-that-settle-contradictions), which
+`on` adds to quick and standard too and `off` takes away.
 [`fact_check_max_calls`](#fewer-fact-check-calls) lowers these figures by up to 5, and
 `models.recheck` adds 1. Retries,
 [report images](usage.md#report-images) and more sub-topics than the depth
@@ -330,6 +333,29 @@ pages. If the call fails or leaves a claim out, the claim becomes
 empty answer is not asked for again, so use a server that streams its answers.
 No call is made when nothing was contradicted. Figures computed in code are not
 re-checked. Name the main model to have it judge twice.
+
+#### Searches that settle contradictions
+
+When the fact-check finds claims `contradicted` or `disputed`,
+`resolve_conflicts` (`DEEP_RESEARCH_RESOLVE_CONFLICTS`, `--resolve-conflicts`)
+has drsh look for what would settle them, once per run. One call names up to 2
+searches, each reading up to 3 pages, and one more judges those claims again
+against the old pages and the new ones.
+
+- `auto`, the default, does this in deep mode with follow-ups on. `on` does it
+  at every checked depth, follow-ups or not. `off` never does. Instant answers
+  have no fact-check, so never.
+- `models.recheck`, when set, judges the claims again; otherwise the
+  fact-check's model does. If the call fails, gives no verdict or quotes words
+  the pages don't contain, the earlier verdict stands.
+- It is skipped, with a line saying why, when search is refusing queries or
+  its server cannot be reached, or when less than 25% of `max_tokens`,
+  `max_cost_usd` or `run_timeout` is left. The 25% is not a setting.
+- Claims settled by arithmetic, and claims that only lack a source, don't
+  start it.
+
+[`drsh audit`](usage.md#audit) shows each claim's status before and after, with
+the searches made for it.
 
 #### Fewer fact-check calls
 
@@ -453,6 +479,7 @@ variables that replace its values.
 | `sources_per_topic` | `0` | sources per sub-agent; `0` lets `--mode` decide. Old name `max_depth` (`DEEP_RESEARCH_MAX_DEPTH`) still works |
 | `sub_topics` | `0` | sub-topics per plan: `0` lets the planner choose up to the tier's count (3, 4, 6); 1–8 fixes it |
 | `follow_ups` | `true` | run the follow-up round |
+| `resolve_conflicts` | `auto` | search once more for what would settle contradicted claims: `auto` (deep, with follow-ups on), `on` (every checked depth) or `off` ([below](#searches-that-settle-contradictions)) |
 | `report_format` | `standard` | `standard`, `brief`, `detailed` or `table` |
 | `report_words` | `0` | target words, at most 6000; `0` leaves it to the format |
 | `report_pages` | `0` | target PDF pages including citations, 1–20; `0` leaves it to the format or `report_words`. Setting both `report_words` and `report_pages` refuses to load ([Report length in pages](usage.md#report-length-in-pages)) |

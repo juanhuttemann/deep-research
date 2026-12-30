@@ -46,6 +46,13 @@ type Driver struct {
 	// maxChecks is the most calls the fact-check is split into
 	// (Options.FactCheckMaxCalls).
 	maxChecks int
+	// runTimeout is the configured deadline of the whole run, planning
+	// included; 0 counts from the Driver's start.
+	runTimeout time.Duration
+	// topics is what each sub-agent gathered and tried, by ID (see digest).
+	topics map[string]*topicState
+	// conflicts is the conflict round's lineage, nil for a run with none.
+	conflicts *ConflictRound
 	startTime time.Time
 
 	// mu guards the running counters and the current phase below, which the
@@ -106,6 +113,12 @@ type Driver struct {
 	// answered after it said nothing about the pool now, but cleared it.
 	searchDown bool
 	downAt     time.Time
+	// engineOut is why the engine gives no answer (outageOf), "" while it
+	// does. Unlike searchDown it is set also when pages the model suggested
+	// loaded in the search's place, and for a server nothing answers at. Only
+	// an answered search sent after engineOutAt clears it.
+	engineOut   string
+	engineOutAt time.Time
 	// refusalHinted is set once the run has said what to do about public
 	// SearXNG instances refusing it. Every sub-agent hits the same wall, and
 	// the advice repeated per failed search would bury the activity log.
@@ -589,8 +602,10 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 		agent.Waste(fcCtx, bill)
 	}
 	d.recheckContradictions(fcCtx, analysis, fc, findings, pages)
+	findings, pages = d.resolveConflicts(fcCtx, plan, analysis, fc, findings, pages)
 	d.applyVerdicts(analysis, fc, checkErr, findings, pages)
 	d.rescueQuotes(fcCtx, analysis, fc, checkErr, findings, pages)
+	d.conflicts.settle(analysis)
 	d.recoverMissingPremises(fcCtx, analysis, fc)
 	d.repairAndRedraw(fcCtx, question, analysis, fc, findings, pages)
 
@@ -1175,6 +1190,14 @@ func (d *Driver) isSearchDown() bool {
 	return d.searchDown
 }
 
+// engineOutage is why the engine gives no answer, whether or not other pages
+// stood in for its results; "" when it does.
+func (d *Driver) engineOutage() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.engineOut
+}
+
 // thinSearch is why the run's evidence is too thin to call complete, or ""
 // when it is not: more searches gave nothing than gave something. Public
 // SearXNG instances refusing a run left one off-topic snippet standing, and
@@ -1490,7 +1513,7 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	if !allowSearch && len(links) == 0 {
 		// Every query of the round would be refused too, so the call that
 		// chooses them would be spent for nothing.
-		why := "search is refusing queries (rate-limited or challenged)"
+		why := searchRefusing
 		if d.searchNeedsSetting() {
 			why = "search has a setting to fix (drsh doctor checks it)"
 		}
@@ -1499,7 +1522,7 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	}
 	ctx = d.stage(ctx, "Follow-ups")
 	d.emit(Event{Type: Phase, Phase: "Research", Detail: "Finding what the evidence leaves open"})
-	qs, err := d.Agent.FollowUps(ctx, plannedEvidencePrompt(plan, findings, uncovered)+linksPrompt(links, allowSearch))
+	qs, err := d.Agent.FollowUps(ctx, plannedEvidencePrompt(plan, findings, uncovered)+d.digest(ctx, nil)+linksPrompt(links, allowSearch))
 	if err != nil {
 		d.emit(Event{Type: Error, Phase: "Research", Detail: "follow-up searches not chosen, analysing what was found: " + err.Error()})
 		return findings, uncovered
@@ -1596,7 +1619,7 @@ func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.Sub
 	duplicates, offTopic := 0, 0
 	d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, SubState: "running", Line: "starting"})
 
-	sctx, read := d.announceReads(ctx, id)
+	sctx, read := d.announceReads(conflictContext(ctx, id), id)
 	// Tag the sub-agent's context with its topic name and bind a topic-scoped
 	// thinking callback so streamed URL-suggestion reasoning carries both the
 	// stable SubID (keeping same-name topics apart) and the topic name in Part.
@@ -1639,12 +1662,14 @@ func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.Sub
 
 		det, err := d.search(sctx, q, sub.Terms)
 		if err != nil {
+			d.noteQuery(sub, q, det, err)
 			if d.searchFailed(det, err, id) {
 				break
 			}
 			continue
 		}
 		det = d.replaceUnread(sctx, q, det, id, perSource-kept)
+		d.noteQuery(sub, q, det, nil)
 		// Results the search judged off-topic were never fetched, so they cost
 		// no budget and are never cited. They are still reported: a run that
 		// silently discarded most of what the engines returned would look
@@ -1672,6 +1697,7 @@ func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.Sub
 		zeroOverlap += dz
 	}
 	d.reportInstantDrops(id, sub.Name, zeroOverlap)
+	d.noteEvidence(sub, found)
 	d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, SubState: "done", Progress: 100,
 		Line: contributionLine(kept, duplicates, offTopic)})
 	return found, kept
@@ -1909,9 +1935,25 @@ func (d *Driver) noteSearch(started time.Time, err error, det *agent.ResearchDet
 	} else if started.After(d.downAt) {
 		d.searchDown = false
 	}
+	d.noteEngineLocked(started, cmp.Or(err, bypassed), det)
 	d.mu.Unlock()
 	if hint {
 		d.emit(Event{Type: Error, Detail: publicRefusalHint})
+	}
+}
+
+// noteEngineLocked keeps whether the engine answers: err is its own failure,
+// also when other pages stood in for its results.
+func (d *Driver) noteEngineLocked(started time.Time, err error, det *agent.ResearchDetail) {
+	if out := outageOf(err); out != "" {
+		d.engineOut, d.engineOutAt = out, time.Now()
+		return
+	}
+	// A status with no error is a search the checkpoint recorded as failed:
+	// how the engine was then, and no answer now.
+	answered := err == nil && (det == nil || det.SearchStatus == "")
+	if answered && started.After(d.engineOutAt) {
+		d.engineOut = ""
 	}
 }
 
@@ -2094,7 +2136,7 @@ func subQueries(question string, sub agent.SubTopic) []string {
 	// question. Its fallback was the question with the follow-up's name glued
 	// on, clipped mid-phrase ("… (language, toolchain, Language changes"),
 	// which asked nothing the query had not.
-	if isFollowUp(sub.ID) && len(out) > 0 {
+	if (isFollowUp(sub.ID) || isConflict(sub.ID)) && len(out) > 0 {
 		return out
 	}
 	fallback := anchoredQuery(question, sub.Name)

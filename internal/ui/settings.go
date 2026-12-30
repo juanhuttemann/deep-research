@@ -75,7 +75,9 @@ type RunSettings struct {
 	SubTopics   int
 	Sources     int
 	NoFollowUps bool
-	Report      ReportSpec
+	// ResolveConflicts is the conflict round's setting, "" for auto.
+	ResolveConflicts string
+	Report           ReportSpec
 	// NoClarify asks no clarifying questions before planning.
 	NoClarify bool
 	// Concurrency is how many searches run at once, 0 for MaxConcurrency;
@@ -117,6 +119,7 @@ const (
 	SettingTopics      = "topics"
 	SettingSources     = "sources"
 	SettingFollowUps   = "follow-ups"
+	SettingConflicts   = "resolve-conflicts"
 	SettingFormat      = "format"
 	SettingWords       = "words"
 	SettingTables      = "tables"
@@ -130,7 +133,7 @@ const (
 // instantImplies are the values the instant tier gives the other settings:
 // each at its least, so the run is one search of two pages and one call.
 var instantImplies = map[string]string{
-	SettingClarify: "off", SettingTopics: "1", SettingSources: "2", SettingFollowUps: "off",
+	SettingClarify: "off", SettingTopics: "1", SettingSources: "2", SettingFollowUps: "off", SettingConflicts: "off",
 	SettingFormat: "brief", SettingWords: "0", SettingPages: "0", SettingTables: "none", SettingImages: "off", SettingConcurrency: "1",
 }
 
@@ -164,6 +167,8 @@ func settingsAt(rs RunSettings) []Setting {
 		{Key: SettingFollowUps, Label: "follow-ups", Help: "After the planned searches, up to three more for what the findings leave open.",
 			Value: onOff(!rs.NoFollowUps), Opts: []Option{{Value: "on", Label: "on"}, {Value: "off", Label: "off"}},
 			Start: true, Review: true, BriefKey: KeyF},
+		{Key: SettingConflicts, Label: "resolve conflicts", Help: conflictsHelp(),
+			Value: cmp.Or(rs.ResolveConflicts, "auto"), Opts: plainOptions(agent.ConflictChoices), Start: true},
 		{Key: SettingFormat, Label: "format", Help: "The report's shape. The answer, the fact-check and the citations are in every format.",
 			Value: cmp.Or(rs.Report.Format, agent.ReportFormats[0]), Opts: formatOptions(), Start: true, Review: true, BriefKey: KeyT},
 		// Words and tables are chosen with the question: on review, the
@@ -249,6 +254,12 @@ func modeHelp() string {
 		" of up to %s pages each, searched as many at a time as concurrency allows, a follow-up call when follow-ups are on, an analysis call, up to %d fact-check calls"+
 		" and a report call. At %s a run is one search of %s pages and one answer call, not fact-checked, with the other settings at their least.",
 		JoinList(names, "and"), JoinList(topics, "or"), JoinList(pages, "or"), MaxCheckCalls, ModeInstant, instantImplies[SettingSources])
+}
+
+// conflictsHelp says what the conflict round does and when auto runs it.
+func conflictsHelp() string {
+	return fmt.Sprintf("When the fact-check finds claims contradicted or disputed, up to %d more searches for what would settle them,"+
+		" and those claims judged again: %d more model calls. Auto does it in %s with follow-ups on.", MaxConflictSearches, conflictCalls, conflictMode)
 }
 
 // JoinList joins items as prose: "a, b or c", with conj the last joiner.
@@ -432,6 +443,10 @@ func (rs *RunSettings) set(key, v string) error {
 		rs.Sources = n
 	case SettingFollowUps:
 		rs.NoFollowUps = v == "off"
+	case SettingConflicts:
+		var err error
+		rs.ResolveConflicts, err = agent.ParseResolveConflicts(v)
+		return err
 	case SettingFormat:
 		rs.Report.Format = v
 	case SettingWords:

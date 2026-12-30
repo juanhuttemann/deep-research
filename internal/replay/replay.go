@@ -39,6 +39,8 @@ type Trace struct {
 	// NoFollowUps is the plan's: a resumed run that skipped the round would
 	// otherwise ask for one the run it continues never made.
 	NoFollowUps bool `json:"no_follow_ups,omitempty"`
+	// ResolveConflicts is the plan's conflict round setting, "" for auto.
+	ResolveConflicts string `json:"resolve_conflicts,omitempty"`
 	// Instant is the plan's: a resumed or replayed instant run ends in the
 	// one answer call, not the analysis and check it never made.
 	Instant bool `json:"instant,omitempty"`
@@ -75,6 +77,10 @@ type Trace struct {
 	// and nil; a round that ran none is an empty list, not nil, or the
 	// replay rebuilt it from the answer it had dropped everything from.
 	FollowUpRound *[]agent.FollowUpQuery `json:"follow_up_round,omitempty"`
+	// ConflictRound are the searches the conflict round ran, which a replay
+	// runs again in place of asking a model for others the recorded run never
+	// made; nil for a run with no such round.
+	ConflictRound []agent.FollowUpQuery `json:"conflict_round,omitempty"`
 	// Revisit are the pages the reader chose to read again: a resume reads
 	// those it has no record of, and a replay serves the recorded reads.
 	Revisit []agent.Revisit `json:"revisit,omitempty"`
@@ -112,10 +118,24 @@ type Search struct {
 	// DirectRead marks a linked page the follow-up round read
 	// (agent.PageReader): Query is its URL, as with Revisit.
 	DirectRead bool `json:"direct_read,omitempty"`
+	// Conflict marks a search, or a replacement, of the conflict round
+	// (agent.IsForConflicts). One can repeat a follow-up's query and come to
+	// something else, and the run's lineage is what each came to.
+	Conflict bool `json:"conflict,omitempty"`
 }
 
 // key is what tells s apart from the other recorded searches.
-func (s Search) key() string {
+func (s Search) key() string { return roundKey(s.Conflict, s.ownKey()) }
+
+// roundKey is key in the conflict round's namespace when conflict is set.
+func roundKey(conflict bool, key string) string {
+	if conflict {
+		return "\x00conflict\x00" + key
+	}
+	return key
+}
+
+func (s Search) ownKey() string {
 	switch {
 	case s.Revisit:
 		return revisitKey(s.Query)
@@ -262,6 +282,7 @@ func (r *Recorder) ReadPage(ctx context.Context, focus, url string) (*agent.Rese
 
 // record keeps s, a search's or a replacement's outcome.
 func (r *Recorder) record(ctx context.Context, s Search, err error) {
+	s.Conflict = agent.IsForConflicts(ctx)
 	switch {
 	case err != nil:
 		s.Error = err.Error()
@@ -293,6 +314,7 @@ func (r *Recorder) Seed(t *Trace) {
 	defer r.mu.Unlock()
 	r.trace.Plan, r.trace.Mode, r.trace.Sources = slices.Clone(t.Plan), t.Mode, t.Sources
 	r.trace.NoFollowUps, r.trace.Scope, r.trace.Report = t.NoFollowUps, t.Scope, t.Report
+	r.trace.ResolveConflicts = t.ResolveConflicts
 	r.trace.Instant, r.trace.Title = t.Instant, t.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(t.Questions), slices.Clone(t.Clarifications)
 	r.trace.Revisit = slices.Clone(t.Revisit)
@@ -322,7 +344,13 @@ func (r *Recorder) Clarify(ctx context.Context, question string) ([]agent.Questi
 
 func (r *Recorder) FollowUps(ctx context.Context, prompt string) ([]agent.FollowUpQuery, error) {
 	out, err := r.Assistant.FollowUps(ctx, prompt)
-	r.phase(ctx, followUpsPhase, prompt, out, err)
+	name := followUpsPhase
+	if agent.IsForConflicts(ctx) {
+		// Named apart, or a replay of a trace with no recorded follow-up
+		// round took these searches for that round's.
+		name = "conflict searches"
+	}
+	r.phase(ctx, name, prompt, out, err)
 	return out, err
 }
 
@@ -370,6 +398,9 @@ type PlanSettings struct {
 	Mode        string
 	Sources     int
 	NoFollowUps bool
+	// ResolveConflicts is the conflict round's setting.
+	ResolveConflicts string
+
 	Instant     bool
 	Scope       string
 	Title       string
@@ -394,6 +425,7 @@ func (r *Recorder) SetPlan(subs []agent.SubTopic, s PlanSettings) {
 	r.trace.Plan = slices.Clone(subs)
 	r.trace.Mode, r.trace.Sources = s.Mode, s.Sources
 	r.trace.NoFollowUps, r.trace.Scope, r.trace.Report = s.NoFollowUps, s.Scope, s.Report
+	r.trace.ResolveConflicts = s.ResolveConflicts
 	r.trace.Instant, r.trace.Title = s.Instant, s.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(s.Questions), slices.Clone(s.Answers)
 	r.trace.Revisit = slices.Clone(s.Revisit)
@@ -410,6 +442,24 @@ func (r *Recorder) SetFollowUpRound(qs []agent.FollowUpQuery) {
 	r.trace.FollowUpRound = &round
 	r.mu.Unlock()
 	r.save()
+}
+
+// SetConflictRound records the searches the conflict round ran: see
+// Trace.ConflictRound.
+func (r *Recorder) SetConflictRound(qs []agent.FollowUpQuery) {
+	r.mu.Lock()
+	r.trace.ConflictRound = slices.Clone(qs)
+	r.mu.Unlock()
+	r.save()
+}
+
+// RecordedConflictRound are the searches of the replay recorded, none for a
+// live run.
+func (r *Recorder) RecordedConflictRound() []agent.FollowUpQuery {
+	if p, ok := r.Assistant.(interface{ RecordedConflictRound() []agent.FollowUpQuery }); ok {
+		return p.RecordedConflictRound()
+	}
+	return nil
 }
 
 // A Recorder around a replay (--replay with --trace) is a replay to the
@@ -772,7 +822,7 @@ func Play(live agent.Assistant, t *Trace) *Player {
 	for _, s := range t.Searches {
 		keep(p.byKey, s.key(), s)
 		// A replacement or a read is never a query's own search.
-		if len(s.Replaces) == 0 && !s.Revisit && !s.DirectRead {
+		if len(s.Replaces) == 0 && !s.Revisit && !s.DirectRead && !s.Conflict {
 			keep(p.byQuery, s.Query, s)
 		}
 	}
@@ -824,7 +874,7 @@ func (p *Player) FollowUps(context.Context, string) ([]agent.FollowUpQuery, erro
 func (p *Player) searchedFollowUp(query string) bool {
 	query = strings.TrimSpace(query)
 	for _, s := range p.trace.Searches {
-		if len(s.Terms) == 0 && len(s.Replaces) == 0 && !s.Revisit && !s.DirectRead && s.Query != "" && (s.Query == query || strings.HasPrefix(query, s.Query+" ")) {
+		if len(s.Terms) == 0 && len(s.Replaces) == 0 && !s.Revisit && !s.DirectRead && !s.Conflict && s.Query != "" && (s.Query == query || strings.HasPrefix(query, s.Query+" ")) {
 			return true
 		}
 	}
@@ -859,11 +909,12 @@ func recordedFollowUps(t *Trace) []agent.FollowUpQuery {
 // recorded run never issued — a follow-up the replayed analysis thought of —
 // fails rather than searching live: the point of a replay is that the
 // evidence does not change.
-func (p *Player) ResearchDetail(_ context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
+func (p *Player) ResearchDetail(ctx context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
 	// The query alone is the fallback: a follow-up's terms can differ from
 	// the recorded run's and still be the search it made.
-	s, ok := p.byKey[searchKey(query, terms)]
-	if !ok {
+	conflict := agent.IsForConflicts(ctx)
+	s, ok := p.byKey[roundKey(conflict, searchKey(query, terms))]
+	if !ok && !conflict {
 		s, ok = p.byQuery[query]
 	}
 	if !ok {
@@ -881,8 +932,8 @@ func (p *Player) ResearchDetail(_ context.Context, query string, terms []string)
 // ReplaceUnread serves the replacement the recorded run got. One it never
 // asked for, as in a trace from before replacements, is nothing rather than
 // a failure: the run it reproduces went on with the unread pages alone.
-func (p *Player) ReplaceUnread(_ context.Context, query string, unread []agent.SourceSignal) (*agent.ResearchDetail, error) {
-	s, ok := p.byKey[replaceKey(query, unreadURLs(unread))]
+func (p *Player) ReplaceUnread(ctx context.Context, query string, unread []agent.SourceSignal) (*agent.ResearchDetail, error) {
+	s, ok := p.byKey[roundKey(agent.IsForConflicts(ctx), replaceKey(query, unreadURLs(unread)))]
 	if !ok || s.Error != "" || s.Result == nil {
 		return nil, nil
 	}
@@ -926,6 +977,12 @@ func (p *Player) Replaying() bool { return true }
 // the round ran, which the Driver then runs as they are.
 func (p *Player) FollowUpRoundRecorded() bool { return p.trace.FollowUpRound != nil }
 
+// RecordedConflictRound are the searches the recorded run's conflict round
+// ran, nil when it had none.
+func (p *Player) RecordedConflictRound() []agent.FollowUpQuery {
+	return slices.Clone(p.trace.ConflictRound)
+}
+
 // RecordedReads are the linked pages the recorded run read: replay allows
 // them even if link ranking or filtering later offers a different list.
 func (p *Player) RecordedReads() []string {
@@ -963,7 +1020,7 @@ func Resume(live agent.Assistant, t *Trace) *Resumer {
 }
 
 func (r *Resumer) ResearchDetail(ctx context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
-	if s, ok := r.bySearch[searchKey(query, terms)]; ok {
+	if s, ok := r.bySearch[roundKey(agent.IsForConflicts(ctx), searchKey(query, terms))]; ok {
 		r.noteSignals(s.Result)
 		return s.Result, nil
 	}
@@ -982,7 +1039,7 @@ func (r *Resumer) ResearchDetail(ctx context.Context, query string, terms []stri
 
 // ReplaceUnread serves a replacement the checkpoint recorded, else asks live.
 func (r *Resumer) ReplaceUnread(ctx context.Context, query string, unread []agent.SourceSignal) (*agent.ResearchDetail, error) {
-	if s, ok := r.bySearch[replaceKey(query, unreadURLs(unread))]; ok {
+	if s, ok := r.bySearch[roundKey(agent.IsForConflicts(ctx), replaceKey(query, unreadURLs(unread)))]; ok {
 		r.noteSignals(s.Result)
 		return s.Result, nil
 	}

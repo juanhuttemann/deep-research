@@ -498,6 +498,7 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 @media (max-width: 960px) { .audit { grid-template-columns: minmax(0, 1fr); } }
 .audit h2 { margin: 28px 0 8px; display: flex; gap: 1ch; font-weight: 700; color: var(--cyan); letter-spacing: .04em; text-transform: uppercase; }
 .audit h2:first-of-type { margin-top: 4px; }
+#revisits-wrap h2, #conflicts-wrap h2 { margin-top: 28px; } /* first of their wrapper, not of the audit */
 .list-filter { margin-bottom: 8px; }
 .list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2ch; }
 #srcs-search { flex: 1 1 18ch; min-width: 0; margin-bottom: 8px; background: transparent; border: 1px solid var(--rule); border-radius: 0; padding: 3px 1ch; }

@@ -1355,6 +1355,9 @@ func (r *Renderer) treeCap(room int) int {
 	if slices.ContainsFunc(r.order, isFollowUp) {
 		left-- // their divider, which a tree of one row has not
 	}
+	if slices.ContainsFunc(r.order, isConflict) {
+		left--
+	}
 	return max(min(most, left), 1)
 }
 
@@ -1390,7 +1393,7 @@ func (r *Renderer) runLines(room int) []string {
 	}
 
 	out := make([]string, 0, len(shown)+2)
-	divided := false
+	divided, contested := false, false
 	for _, id := range shown {
 		n := r.nodes[id]
 		// The follow-up round reuses the tree. Unmarked, its rows read as more
@@ -1399,6 +1402,10 @@ func (r *Renderer) runLines(room int) []string {
 		if isFollowUp(id) && !divided {
 			divided = true
 			out = append(out, r.T.dim("  follow-up searches for the analysis's open questions"))
+		}
+		if isConflict(id) && !contested {
+			contested = true
+			out = append(out, r.T.dim("  searches to settle contradictions"))
 		}
 		out = append(out, fmt.Sprintf("  %s %s %s %s",
 			r.stateMark(n),
@@ -1441,24 +1448,30 @@ func (r *Renderer) withThrottles(out []string, room int) []string {
 // from somewhere other than the plan's searches: " (2 revisited + 5
 // planned + 1 follow-up)". The revisits are not the plan's searches, and
 // counted in them they made the planned figure too high.
-func sourceSplit(total, revisited, followUp int) string {
-	if revisited == 0 && followUp == 0 {
+func sourceSplit(total, revisited, followUp, conflict int) string {
+	if revisited == 0 && followUp == 0 && conflict == 0 {
 		return ""
 	}
 	var parts []string
 	if revisited > 0 {
 		parts = append(parts, fmt.Sprintf("%d revisited", revisited))
 	}
-	parts = append(parts, fmt.Sprintf("%d planned", max(total-revisited-followUp, 0)))
+	parts = append(parts, fmt.Sprintf("%d planned", max(total-revisited-followUp-conflict, 0)))
 	if followUp > 0 {
 		parts = append(parts, fmt.Sprintf("%d follow-up", followUp))
+	}
+	if conflict > 0 {
+		parts = append(parts, fmt.Sprintf("%d conflict", conflict))
 	}
 	return " (" + strings.Join(parts, " + ") + ")"
 }
 
-func (r *Renderer) followUpTotal() (n int) {
+func (r *Renderer) followUpTotal() int { return r.roundTotal(isFollowUp) }
+
+// roundTotal counts the sources cited by the sub-agents of one round.
+func (r *Renderer) roundTotal(in func(id string) bool) (n int) {
 	for id, node := range r.nodes {
-		if isFollowUp(id) {
+		if in(id) {
 			n += node.Sources
 		}
 	}
@@ -1627,7 +1640,7 @@ func (r *Renderer) dot(paint func(string) string, glyph string) string {
 }
 
 func (r *Renderer) footerLines() []string {
-	total := r.T.bold(fmt.Sprintf("%d sources", r.sources)) + r.T.dim(sourceSplit(r.sources, r.revisited, r.followUpTotal()))
+	total := r.T.bold(fmt.Sprintf("%d sources", r.sources)) + r.T.dim(sourceSplit(r.sources, r.revisited, r.followUpTotal(), r.roundTotal(isConflict)))
 	counters := fmt.Sprintf("  %s   %s",
 		total,
 		r.T.dim(fmt.Sprintf("%s tokens", formatCount(r.tokens))+costSuffix(r.cost)))

@@ -150,8 +150,8 @@ func TestMaxRunCalls(t *testing.T) {
 			}
 		}
 	}
-	if got := int(b.searches.Load()); got != mode.MaxSearches() {
-		t.Errorf("the run sent %d searches, want MaxSearches = %d", got, mode.MaxSearches())
+	if got := int(b.searches.Load()); got != mode.MaxSearches(false) {
+		t.Errorf("the run sent %d searches, want MaxSearches = %d", got, mode.MaxSearches(false))
 	}
 	if got := b.replaced.Load(); got != b.searches.Load() {
 		t.Errorf("%d searches asked for other pages, want each of the %d", got, b.searches.Load())

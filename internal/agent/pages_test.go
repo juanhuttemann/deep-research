@@ -97,7 +97,7 @@ func TestRefusedSearchFetchesURLsTheModelSuggests(t *testing.T) {
 	if len(prompts) != 1 || !strings.Contains(prompts[0], "public.example") {
 		t.Errorf("prompts = %q, want one naming the source list", prompts)
 	}
-	if det.SearchErr == nil {
+	if det.SearchErr == nil || det.SearchStatus != tools.SearchStatus(det.SearchErr) {
 		t.Error("the search's failure was not carried for the run to count")
 	}
 	statuses := map[string]string{}
@@ -127,8 +127,42 @@ func TestOffTopicSearchFetchesURLsTheModelSuggests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(det.Skipped) != 1 || !det.Usable() || det.SearchErr != nil {
+	if len(det.Skipped) != 1 || !det.Usable() || det.SearchErr != nil || det.SearchStatus != "" || !det.SearchEmpty {
 		t.Errorf("det = %+v, want the off-topic result reported and the named page read", det)
+	}
+}
+
+type listingEngine struct{ paths []string }
+
+func (listingEngine) Name() string { return "searxng" }
+func (e listingEngine) Search(context.Context, string) ([]tools.SearchResult, error) {
+	var out []tools.SearchResult
+	for _, p := range e.paths {
+		out = append(out, tools.SearchResult{Title: "Tidal storage", URL: "http://public.example" + p})
+	}
+	return out, nil
+}
+
+// A fetch limit holds the search and the pages suggested in its place
+// together, and no pages are asked for when none could be fetched.
+func TestFetchLimitHoldsTheSearchAndItsFallback(t *testing.T) {
+	for _, tc := range []struct {
+		results []string
+		asked   int
+	}{{[]string{"/gone1", "/gone2", "/gone3"}, 0}, {[]string{"/gone1", "/gone2"}, 1}} {
+		var prompts []string
+		a := &impl{
+			searchTools: &tools.SearchTools{Engine: listingEngine{tc.results}, Scraper: namedPageReader(t, nil), MaxURLsPerQuery: 3},
+			search:      namingModel(&prompts, "http://public.example/x1", "http://public.example/x2", "http://public.example/x3"),
+		}
+		var fetched atomic.Int32
+		ctx := tools.WithFetchStart(tools.WithFetchLimit(t.Context(), 3), func(string) { fetched.Add(1) })
+		if _, err := a.ResearchDetail(ctx, "tidal storage", []string{"tidal", "storage"}); err != nil {
+			t.Fatal(err)
+		}
+		if fetched.Load() != 3 || len(prompts) != tc.asked {
+			t.Errorf("%d results: %d pages fetched and %d suggestion calls, want 3 and %d", len(tc.results), fetched.Load(), len(prompts), tc.asked)
+		}
 	}
 }
 

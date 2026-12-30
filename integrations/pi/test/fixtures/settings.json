@@ -35,6 +35,7 @@
             "follow-ups": "off",
             "format": "brief",
             "pages": "0",
+            "resolve-conflicts": "off",
             "sources": "2",
             "tables": "none",
             "topics": "1",
@@ -181,6 +182,33 @@
       "start": true,
       "review": true,
       "flag": "no-follow-ups"
+    },
+    {
+      "key": "resolve-conflicts",
+      "label": "resolve conflicts",
+      "help": "When the fact-check finds claims contradicted or disputed, up to 2 more searches for what would settle them, and those claims judged again: 2 more model calls. Auto does it in deep with follow-ups on.",
+      "value": "auto",
+      "default": "auto",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "auto",
+          "arg": "--resolve-conflicts=auto"
+        },
+        {
+          "value": "on",
+          "label": "on",
+          "arg": "--resolve-conflicts=on"
+        },
+        {
+          "value": "off",
+          "label": "off",
+          "arg": "--resolve-conflicts=off"
+        }
+      ],
+      "start": true,
+      "review": false,
+      "flag": "resolve-conflicts"
     },
     {
       "key": "format",

@@ -63,7 +63,7 @@ func (a *impl) searchOrNamed(ctx context.Context, query string, terms []string) 
 			return det, nil
 		}
 	}
-	if ctx.Err() != nil || errors.Is(err, tools.ErrSearchConfig) {
+	if ctx.Err() != nil || errors.Is(err, tools.ErrSearchConfig) || tools.FetchesSpent(ctx) {
 		return det, err
 	}
 	var why string
@@ -81,8 +81,9 @@ func (a *impl) searchOrNamed(ctx context.Context, query string, terms []string) 
 	// A page read here was announced as it began, so it is returned however
 	// it went, for the run to settle; the search's own failure travels with
 	// it, for the run to count when no page loaded (see SearchErr).
-	named.SearchErr = err
+	named.SearchErr, named.SearchStatus = err, tools.SearchStatus(err)
 	if det != nil {
+		named.SearchEmpty = len(det.Findings) == 0
 		named.Findings = append(det.Findings, named.Findings...)
 		named.Signals = append(det.Signals, named.Signals...)
 		named.Skipped = det.Skipped

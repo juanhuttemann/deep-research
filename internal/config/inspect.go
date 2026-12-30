@@ -207,6 +207,7 @@ func configKeys() []configKey {
 		{key: "sub_topics", group: GroupRun, read: readInt(atLeastZero), value: func(c Config) any { return c.SubTopics }},
 		{key: "sources_per_topic", old: "max_depth", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.SourcesPerTopic }},
 		{key: "follow_ups", group: GroupRun, read: readBool, value: func(c Config) any { return !c.NoFollowUps }},
+		{key: "resolve_conflicts", group: GroupRun, value: func(c Config) any { return cmp.Or(c.ResolveConflicts, "auto") }},
 		{key: "clarify", group: GroupRun, value: func(c Config) any { return onOff(!c.NoClarify, "auto") }},
 		{key: "concurrency", old: "parallelism", group: GroupRun, read: readInt(someConcurrency),
 			value: func(c Config) any { return c.Concurrency }},

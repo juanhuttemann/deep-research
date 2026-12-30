@@ -177,9 +177,14 @@ function drawCalls() {
   $("calls").replaceChildren(...[...calls].flatMap(([part, c]) => [
     el("span", "mk " + c.state, CALL_MARK[c.state] || "○"), el("span", "nm", part), el("span", "st", callText(c, Date.now()))]));
 }
-// In plan order, follow-ups ("f1", "f2") after: sub-agents report in
+// In plan order, follow-ups ("f1", "f2") after, then the conflict round's
+// searches ("x1", "x2"): sub-agents report in
 // parallel, and in arrival order the rows came out shuffled.
-function rank(id) { return id.startsWith("f") ? 1e6 + (+id.slice(1) || 0) : +id || 0; }
+const ROUNDS = [["f", "follow-up searches for the analysis's open questions"], ["x", "searches to settle contradictions"]];
+function rank(id) {
+  const round = ROUNDS.findIndex(([p]) => id.startsWith(p));
+  return round < 0 ? +id || 0 : (round + 1) * 1e6 + (+id.slice(1) || 0);
+}
 function topicOrder() { return [...agents.keys()].sort((x, y) => rank(x) - rank(y)); }
 // A topic's colour and label are its place in the tree, as the terminal's
 // hue and topicNumber: the label is the digit key that opens its group.
@@ -193,9 +198,12 @@ function node(id, name) {
     a = { id, row: el("div", "agent"), progress: 0, sources: 0 };
     agents.set(id, a);
     const order = topicOrder(), rows = order.map(k => agents.get(k).row);
-    // Unmarked, the follow-up rows read as more of the plan, as in the terminal.
-    const first = order.findIndex(k => k.startsWith("f"));
-    if (first >= 0) rows.splice(first, 0, el("div", "divider", "follow-up searches for the analysis's open questions"));
+    // Unmarked, a later round's rows read as more of the plan, as in the
+    // terminal. From the last round back, so the places before it hold.
+    for (const [prefix, says] of ROUNDS.toReversed()) {
+      const first = order.findIndex(k => k.startsWith(prefix));
+      if (first >= 0) rows.splice(first, 0, el("div", "divider", says));
+    }
     $("agents").replaceChildren(...rows);
     // A new row moves the ones after it: their colours and numbers follow.
     for (const v of agents.values()) if (v !== a) drawAgent(v);
@@ -347,21 +355,25 @@ function sourceEvent(e) {
   }
 }
 // footer splits the total as the terminal's footer does, once the
-// follow-up round has cited anything.
+// follow-up or the conflict round has cited anything.
 function footer() {
-  let f = 0;
-  for (const [id, a] of agents) if (id.startsWith("f")) f += a.sources;
+  let f = 0, x = 0;
+  for (const [id, a] of agents) {
+    if (id.startsWith("f")) f += a.sources;
+    else if (id.startsWith("x")) x += a.sources;
+  }
   const total = +$("n-sources").textContent || 0;
-  $("n-split").textContent = sourceSplit(total, revisited, f);
+  $("n-split").textContent = sourceSplit(total, revisited, f, x);
 }
 // sourceSplit is the terminal's (render.go): the revisits are not the
 // plan's searches, and counted in them the planned figure was too high.
-function sourceSplit(total, revisited, followUp) {
-  if (!revisited && !followUp) return "";
+function sourceSplit(total, revisited, followUp, conflict) {
+  if (!revisited && !followUp && !conflict) return "";
   const parts = [];
   if (revisited) parts.push(revisited + " revisited");
-  parts.push(Math.max(total - revisited - followUp, 0) + " planned");
+  parts.push(Math.max(total - revisited - followUp - conflict, 0) + " planned");
   if (followUp) parts.push(followUp + " follow-up");
+  if (conflict) parts.push(conflict + " conflict");
   return " (" + parts.join(" + ") + ")";
 }
 function redraw() {

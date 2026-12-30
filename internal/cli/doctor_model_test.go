@@ -18,6 +18,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
+	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
@@ -160,7 +161,7 @@ func TestDoctorOnlyModelCountsChangedRequests(t *testing.T) {
 			}
 			want := ""
 			if c.want != 0 {
-				want = callBudget(true, c.want)
+				want = callBudget(true, c.want, resolvesAt(config.Config{}))
 			}
 			got, err := runModelOnly(t)
 			if err != nil {

@@ -51,6 +51,13 @@ sub_topics: 0
 # false skips it (one model call and up to three searches fewer); --no-follow-ups
 # skips it for one run, and f in the research brief turns it on or off.
 follow_ups: true
+# The conflict round: when the fact-check finds claims contradicted or disputed,
+# one call names up to two searches for what would settle them, and one more
+# judges those claims again with the pages found. auto runs it in deep mode with
+# follow-ups on; on runs it at every checked depth; off never does. It is
+# skipped when less than 25% of max_tokens, max_cost_usd or run_timeout is
+# left. --resolve-conflicts sets it for one run.
+resolve_conflicts: auto
 # Clarifying questions: before planning, one call checks what the question
 # leaves open that would change the research (the audience, the jurisdiction,
 # the period, which product) and asks up to three questions, none for a clear

@@ -86,6 +86,16 @@ Each field is optional. A request can yield zero approved images.
 - `verified`, `unverified`, `contradictions`: lists derived from the
   verdicts, for the reports.
 
+## `conflict_round`
+
+Present when claims were contradicted or disputed and the run was set to
+search for what would settle them.
+
+- `claims[]`: `claim` (ID), `before` and `after` (statuses), `searches` (IDs),
+  `rejudged`, and `note`, why the earlier verdict was kept.
+- `searches[]`: `id`, `name`, `query`, `claims`, `pages` (new URLs read).
+- `skipped`: why no search was made, such as a cap nearly reached.
+
 ## `passages`
 
 One per quote: `verdict` (index into `fact_check.verdicts`), `page` (key in

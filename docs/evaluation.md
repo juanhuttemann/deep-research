@@ -280,7 +280,8 @@ run with `--trace`: the `follow-ups` phase prompt ends with the offered links,
 its output names the reads, each read appears as a `searches` entry marked
 `direct_read`, and `follow_up_round` lists the follow-ups the round ran
 (after cutting, renaming, or dropping any written in a different script than
-the question).
+the question). `conflict_round` lists the searches made for contradicted claims
+the same way, chosen in the `conflict searches` phase.
 
 Across three test runs on public questions with a local 35B model and the
 built-in reader (which verify the mechanism rather than report quality), two

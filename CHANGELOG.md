@@ -5,6 +5,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- When the fact-check finds claims contradicted or disputed, a deep run now makes up to 2 more searches for what would settle them and judges those claims again, in 2 more model requests. `--resolve-conflicts auto|on|off` (`resolve_conflicts`, `DEEP_RESEARCH_RESOLVE_CONFLICTS`, and the start screens) turns it on at every checked depth or off.
+- `drsh audit`, the page's Audit and `conflict_round` in the `.json` show each contradicted claim's status before and after, with the searches made for it, or why there were none.
+- The follow-up searches are now chosen knowing which searches were tried, what failed and how much of the run's caps is left.
 - `drsh mcp` is an MCP server on stdin and stdout, for Claude Desktop, Cursor, VS Code and other MCP clients. Its tools start, follow, cancel, resume, list and read fact-checked runs, ask about a finished one, and search saved sources (`research_start`, `research_status`, `research_result`, `research_cancel`, `research_list`, `research_ask`, `kb_search`, `kb_show`).
 - `drsh mcp` keeps its runs in `~/.deep-research/runs` unless `--reports` names another folder. Its `--max-tokens` and `--max-cost-usd`, or the configured caps, hold each run and all the questions about one run, and a tool call can only lower them.
 

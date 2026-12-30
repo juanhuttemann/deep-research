@@ -48,6 +48,11 @@ lowers that) and applies code rules the model cannot override:
    set, one more call on that model judges the `contradicted` and `disputed`
    claims again. Its verdict replaces the first; a claim it does not judge
    becomes `insufficient` (`recheck_failed`).
+   In deep runs, or with `--resolve-conflicts on`, claims still `contradicted`
+   or `disputed` then get up to two more searches and one more judgement
+   against the old and new pages
+   ([how](configuration.md#searches-that-settle-contradictions)). The earlier
+   verdict stands unless the new one's quotes are located.
 3. **Computed figures (in code).** Sums, shares, differences, and growth rates
    are evaluated by code, not the model. Code recalculates from `supported`
    input claims whose exact numbers appear in both the claim text and a located
@@ -119,7 +124,9 @@ drsh audit "reports/example-run/example-run.json"
 
 - **`drsh audit`** prints the **Answer**, **Not established** reasons, every
   **Claim** with verdict and quotes, **Sources** (`snippet only` / `never
-  fetched`), **Revisited pages**, and **Further searches**.
+  fetched`), **Revisited pages**, **Conflict follow-ups** (what was
+  searched for each contradicted claim, and its status before and after), and
+  **Further searches**.
 - **`drsh serve`** opens the **Audit** view with claim/source filters, located
   quotes, computed figures, distinct backing sites (`source_clusters`), and
   one-click `--revisit`.

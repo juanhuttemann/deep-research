@@ -330,7 +330,7 @@ func (o Options) replan(ctx context.Context, plan *Plan, answers []Clarification
 		return nil, err
 	}
 	np.NoFollowUps, np.Report, np.Domains = plan.NoFollowUps, plan.Report, plan.Domains
-	np.Concurrency, np.Effort = plan.Concurrency, plan.Effort
+	np.Concurrency, np.Effort, np.ResolveConflicts = plan.Concurrency, plan.Effort, plan.ResolveConflicts
 	np.Questions, np.Clarifications = plan.Questions, answers
 	// The pages to revisit were chosen for the question, not the reading.
 	np.Revisit = slices.Clone(plan.Revisit)

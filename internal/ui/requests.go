@@ -30,4 +30,11 @@ const maxTopicQueries = 2
 // request only when the model has to suggest its URLs: one when a web search
 // failed or found nothing on the subject, and up to two with web search off,
 // where pages that could not be read are replaced once (see replaceUnread).
-func (m DepthMode) MaxSearches() int { return maxTopicQueries*m.SubTopics + MaxFollowUps }
+// conflicts is whether the run resolves conflicts (ConflictsRun).
+func (m DepthMode) MaxSearches(conflicts bool) int {
+	return maxTopicQueries*m.SubTopics + MaxFollowUps + btoi(conflicts)*MaxConflictSearches
+}
+
+// ConflictCalls is what resolving conflicts adds to a run's RunCalls, its
+// searches apart.
+func ConflictCalls(conflicts bool) int { return btoi(conflicts) * conflictCalls }

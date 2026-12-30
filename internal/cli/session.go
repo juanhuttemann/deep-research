@@ -483,7 +483,7 @@ func (s *session) resume() {
 // run must not inherit them, so the flags are put back as they were.
 func (s *session) resumeRun(path string) {
 	var undo []func()
-	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "format", "words", "pages", "tables", "images", "effort", "domains"} {
+	for _, name := range []string{"resume", "mode", "sources", "topics", "no-follow-ups", "resolve-conflicts", "format", "words", "pages", "tables", "images", "effort", "domains"} {
 		f := s.cmd.Flags().Lookup(name)
 		undo = append(undo, s.keepFlag(name))
 		// A setting chosen on the start screen is for new runs: the

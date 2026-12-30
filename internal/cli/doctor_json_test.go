@@ -97,7 +97,7 @@ func fullDoctorJSON(t *testing.T, change func(*agent.Config), args ...string) (d
 		change(&cfg)
 	}
 	r, raw, _ := execDoctorJSON(t, New(func() (Deps, error) { return Deps{Config: config.Config{Config: cfg}}, nil }), args...)
-	if r.Config == nil || r.Budget != callBudget(true, ui.MaxRunCalls) {
+	if r.Config == nil || r.Budget != callBudget(true, ui.MaxRunCalls, resolvesAt(config.Config{})) {
 		t.Fatalf("%v: config %s, budget %q", args, raw["config"], r.Budget)
 	}
 	return r, raw

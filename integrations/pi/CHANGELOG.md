@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Added
+
+- With a `drsh` that has the setting, the settings screen offers "resolve conflicts", and a run marks the searches it makes for contradicted claims and counts them apart.
+
 ## [0.35.4] - 2026-12-30
 
 ### Fixed

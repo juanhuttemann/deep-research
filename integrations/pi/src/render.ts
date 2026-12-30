@@ -128,6 +128,12 @@ function isFollowUp(a: SubAgent): boolean {
 	return a.id.startsWith("f");
 }
 
+// isConflict is a sub-agent of the conflict round, whose searches are to
+// settle contradicted claims ("x", conflictPrefix in internal/ui/conflicts.go).
+function isConflict(a: SubAgent): boolean {
+	return a.id.startsWith("x");
+}
+
 const finished = (a: SubAgent) => a.state === "done" || a.state === "error";
 
 // troubled is a sub-agent that failed, or ended with errors: its row stays
@@ -142,7 +148,11 @@ function agentLines(s: RunState, t: Theme, now: number): string[] {
 	const agents = s.subagents;
 	if (agents.length && s.phase !== "Research" && agents.every(finished)) {
 		const follow = agents.filter(isFollowUp).length;
-		const split = follow ? ` (${agents.length - follow} planned, ${follow} follow-up${follow === 1 ? "" : "s"})` : "";
+		const conflict = agents.filter(isConflict).length;
+		const parts = [`${agents.length - follow - conflict} planned`];
+		if (follow) parts.push(`${follow} follow-up${follow === 1 ? "" : "s"}`);
+		if (conflict) parts.push(`${conflict} to settle contradictions`);
+		const split = parts.length > 1 ? ` (${parts.join(", ")})` : "";
 		const bad = agents.filter(troubled).length;
 		const issues = bad ? `, ${bad} with errors` : "";
 		const lines = [`  ${t.fg(bad ? "warning" : "success", "●")} ${t.fg("muted", `${agents.length} sub-topic${agents.length === 1 ? "" : "s"} searched${split}${issues}`)}`];
@@ -156,7 +166,7 @@ function agentLine(a: SubAgent, t: Theme, now: number): string {
 	const done = finished(a);
 	const pct = a.progress && !done ? t.fg("muted", ` ${a.progress}%`) : "";
 	const line = a.line && !done ? t.fg("dim", ` ${oneLine(a.line, 70)}`) : "";
-	const tag = isFollowUp(a) ? t.fg("muted", "follow-up · ") : "";
+	const tag = isFollowUp(a) ? t.fg("muted", "follow-up · ") : isConflict(a) ? t.fg("muted", "contradiction · ") : "";
 	const errs = a.errors && a.state !== "error" ? t.fg("warning", ` ${a.errors} error${a.errors === 1 ? "" : "s"}`) : "";
 	return `  ${glyph(a, t, now)} ${tag}${oneLine(a.name, 50)}${pct}${errs}${line}`;
 }

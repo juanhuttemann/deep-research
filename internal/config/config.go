@@ -50,6 +50,9 @@ type Config struct {
 	// report_words, report_pages, report_tables), normalized: the standard report is the
 	// zero value.
 	Report agent.ReportSpec
+	// ResolveConflicts is the conflict round's setting (resolve_conflicts):
+	// "" for auto, else on or off.
+	ResolveConflicts string
 	// NoClarify asks no clarifying questions before planning (clarify:
 	// off). A negative, as NoFollowUps is.
 	NoClarify bool
@@ -718,6 +721,7 @@ func load(keys storedKeys) (Config, error) {
 	v.SetDefault("concurrency", defaultConcurrency)
 	v.SetDefault("sub_topics", 0)
 	v.SetDefault("follow_ups", true)
+	v.SetDefault("resolve_conflicts", "auto")
 	v.SetDefault("report_format", "standard")
 	v.SetDefault("report_words", 0)
 	v.SetDefault("report_pages", 0)
@@ -924,6 +928,11 @@ func runKeys(v *viper.Viper) (Config, error) {
 	default:
 		const want = "want auto or off (clarify in config.yaml, or DEEP_RESEARCH_CLARIFY)"
 		return Config{}, rejectedValue{fmt.Errorf("config: clarify %q: %s", c, want), "config: clarify: " + want}
+	}
+	raw := v.GetString("resolve_conflicts")
+	if cfg.ResolveConflicts, err = agent.ParseResolveConflicts(raw); err != nil {
+		const want = "want auto, on or off (resolve_conflicts in config.yaml, or DEEP_RESEARCH_RESOLVE_CONFLICTS)"
+		return Config{}, rejectedValue{fmt.Errorf("config: resolve_conflicts %q: %s", raw, want), "config: resolve_conflicts: " + want}
 	}
 	return cfg, nil
 }

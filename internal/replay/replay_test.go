@@ -118,7 +118,7 @@ func TestReplaySearchesTheRecordedFollowUps(t *testing.T) {
 	} {
 		p := Play(&live{}, &Trace{Question: "q", Plan: []agent.SubTopic{{ID: "1"}}, Searches: searched, Phases: phases})
 		qs, err := p.FollowUps(context.Background(), "p")
-		if err != nil || len(qs) != 1 || qs[0] != (agent.FollowUpQuery{Name: "Settles it", Query: "recorded follow-up"}) {
+		if err != nil || len(qs) != 1 || !reflect.DeepEqual(qs[0], agent.FollowUpQuery{Name: "Settles it", Query: "recorded follow-up"}) {
 			t.Errorf("%s: follow-ups = %+v (%v), want the one recorded and searched", name, qs, err)
 		}
 	}
@@ -442,6 +442,64 @@ func TestCheckpointKeepsTheFollowUpSetting(t *testing.T) {
 	again.save()
 	if tr, err = Load(path); err != nil || !tr.NoFollowUps || tr.Scope != "narrow" || tr.Report != brief {
 		t.Errorf("a resumed recording dropped the setting: %+v, %v", tr, err)
+	}
+}
+
+// A replay runs the conflict round its trace made, with its setting; a trace
+// from before the round has none.
+func TestTraceKeepsTheConflictRound(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "q.partial.json")
+	rec := Record(&live{}, "q", "deep", 0)
+	rec.Checkpoint(path, func(err error) { t.Errorf("save failed: %v", err) })
+	rec.SetPlan([]agent.SubTopic{{ID: "1", Name: "Alpha"}}, PlanSettings{Mode: "deep", ResolveConflicts: "on"})
+	round := []agent.FollowUpQuery{{Name: "Primary", Query: "alpha datasheet", Claims: []string{"c1"}}}
+	rec.SetConflictRound(round)
+	rec.save()
+	rec.Close()
+	tr, err := Load(path)
+	if err != nil || tr.ResolveConflicts != "on" || !reflect.DeepEqual(tr.ConflictRound, round) {
+		t.Fatalf("trace = %q %+v, %v", tr.ResolveConflicts, tr.ConflictRound, err)
+	}
+	if got := Play(&live{}, tr).RecordedConflictRound(); !reflect.DeepEqual(got, round) {
+		t.Errorf("replayed round = %+v", got)
+	}
+	if got := Play(&live{}, &Trace{}).RecordedConflictRound(); got != nil {
+		t.Errorf("a trace with none gave %+v", got)
+	}
+}
+
+// A conflict search and its replacement are served on replay and resume as
+// themselves, never as an earlier search of the same query, nor it as them.
+func TestConflictSearchesAreKeptApart(t *testing.T) {
+	ctx, conflict := t.Context(), agent.ForConflicts(t.Context())
+	page := func(u string) *agent.ResearchDetail {
+		return &agent.ResearchDetail{Findings: []agent.Finding{{URL: u}}}
+	}
+	unread := []agent.SourceSignal{{URL: "https://walled.example"}}
+	replaces := []string{"https://walled.example"}
+	first, firstRep, second, secondRep := page("https://a.example"), page("https://b.example"), page("https://c.example"), page("https://d.example")
+	tr := &Trace{Question: "q", Searches: []Search{{Query: "q", Result: first}, {Query: "q", Replaces: replaces, Result: firstRep},
+		{Query: "q", Result: second, Conflict: true}, {Query: "q", Replaces: replaces, Result: secondRep, Conflict: true}}}
+	for name, a := range map[string]interface {
+		agent.Assistant
+		agent.Replacer
+	}{"replay": Play(&live{}, tr), "resume": Resume(&live{}, tr)} {
+		det, _ := a.ResearchDetail(ctx, "q", nil)
+		rep, _ := a.ReplaceUnread(ctx, "q", unread)
+		cdet, _ := a.ResearchDetail(conflict, "q", nil)
+		crep, _ := a.ReplaceUnread(conflict, "q", unread)
+		if det != first || rep != firstRep || cdet != second || crep != secondRep {
+			t.Errorf("%s served %+v, %+v, %+v, %+v", name, det, rep, cdet, crep)
+		}
+	}
+	// One the recorded run made only before the round.
+	tr.Searches = tr.Searches[:2]
+	if det, err := Play(&live{}, tr).ResearchDetail(conflict, "q", nil); err == nil {
+		t.Errorf("replay served the earlier search: %+v", det)
+	}
+	l := &live{}
+	if _, err := Resume(l, tr).ResearchDetail(conflict, "q", nil); err != nil || l.searches != 1 {
+		t.Errorf("resume made %d live searches (%v), want the conflict search made", l.searches, err)
 	}
 }
 

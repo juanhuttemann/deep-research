@@ -273,6 +273,18 @@ test("[source-split] the total names the revisited pages' share", async ({ page 
   await expect(page.locator("#n-split")).toHaveText(" (1 revisited + 2 planned + 1 follow-up)");
 });
 
+test("[conflict-searches] the searches for contradicted claims have a divider and a share of their own", async ({ page }) => {
+  const last = run[run.length - 1], at = { time: last.time, phase: "Fact-Check", sub_id: "x1" };
+  await serve(page, run.length - 1, [
+    { type: "subagent", ...at, sub_name: "Rated capacity", sub_state: "running", line: "starting" },
+    { type: "citation", ...at, sources: 4, source_url: "https://maker.example/a", url: "https://maker.example/a" },
+  ]);
+  await expect(page.locator("#agents .divider")).toHaveText(["follow-up searches for the analysis's open questions", "searches to settle contradictions"]);
+  await expect(page.locator("#agents > *").last()).toContainText("Rated capacity");
+  await expect(page.locator("#agents > *").nth(-2)).toHaveClass(/divider/);
+  await expect(page.locator("#n-split")).toHaveText(/ \+ 1 follow-up \+ 1 conflict\)$/);
+});
+
 test("[status-row] the status row stays out of the research", async ({ page }) => {
   await serve(page, before(e => e.type === "token"));
   await expect(page.locator("#status")).toBeHidden();

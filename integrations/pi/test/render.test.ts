@@ -103,6 +103,16 @@ test("while searching, a follow-up is marked and a finished row drops its 100%",
 	assert.match(row("Open question"), /follow-up · Open question/);
 });
 
+test("the searches for contradicted claims are marked and counted apart", () => {
+	const d = searched();
+	let s = reduce(d.state!, { type: "subagent", sub_id: "x1", sub_name: "Rated capacity", sub_state: "running" });
+	assert.match(progressLines({ ...d, state: s }, plain, 0).find((l) => l.includes("Rated capacity")) ?? "", /contradiction · Rated capacity/);
+	for (const id of ["1", "2", "f1", "x1"]) s = reduce(s, { type: "subagent", sub_id: id, sub_state: "done" });
+	s = reduce(s, { type: "phase", phase: "Fact-Check" });
+	const lines = progressLines({ ...d, state: s }, plain, 0);
+	assert.ok(lines.includes("  ● 4 sub-topics searched (2 planned, 1 follow-up, 1 to settle contradictions)"), lines.join("\n"));
+});
+
 // Finished rows at 100% stayed through the analysis, the fact-check and the
 // report, pushing the phase's own lines down.
 test("once the search is over, its rows are one line, a failed one kept", () => {

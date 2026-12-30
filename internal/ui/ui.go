@@ -37,14 +37,19 @@ type Options struct {
 	CapturedImages  *agent.ImageSelection
 	Question        string
 	Assistant       agent.Assistant
-	DepthMode       string     // "quick" | "standard" | "deep" | "instant" | "" (standard)
-	SourcesPerTopic int        // sources per sub-agent; 0 => derived from depth
-	SubTopics       int        // exact sub-topic count; 0 => the planner chooses up to the tier's
-	NoFollowUps     bool       // skip the follow-up round
-	SearchOff       bool       // no web search: an instant plan is refused
-	Replay          bool       // a replay of a trace, recorded as one
-	Report          ReportSpec // the report's shape; the zero value for standard
-	Concurrency     int        // sub-agents searching concurrently; 0 => 3
+	DepthMode       string // "quick" | "standard" | "deep" | "instant" | "" (standard)
+	SourcesPerTopic int    // sources per sub-agent; 0 => derived from depth
+	SubTopics       int    // exact sub-topic count; 0 => the planner chooses up to the tier's
+	NoFollowUps     bool   // skip the follow-up round
+	// ResolveConflicts is the conflict round's setting, "" for auto.
+	ResolveConflicts string
+	// RunTimeout is the whole run's deadline as configured, of which the
+	// conflict round needs a share left; 0 takes ctx's from the Driver's start.
+	RunTimeout  time.Duration
+	SearchOff   bool       // no web search: an instant plan is refused
+	Replay      bool       // a replay of a trace, recorded as one
+	Report      ReportSpec // the report's shape; the zero value for standard
+	Concurrency int        // sub-agents searching concurrently; 0 => 3
 	// ChosenConcurrency is the concurrency the run was given (a flag, the
 	// start screen), stamped on the plan it makes; 0 when none was.
 	ChosenConcurrency int
@@ -248,6 +253,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	driver.frame = renderer
 	driver.noCheckpoint = o.Replay
 	driver.maxChecks = o.FactCheckMaxCalls
+	driver.runTimeout = o.RunTimeout
 	driver.capturedImages = o.CapturedImages
 	// Only an interactive run has a key reader to take the clicks' reports.
 	renderer.TrackClicks(interactive)
@@ -278,6 +284,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	m.ReportSpec = plan.Report
 	m.Clarifications = plan.Clarifications
 	m.Revisits, m.Replay = driver.Revisits(), &o.Replay
+	m.ConflictRound = driver.conflicts
 	res.MDPath, res.PDFPath, res.JSONPath, res.ChartPaths = o.writeArtifacts(result, m)
 	// Phase 3: report + exports.
 	// In JSONL mode stdout carries only the structured stream, so the human
@@ -623,6 +630,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 	if instant && o.SubTopics == 1 {
 		plan := InstantPlan(o.Question, depthMode(o.DepthMode), o.SourcesPerTopic)
 		plan.NoFollowUps, plan.Report, plan.Concurrency, plan.Effort = o.NoFollowUps, o.Report, o.ChosenConcurrency, o.Effort
+		plan.ResolveConflicts = o.ResolveConflicts
 		plan.Questions, plan.Clarifications = c.Questions, c.Answers
 		return plan, nil
 	}
@@ -637,7 +645,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 		return nil, planFailed(err)
 	}
 	plan.NoFollowUps, plan.Report, plan.Instant = o.NoFollowUps, o.Report, instant
-	plan.Concurrency, plan.Effort = o.ChosenConcurrency, o.Effort
+	plan.Concurrency, plan.Effort, plan.ResolveConflicts = o.ChosenConcurrency, o.Effort, o.ResolveConflicts
 	plan.Questions, plan.Clarifications = c.Questions, c.Answers
 	if o.SourcesPerTopic <= 0 {
 		return plan, nil

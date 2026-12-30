@@ -228,7 +228,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
         <div id="status" class="status" data-feature="status-row" hidden><div class="now"><span class="spin"></span><span id="status-now"></span></div></div>
         <div id="calls" class="calls" data-feature="fact-check-calls" hidden></div>
         <div id="sources-check" class="sources" hidden></div>
-        <div id="agents" class="agents" data-feature="topic-colours topic-labels tree-lines"></div>
+        <div id="agents" class="agents" data-feature="topic-colours topic-labels tree-lines conflict-searches"></div>
         <div id="throttles" class="throttles" data-feature="throttle" hidden></div>
         <div id="phase-view" class="phase-view" data-feature="phase-views" hidden>
           <div class="pv-title"><span id="pv-title"></span><button id="pv-close" class="btn sm ghost" type="button">back to the run (esc)</button></div>
@@ -310,6 +310,11 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
             <div id="revisits-wrap" hidden>
               <h2>Revisited pages <span id="c-revisits" class="count"></span></h2>
               <ul id="revisits" class="list card"></ul>
+            </div>
+            <div id="conflicts-wrap" hidden>
+              <h2>Conflict follow-ups <span id="c-conflicts" class="count"></span></h2>
+              <p id="conflicts-skipped" class="muted" hidden></p>
+              <ul id="conflicts" class="list card"></ul>
             </div>
             <div id="figs-wrap" hidden>
               <h2>Figures <span id="c-figs" class="count"></span></h2>

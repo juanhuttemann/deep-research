@@ -84,6 +84,9 @@ type Plan struct {
 	// NoFollowUps skips the follow-up round. It is a negative so that a plan
 	// or trace written before the round could be turned off still runs it.
 	NoFollowUps bool `json:"no_follow_ups,omitempty"`
+	// ResolveConflicts is the conflict round's setting: "" (auto) runs it by
+	// depth (see Plan.resolvesConflicts), else on or off.
+	ResolveConflicts string `json:"resolve_conflicts,omitempty"`
 	// Instant ends the run in one answer call after the search (instant
 	// mode): no analysis, fact-check or report call. A plan written before
 	// it existed runs the whole pipeline, as it did.
@@ -188,6 +191,18 @@ func planTopics(in []SubTopic) ([]SubTopic, error) {
 	return topics, nil
 }
 
+// planChoices are the reasoning cap and the conflict setting a handed-in plan
+// names, checked as their flags are.
+func planChoices(p *Plan) (effort, conflicts string, err error) {
+	if effort, err = agent.ParseRunEffort(p.Effort); err != nil {
+		return "", "", fmt.Errorf("effort %w", err)
+	}
+	if conflicts, err = agent.ParseResolveConflicts(p.ResolveConflicts); err != nil {
+		return "", "", fmt.Errorf("resolve_conflicts %w", err)
+	}
+	return effort, conflicts, nil
+}
+
 // ReadPlan decodes a plan a caller wrote or edited (the --plan-only output)
 // and makes it safe to run: the depth tier is looked up by its key rather
 // than trusted from the file, IDs are renumbered in order, and the source
@@ -212,9 +227,9 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	if p.Concurrency < 0 {
 		return nil, fmt.Errorf("read plan: concurrency %d: at least 1", p.Concurrency)
 	}
-	effort, err := agent.ParseRunEffort(p.Effort)
+	effort, conflicts, err := planChoices(&p)
 	if err != nil {
-		return nil, fmt.Errorf("read plan: effort %w", err)
+		return nil, fmt.Errorf("read plan: %w", err)
 	}
 	// An edited list is input like any other: a private host typed into it
 	// is refused here as it is on the command line.
@@ -227,7 +242,7 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	// The browser hands back the plan it reviewed, typed question included,
 	// so a run of it still reports what the planner corrected.
 	plan.Asked = strings.TrimSpace(p.Asked)
-	plan.NoFollowUps, plan.Instant = p.NoFollowUps, p.Instant
+	plan.NoFollowUps, plan.Instant, plan.ResolveConflicts = p.NoFollowUps, p.Instant, conflicts
 	plan.Concurrency, plan.Effort = p.Concurrency, effort
 	if plan.Cost, err = CheckedCost(p.Cost); err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
@@ -317,7 +332,7 @@ func (p *Plan) fromInstant(d DepthMode) *Plan {
 	if p.Before == nil {
 		// Instant's 1 goes with it: the run takes its own setting again.
 		np := p.WithDepth(d)
-		np.Instant, np.Before, np.Concurrency = false, nil, 0
+		np.Instant, np.Before, np.Concurrency, np.ResolveConflicts = false, nil, 0, ""
 		return np
 	}
 	np := p.Before.clone()
@@ -352,6 +367,7 @@ func (p *Plan) Instantly() *Plan {
 	np.Asked, np.Domains, np.Concurrency, np.Effort = p.Asked, p.Domains, 1, p.Effort
 	np.Questions, np.Clarifications = p.Questions, p.Clarifications
 	np.NoFollowUps, np.Report = true, ReportSpec{Format: "brief", Tables: "none"}
+	np.ResolveConflicts = "off"
 	// What the plan took to make was spent whatever depth it runs at.
 	np.Cost = p.Cost
 	return np

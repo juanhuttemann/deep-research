@@ -96,6 +96,10 @@ type Meta struct {
 	// Revisits are how the pages the reader chose to revisit went, in the
 	// order chosen; absent for a run that chose none.
 	Revisits []RevisitOutcome `json:"revisits,omitempty"`
+	// ConflictRound is what the search for the contradicted and disputed
+	// claims' settlement did, or why it was skipped; absent for a run with no
+	// such claims, or with the round off.
+	ConflictRound *ConflictRound `json:"conflict_round,omitempty"`
 	// Stages are what each stage of the run took and cost (agent.StageStats),
 	// in the order it ran them; absent from older runs.
 	Stages   []agent.StageStats `json:"stages,omitempty"`

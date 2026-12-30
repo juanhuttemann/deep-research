@@ -88,7 +88,8 @@ drsh -p "Can AI agents do real software engineering work yet?"
 nothing until you confirm. A free OpenRouter key (no card) is at
 <https://openrouter.ai/keys> ([50 requests/day and 20/min](https://openrouter.ai/docs/api_reference/limits),
 or 1,000/day after buying 10 credits — about 2 to 3 runs/day at the
-17-request planned maximum, fewer with failed searches or retries); free
+17-request planned maximum of a quick or standard run, fewer with failed
+searches or retries); free
 no-card keys from [NVIDIA NIM](https://build.nvidia.com) and
 [Google AI Studio](https://aistudio.google.com/apikey) also work, directly or
 as automatic backups via [`model_fallback`](#models). The default
@@ -227,7 +228,7 @@ your Claude subscription through Claude Code,
   [OpenRouter's free tier](https://openrouter.ai/docs/api_reference/limits) is
   capped at 20 requests/min and 50/day (or 1,000/day after buying 10 credits,
   checked December 2026) — about 2 to 3 runs/day at the 17-request planned
-  maximum (retries, failed searches,
+  maximum of a quick or standard run, 19 in deep (retries, failed searches,
   [report images](docs/usage.md#report-images) and extra sub-topics add
   requests). `drsh doctor` shows how many free requests your key has left
   today.

@@ -361,6 +361,47 @@ test("a revisited page that was read opens its saved text, and no other does", a
   await expect(inspector.locator(".src.cited a")).toHaveAttribute("href", urls.slash);
 });
 
+// What the search for contradicted claims' settlement came to (meta.conflict_round).
+test("the audit links each contradicted claim to its searches and their outcome", async ({ page }) => {
+  const [first, second] = ["c1", "c2"];
+  const analysis = { claims: [...saved.analysis.claims, { id: second, claim: "Kelp returns last.", status: "disputed", sources: [urls.query] }] };
+  const conflict_round = {
+    claims: [
+      { claim: first, before: "contradicted", after: "supported", searches: ["x1"], rejudged: true },
+      { claim: second, before: "disputed", after: "disputed", searches: ["x2"], rejudged: false, note: "its searches found no new page" },
+    ],
+    searches: [
+      { id: "x1", name: "N", query: "tides primary record", claims: [first], pages: [urls.query] },
+      { id: "x2", name: "M", query: "<b>other</b> record", claims: [second] },
+    ],
+  };
+  await openAudit(page, { ...saved, analysis, conflict_round });
+  await expect(page.locator("#conflicts-wrap h2")).toHaveText("Conflict follow-ups 2");
+  await expect(page.locator("#conflicts-skipped")).toBeHidden();
+  const rows = page.locator("#conflicts .row");
+  await expect(rows.nth(0)).toContainText("claim #1");
+  await expect(rows.nth(0).locator(".tag")).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("searched: tides primary record");
+  await expect(rows.nth(1).locator(".tag")).toHaveCount(1);
+  await expect(rows.nth(1)).toContainText("claim #2");
+  await expect(rows.nth(1)).toContainText("its searches found no new page");
+  await expect(rows.nth(1)).toContainText("searched: <b>other</b> record");
+  await expect(rows.nth(1)).toContainText("found no page");
+  await rows.nth(0).locator("button.addr").click();
+  await expect(page.locator("#inspector pre.page")).toHaveText(quote);
+});
+
+test("the audit says why contradictions were not searched, and nothing for a run with none", async ({ page }) => {
+  const claims = [{ claim: saved.analysis.claims[0].id, before: "contradicted", after: "contradicted", rejudged: false }];
+  await openAudit(page, { ...saved, conflict_round: { skipped: "less than 25% of max_tokens is left", claims } });
+  await expect(page.locator("#conflicts-skipped")).toHaveText("Not searched: less than 25% of max_tokens is left.");
+});
+
+test("a run with no contradiction to settle has no conflict section", async ({ page }) => {
+  await openAudit(page, saved);
+  await expect(page.locator("#conflicts-wrap")).toBeHidden();
+});
+
 // drsh takes these for one page, so the revisit names no read_url.
 for (const [chosen, cited] of [
   ["https://www.tides.example/wiki/Café", "https://www.tides.example/wiki/Caf%C3%A9"],

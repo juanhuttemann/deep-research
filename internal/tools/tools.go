@@ -890,11 +890,9 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 		ranked, offTopic = rankByRelevance(inScope, terms)
 	}
 	ranked, known := s.splitKnown(ranked)
-	if len(ranked) > s.MaxURLsPerQuery {
-		// Results past the budget were not rejected, only not reached, so they
-		// are not reported as off-topic.
-		ranked = ranked[:s.MaxURLsPerQuery]
-	}
+	// Results past the budget were not rejected, only not reached, so they
+	// are not reported as off-topic.
+	ranked = ranked[:s.takeFetches(ctx, len(ranked))]
 	candidates := make([]SearchResult, len(ranked))
 	for i, r := range ranked {
 		candidates[i] = r.SearchResult
@@ -995,9 +993,7 @@ func (s *SearchTools) Read(ctx context.Context, query string, named []SearchResu
 		scored[i] = ScoredResult{SearchResult: r, Score: 1}
 	}
 	fresh, known := s.splitKnown(scored)
-	if len(fresh) > s.MaxURLsPerQuery {
-		fresh = fresh[:s.MaxURLsPerQuery]
-	}
+	fresh = fresh[:s.takeFetches(ctx, len(fresh))]
 	candidates := make([]SearchResult, len(fresh))
 	for i, r := range fresh {
 		candidates[i] = r.SearchResult
@@ -1215,6 +1211,47 @@ func Refused(sig SourceSignal) bool {
 // it, and nothing about the page is worth keeping.
 func PageGone(sig SourceSignal) bool {
 	return sig.Code == strconv.Itoa(http.StatusNotFound) || sig.Code == strconv.Itoa(http.StatusGone)
+}
+
+// fetchLimitKey carries the allowance of WithFetchLimit.
+type fetchLimitKey struct{}
+
+// fetchLimit is how many pages the searches sharing a context may still fetch.
+type fetchLimit struct {
+	mu   sync.Mutex
+	left int
+}
+
+// WithFetchLimit holds every search and read made under ctx to n pages
+// between them. MaxURLsPerQuery holds each alone, so a search followed by
+// pages the model suggests in its place could fetch twice that.
+func WithFetchLimit(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, fetchLimitKey{}, &fetchLimit{left: max(n, 0)})
+}
+
+// FetchesSpent reports whether ctx has a fetch limit with nothing left, when
+// asking for more pages would fetch none.
+func FetchesSpent(ctx context.Context) bool {
+	l, ok := ctx.Value(fetchLimitKey{}).(*fetchLimit)
+	if !ok {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.left == 0
+}
+
+// takeFetches is how many of n pages a query may fetch, taken from ctx's
+// limit when it has one.
+func (s *SearchTools) takeFetches(ctx context.Context, n int) int {
+	n = min(n, max(s.MaxURLsPerQuery, 0))
+	if l, ok := ctx.Value(fetchLimitKey{}).(*fetchLimit); ok {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		n = min(n, l.left)
+		l.left -= n
+	}
+	return n
 }
 
 // fetchStartKey carries the function WithFetchStart gives a search.
