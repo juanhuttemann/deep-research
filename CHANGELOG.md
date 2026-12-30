@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh login --keep-model` no longer replaces the key runs use when their `custom` or `ollama` address comes from the environment or `config.yaml`. It refuses and saves nothing, as it did for a model picked with `drsh login`.
+
 ## [0.94.0] - 2026-12-29
 
 - `drsh list --since` and `--until` limit the list, its `total` and `--totals` to a period. Both take a date (`2026-01-31`), an RFC 3339 time or an age such as `24h` or `7d`.

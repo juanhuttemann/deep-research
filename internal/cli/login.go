@@ -369,16 +369,46 @@ func saveKeyOnly(out, errOut io.Writer, st loginState, res setup.Result) error {
 	return nil
 }
 
-// keptModelKey refuses a key for sel that would replace the one the kept
-// model uses: auth.json holds one key per provider, so a second custom or
-// Ollama address takes the first one's place.
+// keptModelKey refuses a key for sel that would replace one still needed:
+// auth.json holds one key per provider, so a second custom or Ollama address
+// takes the first one's place. Needed are the key of the endpoint a run uses
+// now, which the environment or config.yaml may name with nothing saved, and
+// the saved selection's, which an override only hides.
 func keptModelKey(st loginState, sel auth.Selection) error {
-	_, from, ok := st.store.CredentialFor(st.current.BaseURL, st.current.Provider)
-	if !ok || from != sel.Provider || auth.SameEndpoint(st.current.BaseURL, sel.BaseURL) {
+	old, ok := st.store.Get(sel.Provider)
+	if !ok || auth.SameEndpoint(old.BaseURL, sel.BaseURL) {
 		return nil
 	}
-	return fmt.Errorf("nothing saved: %s keeps one key, and the model runs use now needs the one for %s;"+
-		" without --keep-model, login switches to %s", sel.Provider, shownURL(st.current.BaseURL), shownURL(sel.BaseURL))
+	cfg, err := st.env, st.loadErr
+	if err != nil {
+		// A missing backup key stops the load, and storing one is what
+		// --keep-model is for: the endpoint is known without the keys.
+		cfg, err = config.LoadSettings()
+	}
+	if err != nil {
+		return fmt.Errorf("nothing saved: %s keeps one key, and whether runs need the one for %s is unknown,"+
+			" as the configuration does not load: %w", sel.Provider, shownURL(old.BaseURL), err)
+	}
+	_, inUse := runModel(cfg)
+	for _, kept := range []struct{ base, by string }{
+		{inUse, "the model runs use now"},
+		{st.current.BaseURL, "the saved model selection"},
+	} {
+		// The provider a run prefers when two hold a key for the address.
+		if _, from, ok := st.store.CredentialFor(kept.base, st.current.Provider); ok && from == sel.Provider {
+			return fmt.Errorf("nothing saved: %s keeps one key, and %s needs the one for %s;"+
+				" without --keep-model, login replaces that key and selects %s", sel.Provider, kept.by, shownURL(kept.base), shownURL(sel.BaseURL))
+		}
+	}
+	return nil
+}
+
+// runModel is the model a run on cfg uses, and its endpoint.
+func runModel(cfg config.Config) (model, base string) {
+	if cfg.Provider == catalog.TransportClaude {
+		return cfg.ClaudeModel, cfg.AnthropicBaseURL
+	}
+	return cfg.OpenAIModel, cfg.OpenAIBaseURL
 }
 
 // warnOverrides names the environment variables that will win over sel: a
@@ -396,10 +426,7 @@ func warnOverrides(w io.Writer, sel auth.Selection) {
 // overrideNote says that a run on cfg does not use sel, and what to check;
 // "" when it does.
 func overrideNote(cfg config.Config, sel auth.Selection) string {
-	model, base := cfg.OpenAIModel, cfg.OpenAIBaseURL
-	if cfg.Provider == catalog.TransportClaude {
-		model, base = cfg.ClaudeModel, cfg.AnthropicBaseURL
-	}
+	model, base := runModel(cfg)
 	if cfg.Provider == sel.Transport && model == sel.Model && auth.SameEndpoint(base, sel.BaseURL) {
 		return ""
 	}

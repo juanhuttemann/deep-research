@@ -840,3 +840,108 @@ func TestKeepModelLeavesTheKeptModelItsKey(t *testing.T) {
 		t.Errorf("the same address: %v", err)
 	}
 }
+
+// TestKeepModelLeavesTheKeyInUse: only the saved selection's key was kept, so
+// with the endpoint named by the environment or config.yaml a key for another
+// address took its place, and runs were left with none.
+func TestKeepModelLeavesTheKeyInUse(t *testing.T) {
+	env := func(vars ...string) func(*testing.T, string, string) {
+		return func(t *testing.T, _, base string) {
+			for _, name := range vars {
+				t.Setenv(name, base)
+			}
+		}
+	}
+	saved := func(provider, base string) auth.Selection {
+		return auth.Selection{Provider: provider, Transport: catalog.TransportOpenAI, BaseURL: base, Model: "qwen"}
+	}
+	for _, tc := range []struct {
+		name, provider string
+		selection      auth.Selection
+		choose         func(t *testing.T, dir, base string)
+	}{
+		{"environment", "custom", auth.Selection{}, env("OPENAI_BASE_URL")},
+		{"config.yaml", "custom", auth.Selection{}, func(t *testing.T, dir, base string) {
+			writeSetupFile(t, dir, "config.yaml", "openai_base_url: "+base+"\nopenai_model: qwen\n")
+		}},
+		{"environment over a saved selection", "custom", saved(catalog.OpenRouterID, "https://openrouter.ai/api/v1"), env("OPENAI_BASE_URL")},
+		{"environment over the same provider", "custom", saved("custom", "http://127.0.0.1:1/v1"), env("OPENAI_BASE_URL")},
+		{"ollama proxy", "ollama", auth.Selection{}, env("OPENAI_BASE_URL")},
+		{"ollama proxy over the local one", "ollama", saved("ollama", "http://localhost:11434/v1"), env("OPENAI_BASE_URL")},
+		{"claude transport", "custom", auth.Selection{}, func(t *testing.T, dir, base string) {
+			t.Setenv("DEEP_RESEARCH_PROVIDER", "claude")
+			env("ANTHROPIC_BASE_URL")(t, dir, base)
+		}},
+		{"backup key missing", "custom", auth.Selection{}, func(t *testing.T, dir, base string) {
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "nvidia")
+			env("OPENAI_BASE_URL")(t, dir, base)
+		}},
+		{"configuration does not load", "custom", auth.Selection{}, func(t *testing.T, dir, base string) {
+			t.Setenv("DEEP_RESEARCH_RUN_TIMEOUT", "soon")
+			env("OPENAI_BASE_URL")(t, dir, base)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, base := loginEnv(t, "sk-good")
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "")
+			if tc.selection.Model != "" {
+				if err := auth.SaveSelection(dir, tc.selection); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tc.choose(t, dir, base)
+			login := func(base string) (string, error) {
+				return runLoginCLI(t, "sk-good", "login", "--provider", tc.provider, "--base-url", base, "--model", "qwen", "--key-stdin", "--keep-model")
+			}
+			if out, err := login(base); err != nil {
+				t.Fatalf("first login: %v\n%s", err, out)
+			}
+			before := authJSON(t, dir)
+			out, err := login(strings.Replace(base, "127.0.0.1", "localhost", 1))
+			if err == nil || !strings.Contains(err.Error(), "nothing saved") {
+				t.Errorf("another address: err = %v, want it refused\n%s", err, out)
+			}
+			if after := authJSON(t, dir); !bytes.Equal(after, before) {
+				t.Errorf("auth.json = %s, want %s", after, before)
+			}
+			if out, err := login(base); err != nil {
+				t.Errorf("the same address: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+// TestKeepModelLeavesAnOverriddenSelectionItsKey: the environment's endpoint
+// is for this shell; the saved model needs its key again without it. A key no
+// model uses may still be replaced.
+func TestKeepModelLeavesAnOverriddenSelectionItsKey(t *testing.T) {
+	dir, base := loginEnv(t, "sk-good")
+	other := strings.Replace(base, "127.0.0.1", "localhost", 1)
+	login := func(base string, more ...string) error {
+		_, err := runLoginCLI(t, "sk-good", append([]string{"login", "--provider", "custom", "--base-url", base, "--model", "qwen", "--key-stdin"}, more...)...)
+		return err
+	}
+	if err := login(base); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENAI_BASE_URL", "https://openrouter.ai/api/v1")
+	if err := login(other, "--keep-model"); err == nil || !strings.Contains(err.Error(), "the saved model selection needs") {
+		t.Errorf("err = %v, want the saved selection's key kept", err)
+	}
+	if err := os.Remove(filepath.Join(dir, auth.ModelFile)); err != nil {
+		t.Fatal(err)
+	}
+	if err := login(other, "--keep-model"); err != nil {
+		t.Errorf("a key nothing uses: %v", err)
+	}
+}
+
+// authJSON is auth.json as it is on disk.
+func authJSON(t *testing.T, dir string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, auth.AuthFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
