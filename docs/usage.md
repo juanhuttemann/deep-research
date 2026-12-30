@@ -714,7 +714,10 @@ full report address and `opened` says whether the browser opened it.
   [`--revisit`](#revisiting-pages-from-earlier-runs), up to ten, and a second
   click takes it back. Staged pages show on the start screen, and stay while
   you move between runs in the same tab until a reviewed plan is started or
-  you clear them, so **run again** launches with them. The button is
+  you clear them, so **run again** launches with them. Deleting a run on the
+  page unstages its pages. When a staged page's run was deleted another way,
+  or changed since, the launch is refused before any model call, naming the
+  page to remove; the question and the other staged pages stay. The button is
   missing on a source the [knowledge base](#kb) does not have, such as a
   replay's or one with no web address
   (`GET /api/kb/capture?run=<name>/<name>.json&url=…`).

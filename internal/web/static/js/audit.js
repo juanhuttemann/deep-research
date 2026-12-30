@@ -497,7 +497,7 @@ async function offerRevisit(box, url, title) {
   btn.title = "Read this page again, live, in the next run";
   btn.onclick = () => {
     if (isStaged(ref.id)) unstageRevisit(ref.id);
-    else stageRevisit({ id: ref.id, shortId: ref.short_id, url, title });
+    else stageRevisit({ id: ref.id, run: run.name, shortId: ref.short_id, url, title });
   };
   box.dataset.revisitId = ref.id;
   box.append(btn, note);

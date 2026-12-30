@@ -582,6 +582,7 @@ func serveCmd(load func() (Deps, error)) *cobra.Command {
 					KBShow:     webKBShow(kbBase),
 					KBCheck:    webKBCheck(kbBase),
 					KBCapture:  webKBCapture(kbBase),
+					Revisit:    webRevisitCheck(kbBase),
 					Locked:     webCheckpointLocked,
 					Lock:       webCheckpointLock,
 					LiveDir:    webLiveDir(d.Config, log),

@@ -201,11 +201,13 @@ function deleteControl(title, remove) {
 }
 // deleteRun deletes a finished run and returns what went wrong, "" when it is
 // gone. which and value say which run the page shows under that name: one
-// saved there since is not deleted in its place.
+// saved there since is not deleted in its place. Its pages staged to revisit
+// go with it.
 async function deleteRun(name, which, value) {
   try {
     const r = await fetch("/api/runs/" + encodeURIComponent(name) + (value ? "?" + which + "=" + encodeURIComponent(value) : ""), { method: "DELETE" });
-    return r.ok ? "" : (await r.text()).trim() || "Could not delete the run (" + r.status + ").";
+    if (r.ok) { unstageRun(name); return ""; }
+    return (await r.text()).trim() || "Could not delete the run (" + r.status + ").";
   } catch { return "Could not delete the run: the server did not answer."; }
 }
 // drawFull draws what only the full list says: the interrupted runs, and

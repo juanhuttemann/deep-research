@@ -283,6 +283,7 @@ type Hooks struct {
 	KBShow     KBShowFunc
 	KBCheck    KBCheckFunc
 	KBCapture  KBCaptureFunc
+	Revisit    RevisitFunc
 	Models     ModelsFunc
 	SetModel   SetModelFunc
 	// Pin returns a run's context with the configuration it will use in it.
@@ -334,6 +335,11 @@ type KBCheckFunc func(ctx context.Context, question string, limit int) (any, err
 // KBCaptureFunc names the saved capture of the source url in the finished run
 // whose .json is run, a path in the reports directory.
 type KBCaptureFunc func(ctx context.Context, run, url string) (any, error)
+
+// RevisitFunc looks up the saved captures a launch is to read again
+// (Request.Revisit). Its error, which refuses the launch, names the pages that
+// cannot be, in words for the start screen.
+type RevisitFunc func(ctx context.Context, ids []string) error
 
 // StatusError attaches an HTTP status code to a hook error so handlers can
 // map domain errors without web importing kb.
@@ -435,6 +441,8 @@ type Server struct {
 	KBShow    KBShowFunc
 	KBCheck   KBCheckFunc
 	KBCapture KBCaptureFunc
+	// Revisit checks a launch's pages to revisit; nil leaves them to the run.
+	Revisit RevisitFunc
 	// Models and SetModel back the model menu; nil refuses each.
 	Models   ModelsFunc
 	SetModel SetModelFunc
@@ -563,6 +571,7 @@ func NewDir(ctx context.Context, reports string, run RunFunc, h Hooks) (*Server,
 	s.Ask, s.Chat, s.LastAsked, s.Info, s.Plan, s.Vision, s.Edit, s.Active = h.Ask, h.Chat, h.LastAsked, h.Info, h.Plan, h.Vision, h.Edit, h.Active
 	s.Delete = h.Delete
 	s.KBSearch, s.KBShow, s.KBCheck, s.KBCapture = h.KBSearch, h.KBShow, h.KBCheck, h.KBCapture
+	s.Revisit = h.Revisit
 	s.Models, s.SetModel = h.Models, h.SetModel
 	s.Pin, s.Locked, s.Lock = h.Pin, h.Locked, h.Lock
 	s.liveDir, s.Open = h.LiveDir, h.Open
@@ -930,6 +939,16 @@ func (s *Server) launch(w http.ResponseWriter, r *http.Request) {
 	if req.Reshape != "" {
 		if code, msg := s.checkReshape(req); code != 0 {
 			http.Error(w, msg, code)
+			return
+		}
+	}
+	// Before the run: the clarifying step takes no --revisit, so a page whose
+	// run was deleted was found missing only by the planning step, after the
+	// questions had been paid for. Not a 409, which the page's follow-on
+	// launches try again.
+	if s.Revisit != nil && len(req.Revisit) > 0 {
+		if err := s.Revisit(r.Context(), req.Revisit); err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 			return
 		}
 	}

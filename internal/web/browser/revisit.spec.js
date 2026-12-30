@@ -17,19 +17,25 @@ const saved = { "tides/tides.json": tides, "kelp.json": kelp, "live/x/tides.json
 const idOf = (run, url) => "a1." + run + "." + url;
 const settings = [{ key: "mode", label: "depth", value: "standard", start: true, choices: [{ value: "standard", label: "standard" }] }];
 
-// serve answers the page as drsh serve does and returns the launches sent;
+// serve answers the page as drsh serve does and returns the launches sent,
+// each answered with refuse when set;
 // capture replaces the knowledge base's answer, and events is the stream's
 // body, made when asked for: a run that ended before the page loaded is history.
-async function serve(page, path, { max = 10, capture, events = () => "" } = {}) {
-  const sent = [];
+async function serve(page, path, { max = 10, capture, refuse, events = () => "" } = {}) {
+  const sent = [], gone = new Set();
   await page.route("**/*", route => {
     const u = new URL(route.request().url()), p = decodeURIComponent(u.pathname);
     if (u.host !== "drsh.test") return route.abort();
     if (p.startsWith("/static/")) return route.fulfill(staticFile(p));
     if (p === "/") return route.fulfill({ contentType: "text/html", body: pageHTML });
     if (p === "/api/info") return route.fulfill({ json: { model: "m", search: "searxng", settings, max_revisits: max } });
-    if (p === "/api/runs" || p === "/api/live") return route.fulfill({ json: [] });
-    if (p === "/api/run") { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 202, body: "" }); }
+    if (p === "/api/runs") return route.fulfill({ json: Object.keys(saved).filter(n => !n.startsWith("live/") && !gone.has(n))
+      .map(name => ({ name, title: saved[name].question, modified: "2026-01-03T00:00:00Z", written: "w" })) });
+    if (p.startsWith("/api/runs/") && route.request().method() === "DELETE") { gone.add(p.slice(10)); return route.fulfill({ status: 204, body: "" }); }
+    if (p === "/api/live") return route.fulfill({ json: [] });
+    if (p === "/api/kb/search") return route.fulfill({ json: { query: "spores", results: [{ captures_total: 1, best: {
+      id: idOf("kelp.json", "https://kelp.example/spores"), short_id: "ef5678901234", url: "https://kelp.example/spores", title: "Spores", run: { path: "kelp.json" } } }] } });
+    if (p === "/api/run") { sent.push(route.request().postDataJSON()); if (refuse) return route.fulfill(refuse); return route.fulfill({ status: 202, body: "" }); }
     if (p === "/api/events") return route.fulfill({ headers: { "Content-Type": "text/event-stream" }, body: "retry: 86400000\n\n" + events() });
     if (p === "/api/kb/capture") {
       if (capture) return route.fulfill(capture);
@@ -148,3 +154,87 @@ for (const [what, capture, says] of [
     await expect(toggle(page)).toHaveCount(0);
   });
 }
+
+// A deleted run's pages stayed staged, and the next research failed on them
+// after its clarifying step was paid for.
+for (const from of ["its report", "Recent runs"]) {
+  test("deleting a run from " + from + " unstages its pages and no other run's", async ({ page }) => {
+    await serve(page, "/?run=tides%2Ftides.json");
+    await openSource(page, 0);
+    await toggle(page).click();
+    await openSource(page, 1);
+    await toggle(page).click();
+    // The other run's page is staged from the knowledge base.
+    await page.goto("http://drsh.test/");
+    await page.locator("#kb-btn").click();
+    await page.locator("#kb-q").fill("spores");
+    await page.locator("#kb-q").press("Enter");
+    await page.getByRole("checkbox", { name: "Stage Spores for revisit" }).check();
+    await expect(chips(page)).toHaveText([/Barnacles/, /Limpets/, /Spores/]);
+    let box = page.locator("#runs li", { hasText: tides.question });
+    if (from === "its report") {
+      await page.goto("http://drsh.test/?run=tides%2Ftides.json");
+      box = page.locator("#delete-run");
+    }
+    await box.getByRole("button", { name: "Delete " + tides.question }).click();
+    await box.getByRole("button", { name: "delete", exact: true }).click();
+    await expect(page.locator("#home")).toBeVisible();
+    await expect(chips(page)).toHaveText([/Spores/]);
+    // Kept so across a load.
+    await page.goto("http://drsh.test/");
+    await expect(chips(page)).toHaveText([/Spores/]);
+  });
+}
+
+test("deleting a run unstages a page staged from the knowledge base", async ({ page }) => {
+  await serve(page, "/");
+  await page.locator("#kb-btn").click();
+  await page.locator("#kb-q").fill("spores");
+  await page.locator("#kb-q").press("Enter");
+  const box = page.getByRole("checkbox", { name: "Stage Spores for revisit" });
+  await box.check();
+  const row = page.locator("#runs li", { hasText: kelp.question });
+  await row.getByRole("button", { name: "Delete " + kelp.question }).click();
+  await row.getByRole("button", { name: "delete", exact: true }).click();
+  await expect(page.locator("#revisit-chips")).toBeHidden();
+  await expect(box).not.toBeChecked();
+});
+
+test("a launch refused for a page that is gone says so and keeps the question and the staged pages", async ({ page }) => {
+  const says = "The saved copy of a page staged to revisit is gone: " + tides.citations[1].url + ". Remove it.";
+  const sent = await serve(page, "/?run=tides%2Ftides.json", { refuse: { status: 422, body: says + "\n" } });
+  for (const i of [0, 1]) { await openSource(page, i); await toggle(page).click(); }
+  await page.locator("#again-btn").click();
+  await page.locator("#q").fill("Do tide pools recover faster in winter?");
+  await page.locator("#q").press("Enter");
+  await expect(page.locator("#msg")).toHaveText(says);
+  await expect(page.locator("#home")).toBeVisible();
+  await expect(page.locator("#q")).toHaveValue("Do tide pools recover faster in winter?");
+  await expect(chips(page)).toHaveText([/Barnacles/, /Limpets/]);
+  // Removing the page named is all it takes to launch the rest.
+  await page.getByRole("button", { name: "Remove revisit Limpets" }).click();
+  await page.locator("#q").press("Enter");
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1].revisit).toEqual([ids(0)]);
+});
+
+// Before a staged page was kept with its run, only its capture ID named it.
+test("deleting a run unstages the pages an earlier version staged from it", async ({ page }) => {
+  saved["marées/marées.json"] = { ...tides, question: "How do tides turn?" };
+  try {
+    await serve(page, "/");
+    const b64 = s => Buffer.from(s).toString("base64url");
+    const old = (run, url, title) => ({ id: ["a1", b64(run), "0".repeat(64), b64(url)].join("."), shortId: "abcd12345678", url, title });
+    await page.evaluate(kept => sessionStorage.setItem("staged-revisits", JSON.stringify(kept)), [
+      old("marées/marées.json", "https://tides.example/limpets", "Limpets"),
+      old("kelp.json", "https://kelp.example/spores", "Spores"),
+      { id: "abcd12345678", shortId: "abcd12345678", url: "https://dune.example/", title: "Dunes" },
+    ]);
+    await page.reload();
+    await expect(chips(page)).toHaveText([/Limpets/, /Spores/, /Dunes/]);
+    const row = page.locator("#runs li", { hasText: "How do tides turn?" });
+    await row.getByRole("button", { name: /^Delete/ }).click();
+    await row.getByRole("button", { name: "delete", exact: true }).click();
+    await expect(chips(page)).toHaveText([/Spores/, /Dunes/]);
+  } finally { delete saved["marées/marées.json"]; }
+});

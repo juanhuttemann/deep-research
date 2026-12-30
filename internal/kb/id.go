@@ -60,6 +60,13 @@ func parseShortIDPrefix(s string) (string, bool) {
 	return b.String(), true
 }
 
+// CaptureURL is the address of the source a full a1.* ID names, "" for any
+// other ID. The ID carries it, so a capture that is gone can still be named.
+func CaptureURL(id string) string {
+	p, _ := parseID(id)
+	return p.url
+}
+
 type parsedID struct{ path, digest, url string }
 
 func parseID(id string) (parsedID, bool) {

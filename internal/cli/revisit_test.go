@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,6 +19,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/replay"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 	"github.com/juanhuttemann/deep-research/internal/ui"
+	"github.com/juanhuttemann/deep-research/internal/web"
 )
 
 // liveText is the page as revisitStub reads it now.
@@ -417,4 +422,90 @@ func TestRevisitAcceptsShortIDPrefixAndRecordsFullID(t *testing.T) {
 	if _, err := runCLI(t, t.TempDir(), &revisitStub{}, "-p", "q", "--kb", root, "--revisit", "00000000", "--reports", t.TempDir()); err == nil || !strings.Contains(err.Error(), kb.CodeNotFound) {
 		t.Errorf("unknown short ID revisit = %v, want not_found", err)
 	}
+}
+
+// A page staged on the serve page whose run was deleted, or changed, since was
+// found missing only by the planning step, once the clarifying one had been
+// paid for, and named by its encoded ID. The launch itself is refused, before
+// the run starts, naming each such page by its address and no other.
+func TestServeRefusesALaunchWithAGoneRevisit(t *testing.T) {
+	root, kept := oldCapture(t)
+	base := webKBBase(root)
+	stage := func(name string) string {
+		t.Helper()
+		m := sidecar()
+		url := "https://" + name + ".example/page"
+		m.Citations[0].URL = url
+		writeJSON(t, filepath.Join(root, name, name+".json"), m)
+		ref, err := base.Find(name+"/"+name+".json", url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ref.ID
+	}
+	deleted, changed := stage("deleted"), stage("changed")
+	if err := os.RemoveAll(filepath.Join(root, "deleted")); err != nil {
+		t.Fatal(err)
+	}
+	m := sidecar()
+	m.Question = "another run"
+	writeJSON(t, filepath.Join(root, "changed", "changed.json"), m)
+
+	runs := make(chan web.Request, 1)
+	s, closeRoot, err := web.NewDir(t.Context(), root, func(_ context.Context, r web.Request, w io.Writer) {
+		runs <- r
+		_, _ = io.WriteString(w, `{"type":"done","status":"complete"}`+"\n")
+	}, web.Hooks{Revisit: webRevisitCheck(base)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeRoot() }()
+	const deletedURL, changedURL = "https://deleted.example/page", "https://changed.example/page"
+	for name, tc := range map[string]struct {
+		req  web.Request
+		want []string
+	}{
+		"clarify, deleted": {web.Request{ClarifyOnly: true, Revisit: []string{kept, deleted}}, []string{deletedURL, "Remove it"}},
+		"clarify, both":    {web.Request{ClarifyOnly: true, Revisit: []string{deleted, kept, changed}}, []string{deletedURL, changedURL, "Remove them"}},
+		"plan, changed":    {web.Request{PlanOnly: true, Revisit: []string{changed}}, []string{changedURL, "Remove it"}},
+	} {
+		code, body := launchFromPage(t, s, tc.req)
+		if code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: status %d, want 422: %s", name, code, body)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: %q does not say %q", name, body, want)
+			}
+		}
+		if strings.Contains(body, "ice.example") || strings.Contains(body, "a1.") || strings.Contains(body, "--revisit") {
+			t.Errorf("%s: %q names a page still there, an ID or a flag", name, body)
+		}
+	}
+	if len(runs) != 0 {
+		t.Fatalf("a refused launch ran: %+v", <-runs)
+	}
+	if code, body := launchFromPage(t, s, web.Request{ClarifyOnly: true, Revisit: []string{kept}}); code != http.StatusAccepted {
+		t.Fatalf("a page still saved: status %d: %s", code, body)
+	}
+	if r := <-runs; len(r.Revisit) != 1 || r.Revisit[0] != kept {
+		t.Errorf("the run was sent %v, want the page still saved", r.Revisit)
+	}
+}
+
+// launchFromPage posts r as the serve page launches it, and returns the
+// answer's status and body.
+func launchFromPage(t *testing.T, s *web.Server, r web.Request) (int, string) {
+	t.Helper()
+	r.Question = "How do fjords form?"
+	body, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://localhost/api/run", bytes.NewReader(body))
+	req.RemoteAddr = "127.0.0.1:40000"
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.Handler().ServeHTTP(w, req)
+	return w.Code, w.Body.String()
 }

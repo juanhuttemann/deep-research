@@ -601,8 +601,19 @@ async function launchQuestion() {
 function keptRevisits() {
   try {
     const kept = JSON.parse(sessionStorage.getItem("staged-revisits"));
-    return Array.isArray(kept) ? kept.filter(r => r && typeof r.id === "string" && r.id) : [];
+    // One staged by an earlier version was kept without its run.
+    return Array.isArray(kept) ? kept.filter(r => r && typeof r.id === "string" && r.id).map(r => ({ ...r, run: r.run || runOfCapture(r.id) })) : [];
   } catch { return []; }
+}
+// runOfCapture is the run a full capture ID names, its path in base64url
+// after the scheme (captureID, internal/kb/id.go), "" for any other ID.
+function runOfCapture(id) {
+  const [scheme, path, , url] = id.split(".");
+  if (scheme !== "a1" || !path || !url) return "";
+  try {
+    const raw = atob(path.replace(/-/g, "+").replace(/_/g, "/"));
+    return new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0)));
+  } catch { return ""; }
 }
 let stagedRevisits = keptRevisits(), kbMode = "sources", kbSeq = 0, kbShowSeq = 0;
 
@@ -613,7 +624,7 @@ function stageRevisit(item) {
     setKBStatus("At most " + maxRevisits + " pages can be staged to revisit.", true);
     return false;
   }
-  stagedRevisits.push({ id: item.id, shortId: item.shortId || item.id, url: item.url || "", title: item.title || item.url || item.shortId || item.id });
+  stagedRevisits.push({ id: item.id, run: item.run || "", shortId: item.shortId || item.id, url: item.url || "", title: item.title || item.url || item.shortId || item.id });
   revisitsChanged();
   return true;
 }
@@ -632,6 +643,13 @@ function drawRevisits() {
 addEventListener("pageshow", ev => { if (ev.persisted) { stagedRevisits = keptRevisits(); drawRevisits(); } });
 function unstageRevisit(id) {
   stagedRevisits = stagedRevisits.filter(r => r.id !== id);
+  revisitsChanged();
+}
+// unstageRun unstages the pages saved by the run just deleted: there is no
+// copy of them left to revisit.
+function unstageRun(run) {
+  if (!stagedRevisits.some(r => r.run === run)) return;
+  stagedRevisits = stagedRevisits.filter(r => r.run !== run);
   revisitsChanged();
 }
 function clearRevisits() {
@@ -834,7 +852,7 @@ function renderKBSearch(data, filters, latest) {
     cb.setAttribute("aria-label", "Stage " + (h.title || h.url || shortId) + " for revisit");
     cb.onchange = () => {
       if (cb.checked) {
-        if (!stageRevisit({ id, shortId, url: h.url || "", title: h.title || h.url || shortId })) cb.checked = false;
+        if (!stageRevisit({ id, run: h.run?.path, shortId, url: h.url || "", title: h.title || h.url || shortId })) cb.checked = false;
       } else unstageRevisit(id);
     };
     const hit = el("button", "kb-hit");
@@ -930,7 +948,7 @@ function renderKBPreview(c, others) {
   stageBtn.disabled = !isStaged(c.id) && stagedRevisits.length >= maxRevisits;
   stageBtn.onclick = () => {
     if (isStaged(c.id)) unstageRevisit(c.id);
-    else stageRevisit({ id: c.id, shortId: c.short_id || c.id, url: c.url, title });
+    else stageRevisit({ id: c.id, run: c.run?.path, shortId: c.short_id || c.id, url: c.url, title });
   };
   const closeBtn = el("button", "btn sm ghost", "close");
   closeBtn.type = "button";

@@ -1163,6 +1163,45 @@ func webKBCapture(base kb.Base) web.KBCaptureFunc {
 	}
 }
 
+// webRevisitCheck looks up the captures a launch from the page is to read
+// again, and refuses it naming every page whose saved copy is gone, so they
+// can all be removed at once. The run resolves them again (resolveRevisits).
+func webRevisitCheck(base kb.Base) web.RevisitFunc {
+	return func(ctx context.Context, ids []string) error {
+		if len(ids) > ui.MaxRevisits {
+			return fmt.Errorf("%d pages to revisit, at most %d", len(ids), ui.MaxRevisits)
+		}
+		var gone []string
+		for _, id := range ids {
+			id = strings.TrimSpace(id)
+			page := cmp.Or(kb.CaptureURL(id), clip(id, 40))
+			_, err := base.Show(ctx, id)
+			var kerr *kb.Error
+			switch {
+			case errors.As(err, &kerr) && (kerr.Code == kb.CodeNotFound || kerr.Code == kb.CodeStaleCapture):
+				gone = append(gone, page)
+			case err != nil:
+				return fmt.Errorf("could not look up %s to revisit it: %w", page, err)
+			}
+		}
+		if len(gone) == 0 {
+			return nil
+		}
+		return errors.New(goneRevisits(gone))
+	}
+}
+
+// goneRevisits is what the start screen says of staged pages whose saved
+// copies are gone.
+func goneRevisits(pages []string) string {
+	if len(pages) == 1 {
+		return "The saved copy of a page staged to revisit is gone, its run deleted or changed since: " + pages[0] +
+			". Remove it from the staged pages on the start screen, then launch again."
+	}
+	return fmt.Sprintf("The saved copies of %d pages staged to revisit are gone, their runs deleted or changed since: %s. Remove them from the staged pages on the start screen, then launch again.",
+		len(pages), strings.Join(pages, ", "))
+}
+
 // kbWebError gives kb's errors their HTTP status: what was asked is
 // malformed (400), the capture or a run to search is not there (404), or it is there but
 // cannot be served as asked (409): its run file changed since it was found
