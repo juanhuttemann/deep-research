@@ -188,7 +188,7 @@ func TestPDFIndicMarksCopyApart(t *testing.T) {
 			if bad && (g.width() != 0 || len(drawnParts(g)) != 0) {
 				t.Errorf("%q: glyph copying as %q draws %v, %d wide", text, copied, drawnParts(g), g.width())
 			}
-			if used := page.used[pdfFace{g.tt, 0}][g.gid]; used != copied {
+			if used := page.used[pdfFace{tt: g.tt}][g.gid]; used != copied {
 				t.Errorf("%q: the page has glyph %d copy as %q, want %q", text, g.gid, used, copied)
 			}
 		}

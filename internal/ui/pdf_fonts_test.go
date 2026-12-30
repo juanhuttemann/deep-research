@@ -43,11 +43,11 @@ func withFallbackFonts(t *testing.T, dirs, user []string) {
 
 var (
 	pdfObjRE   = regexp.MustCompile(`(?s)(\d+) 0 obj\n(.*?)\nendobj`)
-	pdfFaceRE  = regexp.MustCompile(`/T(\d+(?:v\d+)?) (\d+) 0 R`)
+	pdfFaceRE  = regexp.MustCompile(`/T(\d+(?:v\d+)?s?) (\d+) 0 R`)
 	pdfToUniRE = regexp.MustCompile(`/ToUnicode (\d+) 0 R`)
 	pdfBfRE    = regexp.MustCompile(`<([0-9A-F]{4})> <([0-9A-F]+)>`)
 	pdfAnyText = regexp.MustCompile(`/F(\d) [\d.]+ Tf [\d. ]+ rg 1 0 0 1 [\d.]+ [\d.]+ Tm \(((?:[^()\\]|\\.)*)\) Tj` +
-		`|/T(\d+(?:v\d+)?) [\d.]+ Tf [\d. ]+ rg (?:[\d. ]+ RG 2 Tr [\d.]+ w )?1 0 [\d.]+ 1 [\d.]+ [\d.]+ Tm (?:<([0-9A-F]*)> Tj|\[((?:<[0-9A-F]*>| -?\d+ )*)\] TJ)`)
+		`|/T(\d+(?:v\d+)?s?) [\d.]+ Tf [\d. ]+ rg (?:[\d. ]+ RG 2 Tr [\d.]+ w )?1 0 0 1 [\d.]+ [\d.]+ Tm (?:<([0-9A-F]*)> Tj|\[((?:<[0-9A-F]*>| -?\d+ )*)\] TJ)`)
 	pdfHexRE = regexp.MustCompile(`<([0-9A-F]*)>`)
 )
 
@@ -154,7 +154,7 @@ func TestPDFDrawsExtendedScriptsFromEmbeddedFonts(t *testing.T) {
 	if !bytes.Contains(pdf, []byte("LiberationSans-Bold")) {
 		t.Error("bold text did not use the bold face")
 	}
-	if !bytes.Contains(pdf, []byte(" 1 0 "+pdfNum(pdfSlant)+" 1 ")) {
+	if !bytes.Contains(pdf, []byte("/ItalicAngle -12 ")) {
 		t.Error("italic fallback text is not slanted")
 	}
 	if !bytes.Contains(pdf, []byte("LiberationMono")) {

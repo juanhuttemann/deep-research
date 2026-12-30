@@ -3,7 +3,6 @@ package ui
 import (
 	"encoding/binary"
 	"fmt"
-	"math"
 	"slices"
 	"sync"
 
@@ -55,7 +54,7 @@ func (f *ttFont) compose(parts []glyphPart, advance int, text string) (uint16, b
 	}
 	g := madeGlyph{parts: parts, advance: min(max(advance, 0), 0xFFFF)}
 	if f.cff != nil {
-		g.charstring = outlineCharstring(f.shaper.face, parts)
+		g.charstring, _ = outlineCharstring(f.shaper.face, parts, 0)
 	}
 	if m.byKey == nil {
 		m.byKey = map[string]uint16{}
@@ -137,18 +136,23 @@ func (f *ttFont) composite(parts []glyphPart) (glyph []byte, lsb int) {
 	return append(head, glyph...), box[0]
 }
 
+// lsbOffset is where hmtx has glyph g's left side bearing, in a font with
+// that many full metrics.
+func lsbOffset(g, metrics int) int {
+	if g < metrics {
+		return 4*g + 2
+	}
+	return 4*metrics + 2*(g-metrics)
+}
+
 // madeMetrics are the hhea, hmtx and maxp tables of the face with made
 // after its own glyphs, lsbs their left side bearings.
 func (f *ttFont) madeMetrics(made []madeGlyph, lsbs []int) (hhea, hmtx, maxp []byte) {
 	n, own := len(f.advances)+len(made), f.tables["hmtx"]
 	metrics := be16(f.tables["hhea"], 34)
 	for g, advance := range f.advances {
-		at := 4*g + 2
-		if g >= metrics {
-			at = 4*metrics + 2*(g-metrics)
-		}
 		lsb := 0
-		if at+2 <= len(own) {
+		if at := lsbOffset(g, metrics); at+2 <= len(own) {
 			lsb = be16(own, at)
 		}
 		hmtx = binary.BigEndian.AppendUint16(hmtx, advance)
@@ -210,16 +214,16 @@ const (
 	csRmoveto   = 21
 )
 
-// outlineCharstring is a charstring that draws the outlines of parts, with
-// no hints or subroutine calls: a CFF font has no composite glyphs. The
-// charstrings of parts cannot be joined as they are, since each counts its
-// own stems.
-func outlineCharstring(face *font.Face, parts []glyphPart) []byte {
-	var out []byte
+// outlineCharstring is a charstring that draws the outlines of parts,
+// sheared by slant, and whether each could be read. It has no hints or
+// subroutine calls: a CFF font has no composite glyphs, and the charstrings
+// of parts cannot be joined as they are, since each counts its own stems.
+func outlineCharstring(face *font.Face, parts []glyphPart, slant float64) (out []byte, ok bool) {
+	ok = true
 	x, y := 0, 0
 	draw := func(op byte, pts []opentype.SegmentPoint, p glyphPart) {
 		for _, pt := range pts {
-			nx, ny := int(math.Round(float64(pt.X)))+p.x, int(math.Round(float64(pt.Y)))+p.y
+			nx, ny := slantPoint(float64(pt.X)+float64(p.x), float64(pt.Y)+float64(p.y), slant)
 			for _, v := range []int{nx - x, ny - y} {
 				out = binary.BigEndian.AppendUint16(append(out, 28), uint16(v)) // 28: a 16-bit number
 			}
@@ -228,8 +232,9 @@ func outlineCharstring(face *font.Face, parts []glyphPart) []byte {
 		out = append(out, op)
 	}
 	for _, p := range parts {
-		outline, _ := face.GlyphDataOutline(font.GID(p.gid))
-		for _, s := range outline.Segments {
+		segs, has := glyphOutline(face, int(p.gid))
+		ok = ok && has
+		for _, s := range segs {
 			switch s.Op {
 			case opentype.SegmentOpMoveTo:
 				draw(csRmoveto, s.Args[:1], p)
@@ -240,5 +245,5 @@ func outlineCharstring(face *font.Face, parts []glyphPart) []byte {
 			}
 		}
 	}
-	return append(out, csEndchar)
+	return append(out, csEndchar), ok
 }

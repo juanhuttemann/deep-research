@@ -332,16 +332,16 @@ func (f *ttFont) subset(used map[uint16]string) []byte {
 	if f.cff != nil {
 		return f.cff.withMade(f.madeUpTo(used)).subset(used)
 	}
-	return f.ttSubset(used)
+	return writeSfnt(f.ttTables(used))
 }
 
-// ttSubset is the font with every glyph but used (and what composites among
+// ttTables are the font's tables with every glyph but used (and what composites among
 // them are built from, and .notdef) left without an outline. Glyph numbers
 // are kept, so the PDF's CIDs are the font's glyph IDs (/CIDToGIDMap
 // /Identity), and the content streams never depend on the subset; composed
 // glyphs (pdf_made.go) follow the font's own; the
 // empty glyphs cost a loca entry each, which compresses to nearly nothing.
-func (f *ttFont) ttSubset(used map[uint16]string) []byte {
+func (f *ttFont) ttTables(used map[uint16]string) map[string][]byte {
 	keep := map[int]bool{}
 	stack := []int{0}
 	made := f.madeUpTo(used)
@@ -405,7 +405,7 @@ func (f *ttFont) ttSubset(used map[uint16]string) []byte {
 			tables[tag] = t
 		}
 	}
-	return writeSfnt(tables)
+	return tables
 }
 
 // writeSfnt assembles tables into a font file, checksums included.

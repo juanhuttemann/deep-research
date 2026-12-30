@@ -61,18 +61,24 @@ type pdfPage struct {
 	used    map[pdfFace]map[uint16]string
 }
 
-// pdfFace is one font resource of an embedded face (ttFont.variant).
+// pdfFace is one font resource of an embedded face (ttFont.variant),
+// slanted for italic text (pdf_slant.go).
 type pdfFace struct {
 	tt      *ttFont
 	variant int
+	slant   bool
 }
 
-// faceResource is the resource name a face's variant is drawn by.
-func faceResource(tt *ttFont, variant int) string {
-	if variant == 0 {
-		return fmt.Sprintf("T%d", tt.id)
+// resource is the name the face is drawn by.
+func (f pdfFace) resource() string {
+	name := fmt.Sprintf("T%d", f.tt.id)
+	if f.variant != 0 {
+		name += fmt.Sprintf("v%d", f.variant)
 	}
-	return fmt.Sprintf("T%dv%d", tt.id, variant)
+	if f.slant {
+		name += "s"
+	}
+	return name
 }
 
 // withVariants gives each embedded glyph the face resource whose
@@ -293,16 +299,12 @@ func (p *pdfPage) glyphs(x, y float64, f pdfFont, size float64, rgb string, refs
 	return x
 }
 
-// pdfSlant is the shear of the oblique drawn for italic text in a fallback
-// face, which has no italic of its own: Helvetica-Oblique's 12 degrees.
-const pdfSlant = 0.2126
-
 // fallbackText draws run, every rune of which tt has, as glyph IDs. A style
-// the face lacks is drawn: italic slanted, bold filled and stroked, inside
-// q/Q since the stroke's settings outlast ET.
+// the face lacks is drawn: italic from its slanted resource, bold filled and
+// stroked, inside q/Q since the stroke's settings outlast ET.
 func (p *pdfPage) fallbackText(x, y float64, f pdfFont, size float64, rgb string, run []pdfGlyphRef) {
 	tt := run[0].tt
-	face := pdfFace{tt, run[0].variant}
+	face := pdfFace{tt: tt, variant: run[0].variant, slant: f == fontItalic || f == fontBoldItalic}
 	if p.used == nil {
 		p.used = map[pdfFace]map[uint16]string{}
 	}
@@ -327,16 +329,12 @@ func (p *pdfPage) fallbackText(x, y float64, f pdfFont, size float64, rgb string
 	if adjusted {
 		show = "[" + show[:len(show)-3] + "] TJ"
 	}
-	shear := "0"
-	if f == fontItalic || f == fontBoldItalic {
-		shear = pdfNum(pdfSlant)
-	}
 	bold := ""
 	if (f == fontBold || f == fontBoldItalic) && !tt.bold {
 		bold = fmt.Sprintf("%s RG 2 Tr %s w ", rgb, pdfNum(size*0.03))
 	}
-	fmt.Fprintf(&p.ops, "q BT /%s %s Tf %s rg %s1 0 %s 1 %s %s Tm %s ET Q\n",
-		faceResource(tt, run[0].variant), pdfNum(size), rgb, bold, shear, pdfNum(x), pdfNum(y), show)
+	fmt.Fprintf(&p.ops, "q BT /%s %s Tf %s rg %s1 0 0 1 %s %s Tm %s ET Q\n",
+		face.resource(), pdfNum(size), rgb, bold, pdfNum(x), pdfNum(y), show)
 }
 
 // fill paints a grey rectangle whose lower-left corner is (x, y).
@@ -430,7 +428,7 @@ func writePDF(pages []*pdfPage) []byte {
 	faces := make([]int, len(embedded))
 	for i, e := range embedded {
 		faces[i] = add("")
-		fonts = append(fonts, fmt.Sprintf("/%s %d 0 R", faceResource(e.font, e.variant), faces[i]))
+		fonts = append(fonts, fmt.Sprintf("/%s %d 0 R", e.face.resource(), faces[i]))
 	}
 	fontResources := "<< /Font << " + strings.Join(fonts, " ") + " >>"
 	kids := make([]string, len(pages))

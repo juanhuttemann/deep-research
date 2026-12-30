@@ -143,8 +143,9 @@ func checkSubsetDicts(t *testing.T, got *cffFont) {
 		t.Errorf("global subroutines %v: want only 1 kept", got.gsubrs)
 	}
 	// Only .notdef uses the CID-keyed font's first Font DICT, and
-	// calls none of its subroutines.
-	if len(got.fds) > 1 && (len(got.fds[0].subrs) != 1 || len(got.fds[0].subrs[0]) != 0) {
+	// calls none of its subroutines: it keeps no index of empty ones,
+	// which FreeType refuses the font for.
+	if len(got.fds) > 1 && len(got.fds[0].subrs) != 0 {
 		t.Errorf("uncalled subroutines kept: %v", got.fds[0].subrs)
 	}
 }

@@ -431,9 +431,8 @@ func skippedFont(path string) bool {
 // glyphs drawn and the text each stands for (two letters for a lam-alef
 // ligature), for the /ToUnicode map.
 type pdfEmbedded struct {
-	font    *ttFont
-	variant int
-	glyph   map[uint16]string
+	face  pdfFace
+	glyph map[uint16]string
 }
 
 // usedFonts merges every page's fallback glyphs, ordered by face and
@@ -452,13 +451,19 @@ func usedFonts(pages []*pdfPage) []pdfEmbedded {
 	}
 	out := make([]pdfEmbedded, 0, len(byFace))
 	for face, glyphs := range byFace {
-		out = append(out, pdfEmbedded{face.tt, face.variant, glyphs})
+		out = append(out, pdfEmbedded{face, glyphs})
 	}
 	slices.SortFunc(out, func(a, b pdfEmbedded) int {
-		if a.font.id != b.font.id {
-			return a.font.id - b.font.id
+		if a.face.tt.id != b.face.tt.id {
+			return a.face.tt.id - b.face.tt.id
 		}
-		return a.variant - b.variant
+		if a.face.variant != b.face.variant {
+			return a.face.variant - b.face.variant
+		}
+		if a.face.slant { // the upright one first
+			return 1
+		}
+		return -1
 	})
 	return out
 }
@@ -466,16 +471,20 @@ func usedFonts(pages []*pdfPage) []pdfEmbedded {
 // objects adds the face's descendant font, descriptor, font file and
 // /ToUnicode map, and returns its Type0 font dictionary.
 func (e pdfEmbedded) objects(add func(string) int) string {
-	f := e.font
+	f := e.face.tt
 	gids := make([]int, 0, len(e.glyph))
 	for g := range e.glyph {
 		gids = append(gids, int(g))
 	}
 	slices.Sort(gids)
 	// The variant is in the tag: two resources of a face holding the same
-	// glyphs copy them out differently, so they must not share a name.
-	name := subsetTag(f, e.variant, gids) + "+" + f.name
-	file := f.subset(e.glyph)
+	// glyphs copy them out differently, so they must not share a name. So
+	// is the slant, whose outlines differ.
+	name := subsetTag(e.face, gids) + "+" + f.name
+	file, box, flags, angle := f.subset(e.glyph), f.bbox, 32, 0
+	if e.face.slant {
+		file, box, flags, angle = f.slantedSubset(e.glyph), slantBox(f.bbox), flags|64, -12
+	}
 	packed := deflate(file)
 	// A CFF face is a CIDFontType0 whose CIDs its charset maps to glyphs
 	// (pdf_cff.go); a TrueType one is a CIDFontType2 mapped by identity.
@@ -487,15 +496,15 @@ func (e pdfEmbedded) objects(add func(string) int) string {
 	fileObj := add(fmt.Sprintf("<< /Length %d %s /Filter /FlateDecode >>\nstream\n%s\nendstream",
 		len(packed), length, packed))
 	scale := func(v int) int { return v * 1000 / f.unitsPerEm }
-	flags, stemV := 32, 80
+	stemV := 80
 	if f.mono {
 		flags |= 1
 	}
 	if f.bold {
 		stemV = 140
 	}
-	desc := add(fmt.Sprintf("<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%d %d %d %d] /ItalicAngle 0 /Ascent %d /Descent %d /CapHeight %d /StemV %d %s %d 0 R >>",
-		name, flags, scale(f.bbox[0]), scale(f.bbox[1]), scale(f.bbox[2]), scale(f.bbox[3]),
+	desc := add(fmt.Sprintf("<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%d %d %d %d] /ItalicAngle %d /Ascent %d /Descent %d /CapHeight %d /StemV %d %s %d 0 R >>",
+		name, flags, scale(box[0]), scale(box[1]), scale(box[2]), scale(box[3]), angle,
 		scale(f.ascent), scale(f.descent), scale(f.capHeight), stemV, fontFile, fileObj))
 	var w strings.Builder
 	for _, g := range gids {
@@ -512,9 +521,12 @@ func (e pdfEmbedded) objects(add func(string) int) string {
 // subsetTag is the six capital letters a subset font's name starts with,
 // from the glyphs it holds, so two different subsets of one face never
 // share a name.
-func subsetTag(f *ttFont, variant int, gids []int) string {
+func subsetTag(f pdfFace, gids []int) string {
 	h := sha256.New()
-	_, _ = fmt.Fprint(h, f.name, variant, gids)
+	_, _ = fmt.Fprint(h, f.tt.name, f.variant, gids)
+	if f.slant {
+		_, _ = fmt.Fprint(h, "slanted")
+	}
 	sum := h.Sum(nil)
 	tag := make([]byte, 6)
 	for i := range tag {

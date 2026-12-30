@@ -504,8 +504,12 @@ func (c *cffFont) subset(used map[uint16]string) []byte {
 }
 
 // cffBlank is subrs with every one not in used emptied. Nothing calls
-// those, so nothing runs them.
+// those, so nothing runs them. With none used there are no subroutines at
+// all: FreeType refuses the font for an index of only empty entries.
 func cffBlank(subrs [][]byte, used map[int]bool) [][]byte {
+	if len(used) == 0 {
+		return nil
+	}
 	out := make([][]byte, len(subrs))
 	for i, s := range subrs {
 		out[i] = nil
