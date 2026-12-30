@@ -134,6 +134,9 @@ drsh audit "reports/example-run/example-run.json"
   `analysis.recommendations`, `fact_check.verdicts`, `passages` (with
   `located`), `source_clusters`, and `pages`.
 
+[`drsh verify`](usage.md#verify) looks for a finished run's quotes again, in the
+saved text or with `--live` in the pages as they read now.
+
 ## Known limits
 
 - **Source accuracy is not guaranteed.** `supported` means a fetched page or

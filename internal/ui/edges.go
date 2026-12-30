@@ -161,8 +161,12 @@ func runeLenAt(s string, i int) int {
 
 // holdsWhole reports whether the form holds sub with no word or number cut at
 // either end.
-func (f textForm) holdsWhole(sub string) bool {
-	return holdsWhere(f.text, sub, func(k int, repeats bool) bool {
+func (f textForm) holdsWhole(sub string) bool { return f.wholeAt(sub) >= 0 }
+
+// wholeAt is where in the form's text the first sub holdsWhole accepts
+// starts, or -1.
+func (f textForm) wholeAt(sub string) int {
+	return whereHeld(f.text, sub, func(k int, repeats bool) bool {
 		at := k
 		i, found := slices.BinarySearchFunc(f.shifts, k, func(s [2]int, k int) int { return cmp.Compare(s[0], k) })
 		if found {
@@ -175,17 +179,18 @@ func (f textForm) holdsWhole(sub string) bool {
 	})
 }
 
-// holdsWhere reports whether s holds sub where edge accepts both its ends.
+// whereHeld is the first place s holds sub where edge accepts both its ends,
+// or -1.
 //
 // A scraper can lose the break between two copies of a line ("returned
 // falsepanic: ... returned false"), and the words it ran together are no word
 // of the page: edge is told where a passage of several words meets another
 // copy of itself.
-func holdsWhere(s, sub string, edge func(k int, repeats bool) bool) bool {
+func whereHeld(s, sub string, edge func(k int, repeats bool) bool) int {
 	return indexWhere(s, sub, 0, len(s), func(i, j int) bool {
 		before, after := repeatsAt(s, sub, i)
 		return edge(i, before) && edge(j, after)
-	}) >= 0
+	})
 }
 
 // repeatsAt reports whether sub, of several words and at i of s, has another

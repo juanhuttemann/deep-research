@@ -148,6 +148,11 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   what the run concluded, and the page's section is a closed extra for
   slow or costly runs. In the terminal, `drsh list` gives a run's total
   duration and the `.json` the stages themselves.
+- **Checking a run again.** `drsh verify` (`ui.VerifyRun`, `VerifyText`) looks
+  for a finished run's quotes in its saved text, or with `--live` in the pages
+  as they read now. It is a command for scripts and records, whose output is a
+  receipt, and the page has no control for it. The page's Audit shows whether
+  the run itself found each quote.
 - **Source concentration.** Both audits say how many distinct sites or
   owners an approved statement or a claim rests on (`clusterLine`,
   `auditWriter.clusters`, from the `.json`'s `source_clusters`). The `.md`

@@ -344,6 +344,12 @@ from the `.json`, the edits and the saved images. It calls no model and reads
 the configuration without the stored keys. It is the one command that writes
 over a run's own `.md` and `.pdf`; it never writes the `.json`.
 
+**Verifying** (`drsh verify`, `ui.VerifyRun`) looks for a finished run's
+fact-check quotes in its saved pages again, by the rule that first located
+them, and with `--live` in the pages as the built-in reader reads them now. It
+calls no model, loads no configuration and writes only its receipt, with
+`--save`.
+
 **Revisiting** (`--revisit`) reads pages from an earlier run again. Only the
 page's address goes into the new run. Its old text never reaches a model.
 

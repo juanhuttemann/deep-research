@@ -96,6 +96,7 @@ func TestSearchCoversRootAndChildDirectoriesOnly(t *testing.T) {
 	writeRun(t, filepath.Join(root, "a.edits", "e.json"), run("q5", day(5), text, "https://e.example/1"))
 	writeRun(t, filepath.Join(root, "x.partial.json"), run("q6", day(6), text, "https://f.example/1"))
 	writeRun(t, filepath.Join(root, "x.trace.json"), run("q7", day(7), text, "https://g.example/1"))
+	writeRun(t, filepath.Join(root, "x.verify.json"), run("q8", day(7), text, "https://g.example/1"))
 	if err := os.WriteFile(filepath.Join(root, "pi-run-1", "plan2.json"), []byte(`{"helper":true}`), 0o644); err != nil {
 		t.Fatal(err)
 	}

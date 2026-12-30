@@ -26,12 +26,13 @@ func skipDir(name string) bool {
 }
 
 // runFile reports a file name a finished run's .json can have. A checkpoint
-// (.partial.json) and a trace hold no report; a write in progress is a .tmp.
+// (.partial.json), a trace and a drsh verify receipt hold no report; a write in progress is a .tmp.
 // Known drsh helper JSON files (plans, clarifications, settings) are
 // classified by content in the decoder rather than by filename.
 func runFile(name string) bool {
 	return strings.HasSuffix(name, ".json") && !strings.HasPrefix(name, ".") &&
-		!strings.HasSuffix(name, ".partial.json") && !strings.HasSuffix(name, ".trace.json")
+		!strings.HasSuffix(name, ".partial.json") && !strings.HasSuffix(name, ".trace.json") &&
+		!strings.HasSuffix(name, ".verify.json")
 }
 
 // validPath reports whether rel names a file the knowledge base lists: a run file

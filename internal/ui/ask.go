@@ -759,7 +759,7 @@ func Sessions(dir string, locked func(path string) bool) ([]Session, error) {
 		if e.IsDir() {
 			name = RunInFolder(root, name)
 		}
-		if name == "" || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") {
+		if name == "" || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") || strings.HasSuffix(name, ReceiptSuffix) {
 			continue
 		}
 		if s, ok := session(root, dir, name, locked); ok {

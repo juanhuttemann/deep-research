@@ -88,7 +88,7 @@ func deletePath(path string) (string, error) {
 		return "", err
 	}
 	real = savedPath(real)
-	if !strings.HasSuffix(real, ".json") || strings.HasSuffix(real, ".trace.json") {
+	if !strings.HasSuffix(real, ".json") || strings.HasSuffix(real, ".trace.json") || strings.HasSuffix(real, ui.ReceiptSuffix) {
 		return "", fmt.Errorf("%q is not a run; %s", path, deleteTakes)
 	}
 	return real, nil

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/base"
@@ -507,3 +508,7 @@ func redirectScope(ctx context.Context) []string {
 	d, _ := ctx.Value(redirectScopeKey{}).([]string)
 	return d
 }
+
+// AtReadCap reports whether text is as long as the built-in reader's cap
+// lets a page be, so that the page may go on past it.
+func AtReadCap(text string) bool { return len(text) > hostedContentLimit-utf8.UTFMax }

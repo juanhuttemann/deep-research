@@ -872,7 +872,7 @@ const saveLockWait = editsLockStale + editsLockWait
 // runSuffixes are the files a saved run owns at its stem. A stem with any
 // of them is a run's, even one whose .json is gone: its report, chat log,
 // edits or trace written under a new run would read as that run's.
-var runSuffixes = []string{".json", ".md", ".pdf", ".chat.jsonl", ".edits", ".trace.json"}
+var runSuffixes = []string{".json", ".md", ".pdf", ".chat.jsonl", ".edits", ".trace.json", ReceiptSuffix}
 
 // claimStem picks the stem a run is saved under in dir and runs write with
 // it, holding that stem's edits lock. The stem is the question's slug, or

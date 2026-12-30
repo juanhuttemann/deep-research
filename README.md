@@ -260,6 +260,7 @@ drsh mcp                                  # serve research to an MCP client (Cla
 drsh --resume reports/<run>.partial.json  # continue an interrupted run (or --resume-latest)
 drsh view reports/<run>/<run>.json        # print a saved report, offline (also --latest)
 drsh audit reports/<run>/<run>.json       # inspect fact-check claims and quotes, offline
+drsh verify reports/<run>/<run>.json      # check its quotes again, offline (--live reads the pages again)
 drsh reshape reports/<run>/<run>.json --format brief  # rewrite a saved report in one call
 drsh export reports/<run>/<run>.json      # regenerate Markdown and PDF, offline
 drsh kb search "words"                    # search saved sources offline (kb check, kb list, kb show)

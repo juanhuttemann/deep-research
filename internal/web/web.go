@@ -107,6 +107,9 @@ func (c Caps) check() error {
 // directory, the one Resume names.
 const checkpointSuffix = ".partial.json"
 
+// receiptSuffix ends the name of a drsh verify receipt, which is no run.
+const receiptSuffix = ".verify.json"
+
 // isCheckpoint reports whether name is a checkpoint directly in the reports
 // directory: a bare file name, so a request cannot name a path elsewhere.
 func isCheckpoint(name string) bool {
@@ -125,7 +128,7 @@ func isRunName(name string) bool {
 		name = file
 	}
 	return strings.HasSuffix(name, ".json") && path.Base(name) == name && !strings.ContainsAny(name, `/\`) &&
-		!isCheckpoint(name) && !strings.HasSuffix(name, ".trace.json")
+		!isCheckpoint(name) && !strings.HasSuffix(name, ".trace.json") && !strings.HasSuffix(name, receiptSuffix)
 }
 
 // isRunFolder reports whether dir can be a run's folder in the reports
@@ -852,7 +855,7 @@ func (s *Server) listedRun(e fs.DirEntry, active bool) (run, bool) {
 		info, err = fs.Stat(s.reports, name)
 	}
 	interrupted := isCheckpoint(name)
-	if err != nil || name == "" || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") ||
+	if err != nil || name == "" || !strings.HasSuffix(name, ".json") || strings.HasSuffix(name, ".trace.json") || strings.HasSuffix(name, receiptSuffix) ||
 		(interrupted && (!e.Type().IsRegular() || active || s.checkpointLocked(name))) {
 		return run{}, false
 	}

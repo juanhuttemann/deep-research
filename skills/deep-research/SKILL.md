@@ -414,6 +414,10 @@ as `cancelled` with its checkpoint kept.
   user who wants to look at the evidence themselves.
   `drsh serve "$dir/<name>/<name>.json"` opens it on that run (newer than drsh
   0.74.0). It keeps running until stopped.
+- `drsh verify reports/<run>/<run>.json`: checks the run's fact-check quotes and
+  cited sources again, offline; `--live` reads the pages again, `--json` prints
+  the receipt and `--strict` exits non-zero on a mismatch or an unreachable
+  page (newer than drsh 0.99.0).
 - `drsh view reports/<run>/<run>.json`: prints the run's report, offline, with its
   saved edit when one is in effect.
 - `drsh reshape reports/<run>/<run>.json --format brief`: the same run's report in

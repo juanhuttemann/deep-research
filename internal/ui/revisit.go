@@ -101,10 +101,8 @@ func compareText(out *RevisitOutcome, v Revisit, f agent.Finding) {
 		reason = ReasonSavedKindUnknown
 	case v.TextSHA256 == "":
 		reason = ReasonSavedDigest
-	case !tools.IsDirectReader(v.Reader) || !tools.IsDirectReader(f.Reader):
-		reason = ReasonReaderUnknown
-	case v.Reader != f.Reader:
-		reason = ReasonReaderDiffers
+	default:
+		reason = readersReason(v.Reader, f.Reader)
 	}
 	if reason != "" {
 		out.Text, out.TextReason = TextNotComparable, reason
@@ -114,6 +112,18 @@ func compareText(out *RevisitOutcome, v Revisit, f agent.Finding) {
 	if savedDigest(f.Content) == v.TextSHA256 {
 		out.Text = TextSame
 	}
+}
+
+// readersReason is why texts read by saved and by now cannot be compared, ""
+// when they can: one version of the built-in reader read both.
+func readersReason(saved, now string) string {
+	switch {
+	case !tools.IsDirectReader(saved) || !tools.IsDirectReader(now):
+		return ReasonReaderUnknown
+	case saved != now:
+		return ReasonReaderDiffers
+	}
+	return ""
 }
 
 // readerName is a recorded reader's name without control characters: a
@@ -132,11 +142,16 @@ func readerName(s string) string {
 // digest is of the text as saved, so the page as read now is hashed the
 // same way, or one read twice unchanged would differ.
 func savedDigest(text string) string {
+	sum := sha256.Sum256([]byte(asSaved(text)))
+	return hex.EncodeToString(sum[:])
+}
+
+// asSaved is text as it reads back from a run's .json.
+func asSaved(text string) string {
 	b, _ := json.Marshal(text)
 	var kept string
 	_ = json.Unmarshal(b, &kept)
-	sum := sha256.Sum256([]byte(kept))
-	return hex.EncodeToString(sum[:])
+	return kept
 }
 
 // revisitAllowance is how many of the chosen pages the run reads: they

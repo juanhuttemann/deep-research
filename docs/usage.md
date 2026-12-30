@@ -1077,6 +1077,91 @@ the other sections stay those of the whole run.
 | `--sources` | `all` | `cited` lists the sources the report cites, `unread` those not read in full (a search snippet only, or never fetched) |
 | `--no-color` | `false` | no ANSI colour |
 
+## `verify`
+
+```bash
+drsh verify --latest
+drsh verify reports/<run>/<run>.json --strict
+drsh verify reports/<run>/<run>.json --live
+drsh verify reports/<run>/<run>.json --live --json --save
+```
+
+Checks a finished run's evidence again: each quote of its fact-check, and each
+page its report links to. It needs no config or key, asks no model and never
+changes the run's `.json`. By default it is offline: each quote is looked for
+in the page text the run saved, and each cited source must have its text there.
+
+Quotations in the report's own prose are not checked, and neither is whether a
+quote supports its claim: that is the fact-check's verdict, in
+[`drsh audit`](#audit). A run with a saved edit is checked as first written.
+
+`--live` then reads the quoted and cited pages again, a few at once, with
+drsh's built-in reader (HTML, plain text and PDFs). It uses no scraping
+service, LiteParse or browser, whatever your config says, reaches no private
+address, and keeps a run made with `--domains` to those sites, redirects
+included.
+
+| Status | Meaning |
+|---|---|
+| `verified` | the quote is in the text; for a source, the run holds its text, or with `--live` the page can still be read |
+| `offset_changed` | the quote is still on the live page, at another place in its text |
+| `mismatch` | a quote the run once found is no longer in the saved text, or on the live page |
+| `unreachable` | the page was not read; `code` says why (`404`, `403`, `challenge`, `scrape_failed`) |
+| `not_comparable` | the quote was not found, but the texts can't be compared, or the page gave no readable text |
+| `skipped` | not checked: see `reason` |
+
+A quote missing from the live page is a `mismatch` only when the same version
+of the built-in reader read both texts in full. When it did not, `reason` says
+why, and a quote that is found is `verified` with the same `reason`, its
+position not compared:
+
+- `saved_snippet`: the run had only a search snippet.
+- `reader_unknown`, `reader_differs`: another reader, or another version, read
+  the page for the run. PDFs always count as `reader_unknown`.
+- `no_saved_text`: the run's `.json` does not hold the page's text.
+- `live_text_cut`: the page is longer than the reader's 40,000-byte cap.
+- `position_unknown`: the quote was found only with a broken word joined or in
+  the page's markup.
+
+A quote the fact-check never found is `skipped` with reason
+`not_located_in_run`, also with `--live` when it is still not found or its page
+can't be read. Found now, it is `verified` with that reason, as there is no
+earlier position to compare. A report link to a page that is none of the run's
+sources is `skipped` with reason `not_a_run_source`: the run holds nothing to
+back it, and `--live` does not read it.
+
+The other reasons are `not_in_saved_text`, `not_on_live_page`, `no_live_text`, and
+`off_scope` or `target_rejected` for a page `--live` may not read.
+
+The terminal lists what did not plainly verify; the receipt has everything.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--live` | `false` | read the quoted and cited pages again |
+| `--strict` | `false` | exit non-zero on any `mismatch` or `unreachable`, or when nothing could be verified |
+| `--json` | `false` | print the receipt instead of the summary |
+| `--save` | `false` | save the receipt beside the run as `<run>.verify.json`, over an earlier one |
+| `--no-color` | `false` | no ANSI colour |
+
+Without `--strict` a completed check exits 0 whatever it found.
+
+The receipt has `receipt_version` (`"1"`), `checked_at`, `drsh_version`,
+`reader` (the built-in reader's version), `mode` (`saved` or `live`), `run`
+(`file`, `timestamp` and the `.json`'s `sha256`), `counts` by status for
+`quotes` and `citations`, and the two lists:
+
+- `quotes`: `verdict` (its place in `fact_check.verdicts`), `claim`, `page`,
+  `quote`, `status`, `reason`, and `saved_offset` and `live_offset`, the
+  characters before the quote in the page's text as quotes are compared with
+  it: links as their labels, emphasis removed, spaces collapsed.
+- `citations`: `url`, `title`, `status`, `reason`, and with `--live` `text`
+  (`same`, `differs` or `not_comparable` with `text_reason`), which compares
+  the whole text with the saved one.
+
+With `--live` both also have `code`, `reader`, `saved_reader`, and `read_url`
+when a redirect moved the page. Two offline receipts of one run by one drsh
+version differ only in `checked_at`.
+
 ## `list`
 
 ```bash
@@ -1152,7 +1237,7 @@ drsh delete reports/<name>.<id>.partial.json --yes   # a stopped run's checkpoin
 
 Deletes one saved run, with no config, key or network. A finished run goes
 with every file drsh saved for it: report, PDF, trace, questions, edits,
-images, and the charts no other run uses. Its folder goes too, unless you
+verification receipt, images, and the charts no other run uses. Its folder goes too, unless you
 added files of your own, which stay. Its [knowledge base](#kb) pages go with
 it; the history keeps a record, which [`drsh list --all`](#list) shows as
 `[deleted]`. A [replay](#replaying-a-run) is deleted the same way. Without its
@@ -1809,7 +1894,8 @@ stylesheet.
 Each run writes its files into a folder of its own in `--reports`:
 `reports/<name>/<name>.json` with its `.md` and `.pdf`, charts, trace
 (`<name>.trace.json`), conversation (`<name>.chat.jsonl`), edits
-(`<name>.edits`) and their exports, so a run moves or is deleted as one
+(`<name>.edits`) and their exports, and the [verification receipt](#verify)
+(`<name>.verify.json`), so a run moves or is deleted as one
 folder. Older runs saved straight in `--reports` still work everywhere.
 Checkpoints (`<name>.<id>.partial.json`) stay straight in `--reports`, and
 replays flat in `reports/replay`. `<name>` is the question's letters and
@@ -1817,7 +1903,7 @@ digits in any script, accents dropped from Latin, other characters as `-`
 (`Cafés in München` → `Cafes-in-Munchen-<hash>`), plus a hash. Asking again
 never overwrites: the new run is `<name>-2` and so on.
 
-For `drsh view`, `audit`, `ask`, `export`, `reshape` and `serve`, you can
+For `drsh view`, `audit`, `verify`, `ask`, `export`, `reshape` and `serve`, you can
 pass `reports/<name>` or `reports/<name>/` in place of
 `reports/<name>/<name>.json`. The folder must contain that regular file.
 To serve a collection of runs, use `drsh serve --reports DIR`.

@@ -28,6 +28,7 @@ func TestIsRunNameTakesOneRunFolder(t *testing.T) {
 		"q-2/q-2.json":               true,
 		"q/r.json":                   false,
 		"q/q.trace.json":             false,
+		"q/q.verify.json":            false,
 		"q/q/q.json":                 false,
 		"../q.json":                  false,
 		"../../q.json":               false,

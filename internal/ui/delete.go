@@ -228,7 +228,7 @@ func unsharedCharts(root *os.Root, name string, m *Meta) ([]string, error) {
 	}
 	for _, e := range entries {
 		other := e.Name()
-		if other == name || e.IsDir() || !strings.HasSuffix(other, ".json") || strings.HasSuffix(other, ".trace.json") {
+		if other == name || e.IsDir() || !strings.HasSuffix(other, ".json") || strings.HasSuffix(other, ".trace.json") || strings.HasSuffix(other, ReceiptSuffix) {
 			continue
 		}
 		data, err := root.ReadFile(other)

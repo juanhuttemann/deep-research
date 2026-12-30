@@ -201,6 +201,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		reshapeCmd(load),
 		exportCmd(),
 		auditCmd(),
+		verifyCmd(),
 		kbCmd(),
 		updateCmd(),
 		listCmd(load),

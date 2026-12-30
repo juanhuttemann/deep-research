@@ -191,7 +191,7 @@ func TestRunSelectionFailsBeforeSettings(t *testing.T) {
 	exportEnv(t)
 	putFile(t, os.Getenv("DEEP_RESEARCH_CONFIG_DIR"), "config.yaml", "invalid: [")
 	dir := t.TempDir()
-	for _, name := range []string{"view", "audit", "ask", "export", "reshape"} {
+	for _, name := range []string{"view", "audit", "verify", "ask", "export", "reshape"} {
 		for _, tc := range []struct {
 			args []string
 			want string
@@ -218,7 +218,7 @@ func TestCommandsRefuseFoldersWithoutMatchingRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	for folder, want := range map[string]string{dir: "folder with no run", bad: "not a regular file"} {
-		for _, name := range []string{"view", "audit", "ask", "export", "reshape", "serve"} {
+		for _, name := range []string{"view", "audit", "verify", "ask", "export", "reshape", "serve"} {
 			cmd := New(func() (Deps, error) { t.Fatal("loaded configuration"); return Deps{}, nil })
 			cmd.SetErr(&bytes.Buffer{})
 			cmd.SetArgs([]string{name, folder})
