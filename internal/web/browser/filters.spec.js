@@ -55,9 +55,9 @@ const titles = page => page.locator("#runs .saved .t");
 const model = page => page.locator("#run-model");
 const mode = page => page.getByRole("combobox", { name: "Depth" });
 const confidence = page => page.getByRole("combobox", { name: "Confidence" });
-const period = page => page.getByRole("combobox", { name: "Date" });
-const from = page => page.getByLabel("from", { exact: true });
-const to = page => page.getByLabel("to", { exact: true });
+const period = page => page.locator("#run-filters").getByRole("combobox", { name: "Date" });
+const from = page => page.locator("#run-filters").getByLabel("from", { exact: true });
+const to = page => page.locator("#run-filters").getByLabel("to", { exact: true });
 const toggle = (page, name) => page.locator("#run-filters").getByRole("button", { name, exact: true });
 
 test("each filter asks the server, alone, together and with the search", async ({ page }) => {

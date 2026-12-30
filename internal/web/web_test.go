@@ -2178,6 +2178,9 @@ func TestKBEndpoints(t *testing.T) {
 		{"/api/kb/search?q=bad", http.StatusBadRequest},
 		{"/api/kb/search?q=ok&cited=maybe", http.StatusBadRequest},
 		{"/api/kb/search?q=ok&full_text=maybe", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&since=lately", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&until=2026-02-30", http.StatusBadRequest},
+		{"/api/kb/search?q=ok&since=2026-03-11&until=2026-03-10", http.StatusBadRequest},
 		{"/api/kb/show?id=missing", http.StatusNotFound},
 		{"/api/kb/show?id=stale", http.StatusConflict},
 		{"/api/kb/show?id=abcd1234", http.StatusOK},
@@ -2202,6 +2205,9 @@ func TestKBEndpoints(t *testing.T) {
 		"&latest=true":               {Latest: true},
 		"&domains=":                  {Domains: []string{""}},
 		"&domains=a.example&cited=1": {Domains: []string{"a.example"}, Cited: true},
+		"&since=&until=+":            {},
+		"&since=2026-03-10T12:00:00Z&until=2026-03-11T12:00:00Z": {
+			Since: time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC), Until: time.Date(2026, 3, 11, 12, 0, 0, 0, time.UTC)},
 	} {
 		assertGETStatus(t, srv.URL+"/api/kb/search?q=fjords"+query, http.StatusOK)
 		if !reflect.DeepEqual(gotFilter, want) {

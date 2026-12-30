@@ -739,11 +739,23 @@ for (const id of [...Object.values(KB_SWITCHES), "kb-latest"]) $(id).onclick = (
 // On change (Enter, or leaving the box) and not as it is typed: half a site's
 // name is refused.
 $("kb-domains").onchange = refreshKB;
+// The run dates, as Recent runs' menu has them: "custom dates" shows its boxes,
+// and the other values are ages, sent as since.
+const KB_DATES = { since: "kb-since", until: "kb-until" };
+for (const id of Object.values(KB_DATES)) $(id).onchange = refreshKB;
+$("kb-period").onchange = () => {
+  $("kb-dates").hidden = $("kb-period").value !== "custom";
+  refreshKB();
+};
 // kbFilters is the filters in use as /api/kb/search takes them.
 function kbFilters() {
   const p = new URLSearchParams(), sites = $("kb-domains").value.trim();
   if (sites) p.set("domains", sites);
   for (const [key, id] of Object.entries(KB_SWITCHES)) if ($(id).getAttribute("aria-pressed") === "true") p.set(key, "true");
+  const period = $("kb-period").value;
+  if (period === "custom") {
+    for (const [key, id] of Object.entries(KB_DATES)) if ($(id).value) p.set(key, $(id).value);
+  } else if (period) p.set("since", period);
   return p;
 }
 // kbFilterNote names filters, " (only ice.example, cited)", "" for none:
@@ -752,6 +764,10 @@ function kbFilterNote(filters) {
   const on = [];
   if (filters.has("domains")) on.push(filters.get("domains").split(/[\s,]+/).filter(Boolean).join(", "));
   for (const [key, id] of Object.entries(KB_SWITCHES)) if (filters.has(key)) on.push($(id).textContent);
+  const since = filters.get("since"), until = filters.get("until");
+  const age = [...$("kb-period").options].find(o => o.value && o.value === since);
+  const dates = age ? age.textContent : [since && "from " + since, until && "to " + until].filter(Boolean).join(" ");
+  if (dates) on.push(dates);
   return on.length ? " (only " + on.join(", ") + ")" : "";
 }
 $("kb-form").onsubmit = ev => { ev.preventDefault(); runKBQuery(); };

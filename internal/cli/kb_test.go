@@ -1016,11 +1016,88 @@ func TestKBSearchNamesTheFiltersWhenNothingPasses(t *testing.T) {
 	writeJSON(t, filepath.Join(root, "a.json"), sidecar())
 	for want, flags := range map[string][]string{
 		`mentions "glacier" (only --domains snow.example, --cited, --full-text)`: {"glacier", "--domains", "www.snow.example", "--cited", "--full-text"},
+		`mentions "glacier" (only --cited, --since 7d, --until 2h)`:              {"glacier", "--cited", "--since", " 7d ", "--until", "2h"},
 		"mentions \"basalt\"\n": {"basalt"},
 	} {
 		out, _, err := kbRun(t, append([]string{"search", "--reports", root}, flags...)...)
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("%v: err %v, output %q, want %q in it", flags, err, out, want)
+		}
+	}
+}
+
+// periodKBRuns saves a run on each side of 10 March 2026, local time, one an
+// hour old and one with no date, each with its own page about glaciers.
+func periodKBRuns(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, when := range map[string]time.Time{
+		"undated": {},
+		"eve":     time.Date(2026, 3, 9, 23, 59, 59, 999_999_999, time.Local),
+		"first":   time.Date(2026, 3, 10, 0, 0, 0, 0, time.Local),
+		"last":    time.Date(2026, 3, 10, 23, 59, 59, 999_999_999, time.Local),
+		"next":    time.Date(2026, 3, 11, 0, 0, 0, 0, time.Local),
+		"recent":  time.Now().Add(-time.Hour),
+	} {
+		url := "https://ice.example/" + name
+		m := sidecar()
+		m.Timestamp = when
+		m.Citations = []ui.MetaCitation{{URL: url, Title: "Glaciers", Status: "ok"}}
+		m.Pages = map[string]string{url: "A glacier moves."}
+		writeJSON(t, filepath.Join(root, name+".json"), m)
+	}
+	return root
+}
+
+// pageNames are periodKBRuns' names in urls, sorted.
+func pageNames(urls []string) string {
+	names := []string{}
+	for _, u := range urls {
+		names = append(names, strings.TrimPrefix(u, "https://ice.example/"))
+	}
+	slices.Sort(names)
+	return strings.Join(names, " ")
+}
+
+func TestKBSearchFiltersByRunDate(t *testing.T) {
+	root := periodKBRuns(t)
+	for flags, want := range map[string]string{
+		"":                                      "eve first last next recent undated",
+		"--since 2026-03-10":                    "first last next recent",
+		"--until 2026-03-10":                    "eve first last",
+		"--since 2026-03-10 --until 2026-03-10": "first last",
+		"--since 2h":                            "recent",
+		"--since 7d --until 2h":                 "",
+		"--since " + time.Date(2026, 3, 10, 12, 0, 0, 0, time.Local).UTC().Format(time.RFC3339) + " --until 2026-03-10": "last",
+		"--latest --since 100000h --until 2020-01-01":                                                                   "",
+	} {
+		got := pageNames(kbURLs(t, append([]string{"search", "glacier", "--reports", root}, strings.Fields(flags)...)...))
+		if got != want {
+			t.Errorf("%q: got %q, want %q", flags, got, want)
+		}
+	}
+	// With no query too, one run's captures pass or not.
+	one := []string{"search", "--reports", root, "--run", filepath.Join(root, "eve.json")}
+	if got := pageNames(kbURLs(t, append(one, "--until", "2026-03-09")...)); got != "eve" {
+		t.Errorf("run in the period: got %q", got)
+	}
+	out, _, err := kbRun(t, append(one, "--since", "2026-03-10")...)
+	if err != nil || !strings.Contains(out, "eve.json (only --since 2026-03-10)") {
+		t.Errorf("run out of the period: err %v, output %q", err, out)
+	}
+}
+
+func TestKBSearchRefusesABadPeriodWithNoJSON(t *testing.T) {
+	for _, c := range []struct{ flags, want string }{
+		{"--since=", "invalid --since"},
+		{"--since=yesterday", "invalid --since"},
+		{"--until=2026-02-30", "invalid --until"},
+		{"--since=2026-03-11 --until=2026-03-10", "--since 2026-03-11 is after --until 2026-03-10"},
+		{"--since=1h --until=2h", "--since 1h is after --until 2h"},
+	} {
+		out, _, err := kbRun(t, append([]string{"search", "glacier", "--json", "--reports", t.TempDir()}, strings.Fields(c.flags)...)...)
+		if err == nil || !strings.Contains(err.Error(), c.want) || out != "" {
+			t.Errorf("%s: err %v, stdout %q, want %q and no output", c.flags, err, out, c.want)
 		}
 	}
 }

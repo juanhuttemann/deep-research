@@ -44,7 +44,7 @@ func (f ListFilter) keeps(h Head, words []string) bool {
 		f.Depth != "" && !strings.EqualFold(h.Depth, f.Depth),
 		f.Confidence != "" && !strings.EqualFold(confidence, f.Confidence),
 		f.Blocked && (h.Blocked == nil || *h.Blocked == 0),
-		!f.inPeriod(h.RunDate):
+		!inPeriod(h.RunDate, f.Since, f.Until):
 		return false
 	}
 	text := strings.ToLower(h.Title + " " + h.Question)
@@ -54,15 +54,6 @@ func (f ListFilter) keeps(h Head, words []string) bool {
 		}
 	}
 	return true
-}
-
-// inPeriod applies Since and Until. A run with no date is not known to be in
-// any period, so either bound leaves it out.
-func (f ListFilter) inPeriod(at time.Time) bool {
-	if f.Since.IsZero() && f.Until.IsZero() {
-		return true
-	}
-	return !at.IsZero() && !at.Before(f.Since) && (f.Until.IsZero() || !at.After(f.Until))
 }
 
 // ListResult is the saved runs under a root, the JSON envelope as printed.

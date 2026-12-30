@@ -98,6 +98,11 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
           <button id="kb-cited" class="btn sm ghost" type="button" aria-pressed="false" title="Only sources their run's report cites">cited</button>
           <button id="kb-full-text" class="btn sm ghost" type="button" aria-pressed="false" title="Only sources saved with the page's text, not a search snippet">full text</button>
           <button id="kb-latest" class="btn sm ghost" type="button" aria-pressed="false" title="Only the newest finished run's sources; leave the search empty to list them all">latest run</button>
+          <select id="kb-period" aria-label="Run date" title="Only sources of runs made in this period" autocomplete="off"><option value="">any date</option><option value="24h">last 24 hours</option><option value="7d">last 7 days</option><option value="30d">last 30 days</option><option value="custom">custom dates</option></select>
+          <span id="kb-dates" class="run-dates" hidden>
+            <label>from <input type="date" id="kb-since" max="9999-12-31" autocomplete="off"></label>
+            <label>to <input type="date" id="kb-until" max="9999-12-31" autocomplete="off"></label>
+          </span>
         </span>
       </div>
       <p id="kb-status" class="kb-status" role="status"></p>

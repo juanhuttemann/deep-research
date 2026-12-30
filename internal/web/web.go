@@ -314,6 +314,9 @@ type KBFilter struct {
 	Domains  []string
 	Cited    bool
 	FullText bool
+	// Since and Until bound the date of the source's run, both included; zero
+	// is none.
+	Since, Until time.Time
 	// Latest keeps the search to the newest finished run.
 	Latest bool
 }
@@ -2285,8 +2288,9 @@ func parseKBLimit(raw string) (int, error) {
 	return n, nil
 }
 
-// parseKBFilter reads a search's filters. The hook parses the sites.
-func parseKBFilter(q url.Values) (KBFilter, error) {
+// parseKBFilter reads a search's filters, since and until as a listing's (see
+// parseRunFilter). The hook parses the sites.
+func parseKBFilter(q url.Values, now time.Time) (KBFilter, error) {
 	f := KBFilter{Domains: q["domains"]}
 	var err error
 	if f.Cited, err = boolParam(q, "cited"); err != nil {
@@ -2295,7 +2299,10 @@ func parseKBFilter(q url.Values) (KBFilter, error) {
 	if f.FullText, err = boolParam(q, "full_text"); err != nil {
 		return f, err
 	}
-	f.Latest, err = boolParam(q, "latest")
+	if f.Latest, err = boolParam(q, "latest"); err != nil {
+		return f, err
+	}
+	f.Since, f.Until, err = periodParams(q, now)
 	return f, err
 }
 
@@ -2327,7 +2334,7 @@ func (s *Server) kbSearch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	filter, err := parseKBFilter(r.URL.Query())
+	filter, err := parseKBFilter(r.URL.Query(), time.Now())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

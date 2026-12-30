@@ -660,9 +660,10 @@ full report address and `opened` says whether the browser opened it.
   runs (`GET /api/kb/search`, `/api/kb/show`, `/api/kb/check`). The prior runs
   list shows the recorded model when available for each exact or related
   match. Its saved
-  sources can be narrowed to some sites, to **cited** ones and to those with
-  their **full text** (`domains=`, `cited=true`, `full_text=true`), with the
-  meaning of [`drsh kb search`](#kb)'s flags. **latest run** (`latest=true`)
+  sources can be narrowed to some sites, to **cited** ones, to those with
+  their **full text** and by the date of their run (`domains=`, `cited=true`,
+  `full_text=true`, `since=`, `until=`), with the meaning of
+  [`drsh kb search`](#kb)'s flags. The date menu is the one of Recent runs. **latest run** (`latest=true`)
   keeps them to the run [`drsh kb search --latest`](#kb) picks; with no search
   terms it lists that run's sources in citation order, the first 100 on the
   page. With no such run the endpoint answers 404. Partial matches show the
@@ -1068,7 +1069,8 @@ link, and any other file that is not a run.
 ```bash
 drsh kb search "attention mechanism" [--limit 10] [--full-ids] [--reports DIR] [--json]
 drsh kb search "attention mechanism" [--domains arxiv.org,github.com] [--cited] [--full-text]
-drsh kb search --run reports/ice [query] [--cited] [--full-text] [--domains LIST] [--limit 10] [--full-ids] [--json]
+drsh kb search "attention mechanism" [--since WHEN] [--until WHEN]
+drsh kb search --run reports/ice [query] [--cited] [--full-text] [--domains LIST] [--since WHEN] [--until WHEN] [--limit 10] [--full-ids] [--json]
 drsh kb search --latest [query] [--reports DIR]      # the newest finished run, with the same flags as --run
 drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
@@ -1097,7 +1099,7 @@ network.
   percentage of query terms matched and the terms missing from that group.
   JSON gives the fraction in `best.match.coverage` and the missing terms in
   `best.match.missing`.
-  Results are grouped by page. `--limit` is 1–100. Three filters narrow it,
+  Results are grouped by page. `--limit` is 1–100. These filters narrow it,
   and a source must pass every one given:
   - `--domains LIST`: on these sites or their subdomains (`go.dev` also finds
     `pkg.go.dev`). Hosts or URLs, comma-separated or repeated, up to 20
@@ -1105,6 +1107,10 @@ network.
   - `--cited`: cited in its run's report. Older runs did not record this, so
     their sources are left out.
   - `--full-text`: saved with the page's text, not a search snippet or nothing.
+  - `--since WHEN`, `--until WHEN`: saved by a run dated at or after, or at or
+    before, WHEN: a date, an RFC 3339 time or an age such as `30d`, as in
+    [`drsh list`](#list). Sources of runs with no date are left out. A value in
+    another form, or `--since` after `--until`, is an error and prints no JSON.
 
   Use `--run` with a finished run's JSON path or its folder under `--reports`
   (for example, `reports/ice/ice.json` or `reports/ice`). Paths are relative

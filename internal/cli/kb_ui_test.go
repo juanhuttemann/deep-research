@@ -653,3 +653,37 @@ func TestSessionKBMessagesUnderAListSaidInPicker(t *testing.T) {
 		t.Errorf("note = %q after the picker said it", s.note)
 	}
 }
+
+// The page's since and until find what `drsh kb search`'s flags do.
+func TestWebKBSearchFiltersByRunDate(t *testing.T) {
+	root := periodKBRuns(t)
+	s, closeRoot, err := web.NewDir(context.Background(), root, nil, web.Hooks{KBSearch: webKBSearch(webKBBase(root))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = closeRoot() }()
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	const search = "/api/kb/search?q=glacier"
+	for query, want := range map[string]string{
+		"&since=&until=":                     "eve first last next recent undated",
+		"&since=2026-03-10":                  "first last next recent",
+		"&since=2026-03-10&until=2026-03-10": "first last",
+		"&since=24h":                         "recent",
+		"&since=24h&cited=true":              "",
+	} {
+		var res kb.SearchResult
+		getJSON(t, srv.URL+search+query, &res)
+		var urls []string
+		for _, g := range res.Results {
+			urls = append(urls, deref(g.Best.URL))
+		}
+		if got := pageNames(urls); got != want {
+			t.Errorf("%q: got %q, want %q", query, got, want)
+		}
+	}
+	for _, query := range []string{"&since=lately", "&until=2026-02-30", "&since=2026-03-11&until=2026-03-10", "&since=1h&until=2h"} {
+		assertHTTPStatus(t, srv.URL+search+query, http.StatusBadRequest)
+	}
+}

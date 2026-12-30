@@ -513,8 +513,9 @@ func candidates(ctx context.Context, db querier, terms []string, counts map[int6
 			if err := rows.Scan(&c.id, &c.bm25, &canonical, &date, &c.path, &c.position); err != nil {
 				return err
 			}
+			c.runDate = parseDate(date)
 			m := counts[c.id]
-			if len(terms) > 0 && m == nil {
+			if len(terms) > 0 && m == nil || !inPeriod(c.runDate, filter.Since, filter.Until) {
 				return nil
 			}
 			if m != nil {
@@ -524,7 +525,6 @@ func candidates(ctx context.Context, db querier, terms []string, counts map[int6
 			if !canonical.Valid {
 				c.group = "#" + strconv.FormatInt(c.id, 10)
 			}
-			c.runDate = parseDate(date)
 			out = append(out, c)
 			return nil
 		}, args...)

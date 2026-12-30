@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func filtered(t *testing.T, root, q string, limit int, f Filter) *SearchResult {
@@ -140,5 +141,57 @@ func TestFilterPicksTheBestCaptureAndListsTheOthers(t *testing.T) {
 	if g.Best.Run.Path != "cited.json" || g.CapturesTotal != 2 || len(g.Others) != 1 ||
 		g.Others[0].Path != "newer.json" || !g.Others[0].Matched {
 		t.Errorf("group = %+v", g)
+	}
+}
+
+// The bounds are times, not the text the index keeps, which the zone a run
+// recorded changes: "2026-01-02T01:..+05:00" is before "2026-01-01T22:..Z".
+func TestFilterByRunDate(t *testing.T) {
+	root := t.TempDir()
+	noon := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	const shared = "https://rock.example/shared"
+	for name, when := range map[string]time.Time{
+		"undated": {},
+		"before":  noon.Add(-time.Nanosecond),
+		"noon":    noon,
+		// 20:00 UTC, dated the next day where it ran.
+		"east": noon.Add(8 * time.Hour).In(time.FixedZone("", 5*3600)),
+		"late": noon.Add(10 * time.Hour),
+	} {
+		r := run("about "+name, when, "schist forms under pressure", "https://rock.example/"+name)
+		if name == "noon" || name == "late" {
+			r.Citations = append(r.Citations, Citation{URL: shared, Status: "ok"})
+			r.Pages[shared] = "gneiss forms under pressure"
+		}
+		writeRun(t, filepath.Join(root, name+".json"), r)
+	}
+	for _, c := range []struct {
+		name string
+		f    Filter
+		want string
+	}{
+		{"none", Filter{}, "before east late noon undated"},
+		{"since, included", Filter{Since: noon}, "east late noon"},
+		{"until, included", Filter{Until: noon}, "before noon"},
+		{"both", Filter{Since: noon.Add(time.Nanosecond), Until: noon.Add(9 * time.Hour)}, "east"},
+		{"none in it", Filter{Since: noon.Add(24 * time.Hour)}, ""},
+		{"with another filter", Filter{Since: noon, Domains: []string{"sand.example"}}, ""},
+		{"one run, in it", Filter{Run: filepath.Join(root, "noon.json"), Since: noon}, "noon"},
+		{"one run, out of it", Filter{Run: filepath.Join(root, "before.json"), Since: noon}, ""},
+	} {
+		got := []string{}
+		for _, u := range bestURLs(filtered(t, root, "schist", 10, c.f)) {
+			got = append(got, strings.TrimPrefix(u, "https://rock.example/"))
+		}
+		slices.Sort(got)
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+
+	// A page is found by its capture in the period, and still lists the newer.
+	res := filtered(t, root, "gneiss", 10, Filter{Until: noon})
+	if len(res.Results) != 1 || res.Results[0].Best.Run.Path != "noon.json" || res.Results[0].CapturesTotal != 2 {
+		t.Errorf("shared page = %+v, want its noon capture of 2", res.Results)
 	}
 }

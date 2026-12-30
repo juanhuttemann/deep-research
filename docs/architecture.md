@@ -335,7 +335,7 @@ API, because their tools are Go functions.
 | `internal/kb` | offline search over saved runs |
 | `internal/limit` | the rate limiter and its saved limits |
 | `internal/live` | the event files that let `serve` watch runs started elsewhere |
-| `internal/period` | the dates, times and ages that bound a list of runs |
+| `internal/period` | the dates, times and ages that bound runs, in lists and saved-source searches |
 | `internal/replay` | `--trace`, `--replay`, checkpoints and `--resume` |
 | `internal/setup` | the setup screens; they return choices and save nothing |
 | `internal/store` | the run history |

@@ -230,7 +230,7 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   question already (`prior-run`). `/kb` is for staging pages to read again,
   which the check does not do.
 - **Filtering saved sources.** The page's Knowledge Base drawer narrows its
-  sources by site, cited and full text (`kbFilters`), and to the latest
+  sources by site, cited, full text and run date (`kbFilters`), and to the latest
   run's (`kbLatest`). The terminal's `/kb`
   has only one run's sources (`/kb --latest`, or the open report's) and its
   picker's filter over the pages found; there the filters are

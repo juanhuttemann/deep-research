@@ -1,6 +1,6 @@
-// Package period reads the times a list of runs is bounded by: a date, an RFC
-// 3339 time or an age. `drsh list`, `drsh kb list` and the serve page's Recent
-// runs share it, so one bound means the same in each. It imports only the
+// Package period reads the times runs are bounded by: a date, an RFC 3339 time
+// or an age. `drsh list`, `drsh kb list`, `drsh kb search` and the serve page's
+// Recent runs and Knowledge Base share it, so one bound means the same in each. It imports only the
 // standard library.
 package period
 

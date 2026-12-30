@@ -58,6 +58,8 @@ func kbCmd() *cobra.Command {
 	search.Flags().StringSlice("domains", nil, "only sources on these sites or their subdomains (comma-separated)")
 	search.Flags().Bool("cited", false, "only sources their run's report cites")
 	search.Flags().Bool("full-text", false, "only sources saved with the page's text, not a search snippet")
+	search.Flags().String("since", "", "only sources of runs dated at or after: YYYY-MM-DD (local time) | RFC 3339 time | age such as 24h or 7d")
+	search.Flags().String("until", "", "only sources of runs dated at or before, in the same forms; a date includes that whole day")
 	show := &cobra.Command{
 		Use:   "show <capture-id>",
 		Short: "show one saved source with its quotes and verdicts",
@@ -134,7 +136,7 @@ func runKBSearch(cmd *cobra.Command, args []string) error {
 	if res.Notice != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "note:", res.Notice)
 	}
-	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res, filter, fullIDs) })
+	return kbOutput(cmd, asJSON, res, &res.Error, err, func(w io.Writer) { printSearch(w, res, filter.Run, filterNote(cmd, filter), fullIDs) })
 }
 
 // kbSearchRun is the .json of the run --run or --latest picks, "" with
@@ -185,12 +187,14 @@ func kbFilter(cmd *cobra.Command) (kb.Filter, error) {
 	if cmd.Flags().Changed("domains") && len(f.Domains) == 0 {
 		return f, errors.New("--domains names no site")
 	}
-	return f, nil
+	f.Since, f.Until, err = timeRangeFlags(cmd, time.Now())
+	return f, err
 }
 
 // filterNote names the filters in use, " (only --cited, --full-text)", "" for
-// none: without it, an empty answer reads as nothing saved.
-func filterNote(f kb.Filter) string {
+// none: without it, an empty answer reads as nothing saved. The time bounds are
+// given as typed, as in listFilterNote.
+func filterNote(cmd *cobra.Command, f kb.Filter) string {
 	var on []string
 	if len(f.Domains) > 0 {
 		on = append(on, "--domains "+strings.Join(f.Domains, ","))
@@ -200,6 +204,11 @@ func filterNote(f kb.Filter) string {
 	}
 	if f.FullText {
 		on = append(on, "--full-text")
+	}
+	for _, name := range []string{"since", "until"} {
+		if given, _ := cmd.Flags().GetString(name); given != "" {
+			on = append(on, "--"+name+" "+strings.TrimSpace(given))
+		}
 	}
 	if len(on) == 0 {
 		return ""
@@ -406,15 +415,17 @@ func kbOutput(cmd *cobra.Command, asJSON bool, res any, field **kb.Error, err er
 	return nil
 }
 
-func printSearch(w io.Writer, res *kb.SearchResult, filter kb.Filter, fullIDs bool) {
+// printSearch lists a search's results. run is the .json it was scoped to, ""
+// for none, and note names the filters in use.
+func printSearch(w io.Writer, res *kb.SearchResult, run, note string, fullIDs bool) {
 	for _, s := range res.Skipped {
 		fmt.Fprintf(w, "skipped %s: %s\n", s.Path, s.Reason)
 	}
 	if len(res.Results) == 0 {
 		if res.Query == "" {
-			fmt.Fprintf(w, "no saved sources in %s%s\n", filter.Run, filterNote(filter))
+			fmt.Fprintf(w, "no saved sources in %s%s\n", run, note)
 		} else {
-			fmt.Fprintf(w, "no saved source in %s mentions %q%s\n", cmp.Or(filter.Run, res.Root), res.Query, filterNote(filter))
+			fmt.Fprintf(w, "no saved source in %s mentions %q%s\n", cmp.Or(run, res.Root), res.Query, note)
 		}
 		return
 	}
@@ -1111,7 +1122,7 @@ func webKBSearch(base kb.Base) web.KBSearchFunc {
 // webKBFilter is kbFilter for the page's request: sites given but naming none
 // are refused here too.
 func webKBFilter(asked web.KBFilter) (kb.Filter, error) {
-	f := kb.Filter{Cited: asked.Cited, FullText: asked.FullText}
+	f := kb.Filter{Cited: asked.Cited, FullText: asked.FullText, Since: asked.Since, Until: asked.Until}
 	var err error
 	if f.Domains, err = agent.ParseDomains(asked.Domains); err != nil {
 		return f, err

@@ -3,6 +3,7 @@ package kb
 import (
 	"database/sql/driver"
 	"strings"
+	"time"
 
 	"modernc.org/sqlite"
 
@@ -24,6 +25,20 @@ type Filter struct {
 	// FullText keeps captures whose saved text is the page's, not the
 	// search engine's snippet.
 	FullText bool
+	// Since and Until bound the date of the capture's run, both included;
+	// zero is none.
+	Since time.Time
+	Until time.Time
+}
+
+// inPeriod reports whether at is within since and until, both included, a zero
+// bound being none. A run with no date is not known to be in any period, so
+// either bound leaves it out.
+func inPeriod(at, since, until time.Time) bool {
+	if since.IsZero() && until.IsZero() {
+		return true
+	}
+	return !at.IsZero() && !at.Before(since) && (until.IsZero() || !at.After(until))
 }
 
 // inDomainsFunc is tools.InDomains in SQL: the same rule that scopes a run's
@@ -41,7 +56,9 @@ func init() {
 }
 
 // where is f as conditions on sources s, each opening with AND, and their
-// arguments.
+// arguments. Since and Until are not among them: run_date is text in the zone
+// its run recorded, which SQL would compare as text, so candidates applies
+// them to the time it reads.
 func (f Filter) where() (string, []any) {
 	var sql string
 	var args []any
