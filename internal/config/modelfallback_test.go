@@ -152,3 +152,36 @@ func TestModelFallbackValidationAndKeyIsolation(t *testing.T) {
 	}
 	_ = dir
 }
+
+// The command for a missing backup key named the model as it was set, with the
+// password and token of an address pasted there by mistake.
+func TestMissingFallbackKeyHidesAnAddress(t *testing.T) {
+	inspectDir(t)
+	const bare = `echo "$KEY" | drsh login --provider nvidia --key-stdin --keep-model`
+	for name, tc := range map[string]struct{ model, want string }{
+		"address":           {"https://user:dummysecret@example.invalid/model?token=dummyquery", bare},
+		"no scheme":         {"user:dummysecret@example.invalid/model", bare},
+		"no scheme, query":  {"example.invalid/model?token=dummyquery", bare},
+		"comma in password": {"https://user:dummysecret,dummyquery@example.invalid/model", bare},
+		"model with an @":   {"@cf/meta/llama", "--provider nvidia --model @cf/meta/llama --key-stdin --keep-model"},
+		"model with a tag":  {"qwen3:32b", "--provider nvidia --model qwen3:32b --key-stdin --keep-model"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "nvidia:"+tc.model)
+			_, err := Load()
+			if err == nil || !strings.Contains(err.Error(), "nvidia has no stored API key") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want the missing key and %q", err, tc.want)
+			}
+			for _, secret := range []string{"dummysecret", "dummyquery"} {
+				if strings.Contains(err.Error(), secret) {
+					t.Errorf("the error shows %s: %v", secret, err)
+				}
+			}
+		})
+	}
+	// login needs --model for a provider with no default.
+	err := missingFallbackKey(catalog.Provider{ID: "backup"}, "https://user:dummysecret@example.invalid/")
+	if got := err.Error(); !strings.Contains(got, "--provider backup --model <id> --key-stdin --keep-model") || strings.Contains(got, "dummysecret") {
+		t.Errorf("no default model: %v", err)
+	}
+}

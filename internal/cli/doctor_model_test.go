@@ -263,3 +263,37 @@ func TestDoctorFixReplacesARejectedBackupKey(t *testing.T) {
 		t.Errorf("after the fix: err = %v, %+v", err, c)
 	}
 }
+
+// A load that fails on a missing backup key is printed whole, so an address
+// pasted as the backup's model showed its password and token.
+func TestDoctorHidesAnAddressSetAsBackupModel(t *testing.T) {
+	url, asked := lmStudio(t, 32768)
+	dir := modelEnv(t, url)
+	for _, k := range []string{"HOME", "XDG_CACHE_HOME", "LocalAppData"} {
+		t.Setenv(k, dir)
+	}
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "nvidia:https://user:dummysecret@example.invalid/model?token=dummyquery")
+	check := func(what, got string) {
+		t.Helper()
+		if !strings.Contains(got, "nvidia has no stored API key") || !strings.Contains(got, "--provider nvidia --key-stdin --keep-model") {
+			t.Errorf("%s does not say how to store the key:\n%s", what, got)
+		}
+		if strings.Contains(got, "dummysecret") || strings.Contains(got, "dummyquery") {
+			t.Errorf("%s shows the credentials:\n%s", what, got)
+		}
+	}
+	got, err := runModelOnly(t)
+	if err == nil {
+		t.Error("the text doctor passed")
+	}
+	check("text", got)
+	r, _, err := execDoctorJSON(t, New(LoadDeps), "--only", "model")
+	if err == nil || r.Ready {
+		t.Errorf("err = %v, %+v", err, r)
+	}
+	check("JSON detail", checkNamed(t, r, "model").Detail)
+	check("JSON error", r.Error)
+	if a := asked(); len(a) != 0 {
+		t.Errorf("the model server got %v", a)
+	}
+}

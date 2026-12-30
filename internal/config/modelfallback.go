@@ -131,10 +131,34 @@ func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model st
 		key = auth.NoKey
 	}
 	if key == "" {
-		return "", fmt.Errorf("config: model_fallback: %s has no stored API key — store one with: echo \"$KEY\" | drsh login --provider %s --model %s --key-stdin --keep-model — or remove %s from model_fallback",
-			p.ID, p.ID, model, p.ID)
+		return "", missingFallbackKey(p, model)
 	}
 	return key, nil
+}
+
+// missingFallbackKey says how to store p's key. A model that is an address can
+// hold a password or a token, so none of it is shown, not even redacted: it is
+// no model to log in with either.
+func missingFallbackKey(p catalog.Provider, model string) error {
+	arg, instead := " --model "+model, fmt.Sprintf("or remove %s from model_fallback", p.ID)
+	if addressLike(model) {
+		// login --keep-model takes the provider's default model without --model.
+		arg = ""
+		if p.DefaultModel == "" {
+			arg = " --model <id>"
+		}
+		instead = fmt.Sprintf("and correct its model in model_fallback, which is an address, not a model ID (want %s:<model>)", p.ID)
+	}
+	return fmt.Errorf("config: model_fallback: %s has no stored API key — store one with: echo \"$KEY\" | drsh login --provider %s%s --key-stdin --keep-model — %s",
+		p.ID, p.ID, arg, instead)
+}
+
+// addressLike reports whether a model ID reads as an address pasted by mistake,
+// with a scheme or without (user:password@host). Real IDs have a colon
+// (qwen3:32b) or an @ (@cf/meta/llama), but no @ after a colon.
+func addressLike(model string) bool {
+	_, rest, colon := strings.Cut(model, ":")
+	return strings.Contains(model, "://") || strings.ContainsAny(model, "?#") || colon && strings.Contains(rest, "@")
 }
 
 func containsFallback(list []agent.ModelFallback, fb agent.ModelFallback) bool {
