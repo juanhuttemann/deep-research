@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf16"
 )
 
 // drawnOrder is the runes of pieces as they are drawn, left to right.
@@ -141,26 +142,46 @@ func pdfDrawnStrings(t *testing.T, pdf []byte) []string {
 	return drawnStrings(t, pdf, true)
 }
 
-var pdfActualText = regexp.MustCompile(`/Span <</ActualText \(((?:[^()\\]|\\.)*)\)>> BDC\n(?s:.*?)EMC\n`)
+var pdfActualText = regexp.MustCompile(`/Span <</ActualText <FEFF([0-9A-F]*)>>> BDC\n((?s:.*?))EMC\n`)
+
+// actualTextOf is the text of a pdfActualText match's first group.
+func actualTextOf(hex string) string {
+	var u []uint16
+	for i := 0; i+4 <= len(hex); i += 4 {
+		v, _ := strconv.ParseUint(hex[i:i+4], 16, 16)
+		u = append(u, uint16(v))
+	}
+	return string(utf16.Decode(u))
+}
 
 func drawnStrings(t *testing.T, pdf []byte, actual bool) []string {
 	t.Helper()
 	var out []string
 	uni := pdfToUnicode(t, pdf)
 	content := string(pdf)
+	strs := func(content string) {
+		for _, m := range pdfAnyText.FindAllStringSubmatch(content, -1) {
+			out = append(out, pdfDrawnText(t, m[0], uni))
+		}
+	}
 	if actual {
-		// Each span stands for its /ActualText, here a string in the
-		// regular standard font.
-		content = pdfActualText.ReplaceAllString(content, "/F1 1 Tf 0 rg 1 0 0 1 0 0 Tm ($1) Tj")
+		for {
+			m := pdfActualText.FindStringSubmatchIndex(content)
+			if m == nil {
+				break
+			}
+			strs(content[:m[0]])
+			out = append(out, actualTextOf(content[m[2]:m[3]]))
+			content = content[m[1]:]
+		}
 	}
-	for _, m := range pdfAnyText.FindAllStringSubmatch(content, -1) {
-		out = append(out, pdfDrawnText(t, m[0], uni))
-	}
+	strs(content)
 	return out
 }
 
 // pdfjsText is the text pdf.js copies from right-to-left lines: the
-// strings in drawing order, /ActualText ignored, right-to-left letters
+// strings in drawing order, /ActualText ignored, a glyph that stands for a
+// direction mark alone (markGlyph) skipped, right-to-left letters
 // reversed, and a string that is only spaces dropped. pdf.js skips a
 // glyph whose text begins with a space, and adds a space back only where
 // the next glyph follows on rightwards, while these lines' strings, in
@@ -169,7 +190,7 @@ func pdfjsText(t *testing.T, pdf []byte) string {
 	t.Helper()
 	var sb strings.Builder
 	for _, s := range drawnStrings(t, pdf, false) {
-		if strings.TrimSpace(s) == "" {
+		if strings.TrimSpace(s) == "" || s == string(rtlMark) || s == string(lrmMark) {
 			continue
 		}
 		if pdfNeedsBidi(s, false) {
@@ -217,8 +238,8 @@ func pdfReaderText(t *testing.T, pdf []byte) string {
 // one string; a bracket, and a space or mark of punctuation at a
 // stretch's end, are strings of their own, which no reader reverses or
 // mirrors. /ActualText marks no line: pdf.js ignores it, and MuPDF
-// dropped the text it covered. It covers only a space drawn alone
-// (edgeSpace).
+// dropped the text it covered. It covers only one character, with the space
+// it carries (edgeSpace, joinStrings).
 func TestPDFRightToLeftCopiesAsWritten(t *testing.T) {
 	withFallbackFonts(t, nil, nil)
 	lines := []string{
@@ -229,8 +250,8 @@ func TestPDFRightToLeftCopiesAsWritten(t *testing.T) {
 	}
 	pdf := buildReportPDF("# "+strings.Join(lines, "\n\n")+"\n", "", nil)
 	for _, m := range pdfActualText.FindAllStringSubmatch(string(pdf), -1) {
-		if m[1] != " " || len(pdfAnyText.FindAllString(m[0], -1)) != 1 {
-			t.Errorf("/ActualText covers more than a space: %q", m[0])
+		if text := actualTextOf(m[1]); text != " " && len([]rune(strings.TrimSuffix(text, " "))) != 1 {
+			t.Errorf("/ActualText covers more than a character: %q", text)
 		}
 	}
 	got := pdfReaderText(t, pdf)

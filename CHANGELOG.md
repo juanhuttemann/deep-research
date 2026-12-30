@@ -12,6 +12,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - After saving, `drsh setup model` lists the `model_fallback` backups under "A run now uses", in the order they are tried, or `none`. A list set in `DEEP_RESEARCH_MODEL_FALLBACK` is shown in place of the saved one.
 - `drsh setup model` checks each `model_fallback` backup before saving, with the free check of `drsh doctor --only model`. If one fails, you can check again, edit, save anyway or quit.
 - In Hebrew and Arabic numbered lists in the PDF, the period or parenthesis now stands between the number and the text. It was on the number's outer side.
+- Hebrew and Arabic lines copied from the PDF in MuPDF-based viewers stay on one line. They broke before a number, a bracket or a list item's text.
 
 ## [0.96.0] - 2026-12-30
 

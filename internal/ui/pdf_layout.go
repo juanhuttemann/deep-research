@@ -717,8 +717,9 @@ func (l *pdfLayout) paragraph(b pdfBlock, left float64) {
 	for i, line := range lines {
 		l.room(lead)
 		base := l.y - lead + 0.25*size
+		box.marker = nil
 		if i == 0 && b.marker != "" {
-			l.marker(b.marker, box, base, size)
+			box.marker = l.marker(b.marker, box, base, size)
 		}
 		l.drawLine(line, box, base, size, pdfInk)
 		l.y -= lead
@@ -734,14 +735,15 @@ func (l *pdfLayout) paragraph(b pdfBlock, left float64) {
 
 // marker draws a list item's bullet or number in the indent beside box: on
 // its left, or on its right when the item is set flush right (rtlMarker).
-func (l *pdfLayout) marker(s string, box pdfBox, base, size float64) {
-	refs := pdfResolveText(s, fontRegular)
-	x := box.left - 4 - pdfRefsWidth(refs, size)
+// That one is returned instead, to be drawn with its line (drawBidi).
+func (l *pdfLayout) marker(s string, box pdfBox, base, size float64) []pdfString {
 	if box.alignRight {
-		x = box.right + 4
-		refs = rtlMarker(s)
+		seg := pdfSeg{text: s, font: fontRegular, size: size, ink: pdfInk}
+		return []pdfString{{x: box.right + 4, seg: seg, refs: rtlMarker(s)}}
 	}
-	l.page.glyphs(x, base, fontRegular, size, pdfInk, refs)
+	refs := pdfResolveText(s, fontRegular)
+	l.page.glyphs(box.left-4-pdfRefsWidth(refs, size), base, fontRegular, size, pdfInk, refs)
+	return nil
 }
 
 // rtlMarker is a right-to-left item's marker in display order: a number's
@@ -777,8 +779,9 @@ func rtlMarker(s string) []pdfGlyphRef {
 // pdfBox is the room a line is set in, and its direction.
 type pdfBox struct {
 	left, right float64
-	rtl         bool // the text's direction is right to left (pdfFirstStrongRTL)
-	alignRight  bool // lines end at right rather than start at left
+	rtl         bool        // the text's direction is right to left (pdfFirstStrongRTL)
+	alignRight  bool        // lines end at right rather than start at left
+	marker      []pdfString // a right-to-left list item's, beside its first line
 }
 
 // textBox is the box from left to the right margin for runs, in their
@@ -960,7 +963,7 @@ func (l *pdfLayout) drawBidiLine(segs []pdfSeg, box pdfBox, base float64) {
 	if box.alignRight {
 		x = box.right - piecesWidth(pieces)
 	}
-	xs := l.page.drawBidi(x, base, segs, pieces)
+	xs := l.page.drawBidi(x, base, segs, pieces, box.marker...)
 	for i, pc := range pieces {
 		s := segs[pc.seg]
 		if s.url == "" {

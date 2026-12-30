@@ -39,10 +39,11 @@ type madeGlyphs struct {
 
 // compose is the number of the glyph that draws parts and stands for text,
 // made on first use; false when the face has no number left for it. Two
-// texts drawn alike are two glyphs, since /ToUnicode gives each one text.
+// texts drawn alike are two glyphs, since /ToUnicode gives each one text,
+// and so are two widths.
 // f.shapeMu is held.
 func (f *ttFont) compose(parts []glyphPart, advance int, text string) (uint16, bool) {
-	key := fmt.Sprint(parts, text)
+	key := fmt.Sprint(parts, advance, text)
 	m := &f.made
 	m.mu.Lock()
 	defer m.mu.Unlock()
