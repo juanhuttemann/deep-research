@@ -1226,6 +1226,11 @@ settings; an engine whose own key is locked cannot be checked.
   picked as the main one. Enter confirms; "no fallback" clears them. Backups you leave as they are are
   not written again; one whose key is no longer stored is marked and not kept. A Claude model takes no backups, so the step is skipped,
   and the review warns when a `model_fallback` would stop its runs.
+  Confirming the review checks every backup before saving, changed or not, with
+  the free check of [`drsh doctor --only model`](#the-model-fallback-lines): no
+  model tokens, but Ollama loads a backup's model to read its context. A key stored as a
+  [`!command`](configuration.md#stored-keys-drsh-login) is run then; the review
+  names it first. If a backup fails you can check again, edit, save anyway or quit.
 - **Web search**: public SearXNG (default), local SearXNG in Docker, your
   own SearXNG, your own degoog, your own OpenSERP, Exa, Tavily, Brave, or none
   (the model suggests URLs; see

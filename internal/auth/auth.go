@@ -469,6 +469,18 @@ func ForgetCommands() {
 	clear(resolved)
 }
 
+// ForgetCommand is ForgetCommands for key alone; one that is no command is
+// left as it is.
+func ForgetCommand(key string) {
+	cmd, ok := strings.CutPrefix(strings.TrimSpace(key), "!")
+	if !ok {
+		return
+	}
+	resolvedMu.Lock()
+	defer resolvedMu.Unlock()
+	delete(resolved, cmd)
+}
+
 func runKeyCommand(command string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()

@@ -288,7 +288,8 @@ for a free key from <https://aistudio.google.com/apikey>, or scripted with
 `--keep-model` your primary model stays selected; without it, `drsh login`
 switches to the backup. A local `ollama:<model>` needs no key. Then
 `drsh setup model` lists the providers with a key after the model, to pick and
-order with Space, and `m` there chooses another model of one. In a script, `drsh setup model --fallback nvidia,google-ai-studio`
+order with Space, and `m` there chooses another model of one; it checks them
+before saving. In a script, `drsh setup model --fallback nvidia,google-ai-studio`
 checks that each entry is valid and has a key, and writes the list to
 `config.yaml`; `--fallback off` turns backups off. Every key
 stays bound to its own endpoint and is never sent to another provider, and

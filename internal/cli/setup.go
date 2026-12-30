@@ -351,10 +351,13 @@ func settings(s setup.Services) (full, write config.SearchSettings) {
 	return full, write
 }
 
+// ask is swapped out by tests: the prompt reads the process's terminal.
+var ask = setup.Ask
+
 // reviewAndCheck shows what will be saved, then checks it: "save", "edit" or
 // "" to cancel. A key the check found missing is asked for and added to d.
 func reviewAndCheck(ctx context.Context, out io.Writer, st loginState, d *setupDraft) string {
-	pick, err := setup.Ask(ctx, func(width int) string { return review(st, *d, width) }, []setup.Choice{
+	pick, err := ask(ctx, func(width int) string { return review(st, *d, width) }, []setup.Choice{
 		{Key: "enter", Help: "enter check and save"}, {Key: "e", Help: "e edit"}, {Key: "esc", Help: "esc cancel"}})
 	switch {
 	case err != nil || pick == "esc" || pick == "":
@@ -362,18 +365,28 @@ func reviewAndCheck(ctx context.Context, out io.Writer, st loginState, d *setupD
 	case pick == "e":
 		return "edit"
 	}
-	if !d.services.Asked() {
+	if !d.services.Asked() && len(d.backups.entries) == 0 {
 		// The picker checked the model before it returned.
 		return "save"
 	}
 	return checkUntilSettled(ctx, out, st, d)
 }
 
-// checkUntilSettled checks d's services until they pass or the reader says
+// checkDraft checks what d would save besides the model: its services, or the
+// backups, which are only asked for without services. needsKey is
+// checkServices'.
+func checkDraft(ctx context.Context, out io.Writer, st loginState, d setupDraft) (ok, needsKey bool) {
+	if d.services.Asked() {
+		return checkServices(ctx, out, st, d)
+	}
+	return checkBackups(ctx, out, d.backups), false
+}
+
+// checkUntilSettled checks d until it passes or the reader says
 // what to do about a failure, answering as reviewAndCheck does.
 func checkUntilSettled(ctx context.Context, out io.Writer, st loginState, d *setupDraft) string {
 	for {
-		ok, needsKey := checkServices(ctx, out, st, *d)
+		ok, needsKey := checkDraft(ctx, out, st, *d)
 		if ok {
 			return "save"
 		}
@@ -384,7 +397,7 @@ func checkUntilSettled(ctx context.Context, out io.Writer, st loginState, d *set
 				continue
 			}
 		}
-		pick, err := setup.Ask(ctx, func(width int) string {
+		pick, err := ask(ctx, func(width int) string {
 			return setup.Row("", setup.Failed("The check failed.")+" A setting that fails now usually fails in a run too.", "", width)
 		}, []setup.Choice{{Key: "r", Help: "r check again"}, {Key: "e", Help: "e edit"},
 			{Key: "s", Help: "s save anyway"}, {Key: "q", Help: "q quit"}})
@@ -396,6 +409,11 @@ func checkUntilSettled(ctx context.Context, out io.Writer, st loginState, d *set
 		case pick == "s":
 			return "save"
 		}
+		// What a key's command printed is kept for a while: a backup's key just
+		// put right in the vault would be checked as it was. Only the backups',
+		// whose commands the review named: the summary after saving loads the
+		// other keys, and would run theirs again unannounced.
+		d.backups.from.ForgetKeys(d.backups.entries)
 	}
 }
 
@@ -450,12 +468,22 @@ func review(st loginState, d setupDraft, width int) string {
 		b.WriteString("\n")
 		writeOverrides(&b, "  ", overrides, width)
 	}
-	if d.services.Asked() && full.Engine != "off" {
-		b.WriteString("\n")
-		b.WriteString(setup.Row("  ", "", "Saving checks it first: one query to each search engine and one page read (a hosted service may charge).", width))
-		b.WriteString("\n")
+	if note := checkNote(d, full); note != "" {
+		b.WriteString("\n" + setup.Row("  ", "", note, width) + "\n")
 	}
 	return b.String()
+}
+
+// checkNote is what the review says of the check that follows it, "" when
+// there is none.
+func checkNote(d setupDraft, full config.SearchSettings) string {
+	switch {
+	case len(d.backups.entries) > 0:
+		return d.backups.checkNote()
+	case d.services.Asked() && full.Engine != "off":
+		return "Saving checks it first: one query to each search engine and one page read (a hosted service may charge)."
+	}
+	return ""
 }
 
 // setsDegoog reports whether s chooses a degoog and so saves its address.

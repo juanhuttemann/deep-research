@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -20,6 +22,9 @@ type backupsDraft struct {
 	asked   bool
 	entries []string
 	names   []string
+	// commands names the ones whose key is a stored command, which the check
+	// before saving runs.
+	commands []string
 	// changed is set when entries differ from config.yaml's: only then is
 	// anything written.
 	changed   bool
@@ -58,7 +63,44 @@ func collectBackups(ctx context.Context, d setupDraft) (backupsDraft, bool, erro
 	b := backupsDraft{asked: true, entries: entries, changed: !from.Unchanged(entries), overrides: from.Overrides(entries), from: from}
 	list, _ := from.Read(strings.Join(entries, ","))
 	b.names = backupNames(list)
+	for _, bk := range list {
+		if bk.Command && !slices.Contains(b.commands, bk.Name) {
+			b.commands = append(b.commands, bk.Name)
+		}
+	}
 	return b, true, nil
+}
+
+// checkNote is what the review says of the check that follows it.
+func (b backupsDraft) checkNote() string {
+	note := "Saving checks each backup first, for free: its server, key and model."
+	if len(b.commands) > 0 {
+		note += " This runs the stored command that prints the key of " + strings.Join(b.commands, ", ") + "."
+	}
+	return note
+}
+
+// checkBackups runs doctor's check on the backups about to be saved and prints
+// them. A run was otherwise the first to ask one, when the model had failed.
+func checkBackups(ctx context.Context, out io.Writer, b backupsDraft) bool {
+	fmt.Fprintln(out, styled(out, setup.Dim, "checking the backups…"))
+	fmt.Fprintln(out)
+	cfg, keyErrs := b.from.Resolve(b.entries)
+	checked := agent.CheckFallbacks(ctx, cfg)
+	ok, w := true, outWidth(out)
+	for _, err := range keyErrs {
+		c := agent.Check{Name: "fallback"}
+		if err != nil {
+			c.Detail = err.Error()
+			c.Fix = "make that key readable, or leave this backup out: no run starts while a backup's key cannot be read"
+		} else {
+			c, checked = checked[0], checked[1:]
+		}
+		ok = ok && c.OK
+		printServiceCheck(out, c, w)
+	}
+	fmt.Fprintln(out)
+	return ok
 }
 
 // backupNames is list as setup's screens name it.

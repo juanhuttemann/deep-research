@@ -16,20 +16,12 @@ import (
 // model line: while it passes, a broken backup is a warning, as a run starts
 // without it, and when it fails, it names the first backup that passed.
 func checkModelFallbacks(ctx context.Context, cfg Config, primary *Check) []Check {
-	checks := make([]Check, len(cfg.ModelFallbacks))
-	var wg sync.WaitGroup
-	for i, fb := range cfg.ModelFallbacks {
-		wg.Go(func() { checks[i] = checkModelFallback(ctx, cfg.onFallback(fb), fb) })
-	}
-	wg.Wait()
+	checks := CheckFallbacks(ctx, cfg)
 	passed := ""
 	for i, fb := range cfg.ModelFallbacks {
 		c := &checks[i]
 		switch {
 		case c.OK:
-			// One at a time: two backups on one Ollama would each make it
-			// load a model, and could unload the other's before it is read.
-			addFallbackContext(ctx, cfg.onFallback(fb), c)
 			if passed == "" {
 				passed = fb.Provider + ":" + tools.SafeModel(fb.Model)
 			}
@@ -39,6 +31,26 @@ func checkModelFallbacks(ctx context.Context, cfg Config, primary *Check) []Chec
 	}
 	if !primary.OK && passed != "" {
 		primary.Detail += "; its fallback " + passed + " passed"
+	}
+	return checks
+}
+
+// CheckFallbacks is doctor's check of cfg.ModelFallbacks alone, one line per
+// entry in their order: one that fails is not OK, whatever the model does.
+// `drsh setup model` runs it on the backups it is about to save.
+func CheckFallbacks(ctx context.Context, cfg Config) []Check {
+	checks := make([]Check, len(cfg.ModelFallbacks))
+	var wg sync.WaitGroup
+	for i, fb := range cfg.ModelFallbacks {
+		wg.Go(func() { checks[i] = checkModelFallback(ctx, cfg.onFallback(fb), fb) })
+	}
+	wg.Wait()
+	for i, fb := range cfg.ModelFallbacks {
+		// One at a time: two backups on one Ollama would each make it
+		// load a model, and could unload the other's before it is read.
+		if checks[i].OK {
+			addFallbackContext(ctx, cfg.onFallback(fb), &checks[i])
+		}
 	}
 	return checks
 }

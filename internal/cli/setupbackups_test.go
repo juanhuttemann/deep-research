@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -717,4 +719,225 @@ func TestBackupsStepRunsNoKeyCommand(t *testing.T) {
 	if _, err := os.Stat(ran); err == nil {
 		t.Error("the step ran the key's command")
 	}
+}
+
+// answerPrompts has setup's prompts answered with keys, in order, and returns
+// the choices each was asked with. One prompt more is an error.
+func answerPrompts(t *testing.T, keys ...string) *[][]setup.Choice {
+	t.Helper()
+	var asked [][]setup.Choice
+	old := ask
+	ask = func(_ context.Context, body func(int) string, choices []setup.Choice) (string, error) {
+		asked = append(asked, choices)
+		if len(asked) > len(keys) {
+			t.Errorf("unexpected prompt:\n%s", ansi.Strip(body(0)))
+			return "", nil
+		}
+		return keys[len(asked)-1], nil
+	}
+	t.Cleanup(func() { ask = old })
+	return &asked
+}
+
+// modelServer lists the model served to requests with the key that key
+// returns, and refuses the others. hits counts the requests.
+func modelServer(t *testing.T, key func() string) (base string, hits *atomic.Int32) {
+	t.Helper()
+	hits = &atomic.Int32{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/completions") || strings.HasSuffix(r.URL.Path, "/responses"):
+			t.Errorf("the check spent a model request: %s", r.URL.Path)
+		case r.Header.Get("Authorization") != "Bearer "+key():
+			w.WriteHeader(http.StatusUnauthorized)
+		case r.URL.Path == "/v1/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"served"}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/v1", hits
+}
+
+// TestSetupModelChecksTheBackupsBeforeSaving: they were saved unchecked, and a
+// run was the first to ask one.
+func TestSetupModelChecksTheBackupsBeforeSaving(t *testing.T) {
+	for _, yaml := range []string{"concurrency: 2\n", "model_fallback: custom:served\n"} {
+		dir := fallbackEnv(t)
+		ran := filepath.Join(t.TempDir(), "ran")
+		base, hits := modelServer(t, func() string { return "k" })
+		storeKeyIn(t, dir, catalog.Custom, keyCommand(ran), base)
+		writeSetupFile(t, dir, "config.yaml", yaml)
+		answerBackups(t, "custom:served")
+		st, d := draftBackups(t, pickedOpenRouter)
+		_ = os.Remove(ran) // reading the setup at the start resolves the keys in use
+		auth.ForgetCommands()
+		if got := ansi.Strip(review(st, d, 0)); !strings.Contains(got, "Saving checks each backup first") || !strings.Contains(got, "runs the stored command that prints the key of "+d.backups.commands[0]) {
+			t.Errorf("review:\n%s", got)
+		}
+		if _, err := os.Stat(ran); err == nil || hits.Load() != 0 {
+			t.Error("something was checked before the review was confirmed")
+		}
+		before := configFiles(t, dir)
+		answerPrompts(t, "enter")
+		var out bytes.Buffer
+		if got := reviewAndCheck(t.Context(), &out, st, &d); got != "save" {
+			t.Errorf("settled as %q, want save:\n%s", got, out.String())
+		}
+		if hits.Load() == 0 || !strings.Contains(out.String(), "✓ fallback custom: served via 127.0.0.1 answers") {
+			t.Errorf("%d requests, output:\n%s", hits.Load(), out.String())
+		}
+		if !maps.Equal(before, configFiles(t, dir)) {
+			t.Error("the check saved something")
+		}
+	}
+}
+
+func TestFailedBackupCheckAsksWhatToDo(t *testing.T) {
+	for _, c := range []struct{ key, want string }{{"e", "edit"}, {"s", "save"}, {"q", ""}, {"", ""}, {"r", "save"}} {
+		t.Run(c.key, func(t *testing.T) {
+			dir := fallbackEnv(t)
+			vault, served := filepath.Join(t.TempDir(), "key"), "fresh"
+			writeKey := func(key string) {
+				if err := os.WriteFile(vault, []byte(key), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeKey("stale")
+			show := "!cat '" + vault + "'"
+			if runtime.GOOS == "windows" {
+				show = "!type " + vault
+			}
+			base, _ := modelServer(t, func() string { return served })
+			storeKeyIn(t, dir, catalog.Custom, show, base)
+			answerBackups(t, "custom:served")
+			st, d := draftBackups(t, pickedOpenRouter)
+			asked := answerPrompts(t, "enter", c.key)
+			prompt := ask
+			ask = func(ctx context.Context, body func(int) string, choices []setup.Choice) (string, error) {
+				if len(*asked) == 1 {
+					writeKey("fresh") // put right while the failure is on screen
+				}
+				return prompt(ctx, body, choices)
+			}
+			var out bytes.Buffer
+			if got := reviewAndCheck(t.Context(), &out, st, &d); got != c.want {
+				t.Errorf("settled as %q, want %q", got, c.want)
+			}
+			if !strings.Contains(out.String(), "✗ fallback custom: ") {
+				t.Errorf("the failure is not shown:\n%s", out.String())
+			}
+			var keys []string
+			for _, ch := range (*asked)[1] {
+				keys = append(keys, ch.Key)
+			}
+			if !slices.Equal(keys, []string{"r", "e", "s", "q"}) {
+				t.Errorf("offered %q", keys)
+			}
+		})
+	}
+}
+
+// TestUnreadableBackupKeyFailsItsOwnLine: the other backups are still checked.
+func TestUnreadableBackupKeyFailsItsOwnLine(t *testing.T) {
+	dir := fallbackEnv(t)
+	base, _ := modelServer(t, func() string { return "k" })
+	storeKeyIn(t, dir, catalog.Custom, "k", base)
+	answerBackups(t, "nvidia", "custom:served") // NVIDIA's command fails
+	_, d := draftBackups(t, pickedOpenRouter)
+	var out bytes.Buffer
+	if checkBackups(t.Context(), &out, d.backups) {
+		t.Error("a backup without a readable key passed")
+	}
+	bad, good := strings.Index(out.String(), "✗ fallback nvidia: stored key"), strings.Index(out.String(), "✓ fallback custom: served")
+	if bad < 0 || good < bad {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+// TestBackupCheckUsesTheKeyJustTyped: that key replaces the stored one when
+// the review is confirmed, and is what a run will send the backup.
+func TestBackupCheckUsesTheKeyJustTyped(t *testing.T) {
+	dir := fallbackEnv(t)
+	base, _ := modelServer(t, func() string { return "new" })
+	storeKeyIn(t, dir, catalog.Custom, "old", base)
+	answerBackups(t, "custom:served")
+	res := pickedModel(catalog.Custom, base, "main")
+	res.Key = "new"
+	_, d := draftBackups(t, res)
+	var out bytes.Buffer
+	if !checkBackups(t.Context(), &out, d.backups) {
+		t.Errorf("output:\n%s", out.String())
+	}
+}
+
+func TestNoBackupsNeedNoCheck(t *testing.T) {
+	fallbackEnv(t)
+	answerBackups(t)
+	st, d := draftBackups(t, pickedOpenRouter)
+	if got := ansi.Strip(review(st, d, 0)); strings.Contains(got, "Saving checks") {
+		t.Errorf("review:\n%s", got)
+	}
+	answerPrompts(t, "enter")
+	var out bytes.Buffer
+	if got := reviewAndCheck(t.Context(), &out, st, &d); got != "save" || out.Len() > 0 {
+		t.Errorf("settled as %q, output:\n%s", got, out.String())
+	}
+}
+
+// TestCheckAgainRunsNoOtherKeysCommand: "check again" forgot what every key's
+// command had printed, so the summary after a search setup ran the model's and
+// the backups' again, which nothing had announced.
+func TestCheckAgainRunsNoOtherKeysCommand(t *testing.T) {
+	runs := func(file string) int {
+		b, _ := os.ReadFile(file)
+		return strings.Count(string(b), "x")
+	}
+	t.Run("search", func(t *testing.T) {
+		dir := fallbackEnv(t)
+		ran := filepath.Join(t.TempDir(), "ran")
+		storeKeyIn(t, dir, catalog.NvidiaID, keyCommand(ran), catalog.NvidiaBaseURL)
+		writeSetupFile(t, dir, "config.yaml", "scraper: none\nmodel_fallback: nvidia\n")
+		st, d := dockerDraft(t, deadServer(t))
+		d.services.Docker = false // a server that should be running
+		before := runs(ran)
+		if before == 0 {
+			t.Fatal("the backup's key was not read at the start")
+		}
+		answerPrompts(t, "r", "s")
+		var out bytes.Buffer
+		if got := checkUntilSettled(t.Context(), &out, st, &d); got != "save" {
+			t.Fatalf("settled as %q:\n%s", got, out.String())
+		}
+		if err := saveSetup(&out, st, d); err != nil {
+			t.Fatal(err)
+		}
+		if got := runs(ran); got != before {
+			t.Errorf("the backup's key command ran %d more times", got-before)
+		}
+	})
+	t.Run("backups", func(t *testing.T) {
+		dir := fallbackEnv(t)
+		picked, other := filepath.Join(t.TempDir(), "picked"), filepath.Join(t.TempDir(), "other")
+		base, _ := modelServer(t, func() string { return "another" })
+		storeKeyIn(t, dir, catalog.Custom, keyCommand(picked), base)
+		storeKeyIn(t, dir, catalog.NvidiaID, keyCommand(other), catalog.NvidiaBaseURL)
+		writeSetupFile(t, dir, "config.yaml", "model_fallback: nvidia\n")
+		answerBackups(t, "custom:served")
+		_, d := draftBackups(t, pickedOpenRouter)
+		before := runs(other)
+		answerPrompts(t, "r", "s")
+		checkUntilSettled(t.Context(), &bytes.Buffer{}, loginState{}, &d)
+		if _, err := auth.Resolve(keyCommand(other)); err != nil {
+			t.Fatal(err)
+		}
+		if got := runs(other); before == 0 || got != before {
+			t.Errorf("the command of a key not checked ran %d times, then %d", before, got)
+		}
+		if got := runs(picked); got != 2 {
+			t.Errorf("the checked key's command ran %d times, want once for each check", got)
+		}
+	})
 }

@@ -74,6 +74,9 @@ type Backup struct {
 	Name     string
 	Model    string
 	Key      string // its source; KeyNone when a run would find no key
+	// Command is whether that key is a stored command that prints it. Only
+	// Read fills it.
+	Command bool
 }
 
 // Usable reports whether a run would find b's key, or needs none.
@@ -225,7 +228,8 @@ func (b Backups) Read(list string) (out []Backup, broken bool) {
 			broken = true
 			continue
 		}
-		bk := Backup{Entry: g[0], Provider: p.ID, Name: p.Name, Model: tools.SafeModel(model), Key: b.keySource(p)}
+		key := b.keyOrigin(p)
+		bk := Backup{Entry: g[0], Provider: p.ID, Name: p.Name, Model: tools.SafeModel(model), Key: key.Source, Command: key.Command}
 		primary := b.saved.isPrimary(p, model) && b.inRun.isPrimary(p, model)
 		if !primary && !slices.ContainsFunc(out, bk.same) {
 			out = append(out, bk)
@@ -249,14 +253,50 @@ func (b Backups) ownBackup(bk Backup) bool {
 	return b.cfg.isPrimary(p, bk.Model) && !slices.ContainsFunc(b.Current, bk.same)
 }
 
-func (b Backups) keySource(p catalog.Provider) string {
-	return b.cfg.keyOriginAt(b.store, p.BaseURL, p.ID, "openai", "openai_api_key").Source
+func (b Backups) keyOrigin(p catalog.Provider) KeyOrigin {
+	return b.cfg.keyOriginAt(b.store, p.BaseURL, p.ID, "openai", "openai_api_key")
+}
+
+func (b Backups) keySource(p catalog.Provider) string { return b.keyOrigin(p).Source }
+
+// Resolve is the settings to check entries with, as a run would call them once
+// the model just picked is saved. keyErrs has one element for each backup in
+// their order: why its key cannot be read, or nil for one in ModelFallbacks. A
+// stored command that prints a key is run.
+func (b Backups) Resolve(entries []string) (cfg agent.Config, keyErrs []error) {
+	cfg = b.cfg.Config
+	cfg.ModelFallbacks = nil
+	list, _ := b.Read(strings.Join(entries, ","))
+	for _, bk := range list {
+		// From the entry: bk.Model is what a screen may show of it.
+		p, model, _ := readFallbackEntry(b.ps, bk.Entry, 1, false)
+		key, err := fallbackAPIKey(&b.cfg, b.store, p, model, false)
+		if err == nil {
+			cfg.ModelFallbacks = append(cfg.ModelFallbacks, agent.ModelFallback{Provider: p.ID, BaseURL: p.BaseURL, APIKey: key, Model: model})
+		} else {
+			err = fmt.Errorf("%s: %w", p.ID, err)
+		}
+		keyErrs = append(keyErrs, err)
+	}
+	return cfg, keyErrs
 }
 
 // KeyFor is the key a run would send p's server once the model just picked is
 // saved. A stored command that prints it is run.
 func (b Backups) KeyFor(p BackupProvider) (string, error) {
 	return fallbackAPIKey(&b.cfg, b.store, p.Provider, "", false)
+}
+
+// ForgetKeys has the next Resolve run the stored key commands of entries again,
+// and no other key's.
+func (b Backups) ForgetKeys(entries []string) {
+	list, _ := b.Read(strings.Join(entries, ","))
+	for _, bk := range list {
+		p, _ := catalog.Find(b.ps, bk.Provider)
+		if c, _, ok := b.store.CredentialFor(p.BaseURL, p.ID); ok {
+			auth.ForgetCommand(c.Key)
+		}
+	}
 }
 
 // Unchanged reports whether entries are the backups config.yaml has already,
