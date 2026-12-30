@@ -530,9 +530,17 @@ A replay uses the trace's question, plan and recorded follow-ups, and fails
 any search that wasn't recorded. It writes to `<reports>/replay/` (`-2` for
 the next), not the history. Sub-agents run one at a time, so replays of one
 trace match each other but may differ from the live run by a page. It
-refuses `-p` and `--concurrency`. `--format`, `--words`, `--pages` and `--tables`
-reshape a checked replay, which still reruns the analysis; for a rewrite
-only, use [`drsh reshape`](#reshape).
+refuses `-p`, `--topics`, `--no-follow-ups`, `--domains`, `--revisit`,
+`--clarify`, `--clarify-only`, `--answers`, `--plan`, `--plan-only`,
+`--refine`, `--resume`, `--resume-latest` and `--concurrency`.
+
+`--format`, `--words`, `--pages` and `--tables` reshape a checked replay,
+which still reruns the analysis; for a rewrite only, use
+[`drsh reshape`](#reshape). `--images on` looks for no new images and makes
+no vision calls: it reuses the [images](#report-images) the traced run saved,
+each only if the paragraph it illustrates comes out word for word the same. A
+run traced without images has none to reuse. `--images off` leaves them out.
+Without the flag, a replay follows the traced run's setting.
 
 ### Examples
 
