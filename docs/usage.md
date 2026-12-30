@@ -1329,8 +1329,10 @@ choice that seems ignored, or to check a CI environment. It prints
   deep-research settings but is not read;
 - the model, its endpoint and provider, the search and page reading settings,
   the run defaults, limits and caps, and each phase's reasoning effort;
-- where the model's key, and the key of each search service in use, comes from:
-  `auth.json`, a variable and where it was set, `config.yaml` or `none`;
+- where the model's key, the key of each `model_fallback` backup, and the key of
+  each search service in use, comes from: `auth.json`, a variable and where it
+  was set, `config.yaml` or `none`. An `ollama` backup needs no key, so `none`
+  is fine there;
 - every environment or `.env` variable that sets a `config.yaml` key, with the
   resulting value and the different value it replaces in `model.json` or
   `config.yaml`. An API key's variable is listed by name, with `not used` when
@@ -1349,7 +1351,8 @@ names the setting but not its value. Whether the
 services answer is for [`drsh doctor`](#doctor).
 
 In the JSON, `search`, `run`, `limits`, `app` and `reasoning_effort` hold the
-`config.yaml` keys with their values, `model.key` and `service_keys` say where
+`config.yaml` keys with their values, `model.key`, `model.fallback_keys` (in the
+order of `model.fallback`, left out with no backups) and `service_keys` say where
 keys come from, and `environment` lists the variables.
 
 ## `doctor`

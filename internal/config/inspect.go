@@ -30,6 +30,8 @@ type Inspection struct {
 	Provider, Endpoint, Model, Harness string
 	ModelFallback                      []string
 	Key                                KeyOrigin
+	// ModelFallbackKeys are the keys of ModelFallback's entries, in its order.
+	ModelFallbackKeys []ModelFallbackKey
 	// ClaudeCodeFirst says a run tries Claude Code's sign-in before Endpoint
 	// and Key, which are then the fallback. Whether it is signed in is not
 	// looked at.
@@ -66,6 +68,12 @@ type KeyOrigin struct {
 // ServiceKey is the key of the service called Name.
 type ServiceKey struct {
 	Name string
+	KeyOrigin
+}
+
+// ModelFallbackKey is the key of the model_fallback entry shown as Fallback.
+type ModelFallbackKey struct {
+	Fallback string `json:"fallback"`
 	KeyOrigin
 }
 
@@ -313,6 +321,10 @@ func Inspect() (Inspection, error) {
 		}
 	}
 	in.Key = cfg.modelKeyOrigin(store, sel)
+	for i, fb := range cfg.ModelFallbacks {
+		in.ModelFallbackKeys = append(in.ModelFallbackKeys, ModelFallbackKey{Fallback: in.ModelFallback[i],
+			KeyOrigin: cfg.keyOriginAt(store, fb.BaseURL, fb.Provider, "openai", "openai_api_key")})
+	}
 	in.ClaudeCodeFirst = cfg.Provider == "claude" && !claudeAPIOnly(sel, cfg.AnthropicBaseURL, in.Key.Source != KeyNone)
 	in.ServiceKeys = cfg.serviceKeyOrigins(store)
 	for _, k := range configKeys() {
@@ -332,7 +344,8 @@ func Inspect() (Inspection, error) {
 // markKey says whether a run sends the key e holds, and when.
 func (in Inspection) markKey(e *EnvironmentSetting) {
 	model := in.Key.Variable == e.Variable
-	used := model || slices.ContainsFunc(in.ServiceKeys, func(s ServiceKey) bool { return s.Variable == e.Variable })
+	used := model || slices.ContainsFunc(in.ServiceKeys, func(s ServiceKey) bool { return s.Variable == e.Variable }) ||
+		slices.ContainsFunc(in.ModelFallbackKeys, func(f ModelFallbackKey) bool { return f.Variable == e.Variable })
 	e.KeyUsed, e.Fallback = &used, model && in.ClaudeCodeFirst
 }
 
@@ -342,7 +355,14 @@ func (c Config) modelKeyOrigin(store *auth.Store, sel auth.Selection) KeyOrigin 
 	if c.Provider == "claude" {
 		base, transport, name = c.AnthropicBaseURL, "claude", "anthropic_api_key"
 	}
-	if cred, _, ok := store.CredentialFor(base, sel.Provider); ok && strings.TrimSpace(cred.Key) != "" {
+	return c.keyOriginAt(store, base, sel.Provider, transport, name)
+}
+
+// keyOriginAt is where applyKeys and fallbackAPIKey take provider's key for
+// base from: a stored one, else the transport's setting called name if that
+// goes to base.
+func (c Config) keyOriginAt(store *auth.Store, base, provider, transport, name string) KeyOrigin {
+	if cred, _, ok := store.CredentialFor(base, provider); ok && strings.TrimSpace(cred.Key) != "" {
 		return storedOrigin(cred)
 	}
 	fb := c.fallback[transport]

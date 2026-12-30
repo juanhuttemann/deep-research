@@ -12,6 +12,7 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/catalog"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
@@ -585,6 +586,88 @@ func TestInspectIgnoredDegoogVariable(t *testing.T) {
 			}
 			if len(in.Environment) != 0 {
 				t.Errorf("environment = %+v, want none", in.Environment)
+			}
+		})
+	}
+}
+
+func storeKey(t *testing.T, dir, provider, key, baseURL string) {
+	t.Helper()
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set(provider, auth.Credential{Key: key, BaseURL: baseURL}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// loadedFallbackKey is the key Load takes for the first backup, "" when it
+// stops for want of one.
+func loadedFallbackKey(t *testing.T) string {
+	t.Helper()
+	cfg, err := Load()
+	if err != nil {
+		if !strings.Contains(err.Error(), "no stored API key") {
+			t.Fatal(err)
+		}
+		return ""
+	}
+	return cfg.ModelFallbacks[0].APIKey
+}
+
+// A backup's key origin is worked out without the key, so it can drift from
+// the one Load goes by; and a variable only a backup uses was "not used".
+func TestInspectModelFallbackKeys(t *testing.T) {
+	const main, toNvidia = "https://llm.example/v1", "openai_base_url: " + catalog.NvidiaBaseURL + "\n"
+	env := func(name string) KeyOrigin { return KeyOrigin{Source: "the environment", Variable: name} }
+	stored, none := KeyOrigin{Source: "auth.json"}, KeyOrigin{Source: KeyNone}
+	for name, c := range map[string]struct {
+		key, keyAt, yaml, variable string
+		fallback                   string // nvidia unless set
+		want                       KeyOrigin
+		loads                      string // the key Load takes, "" for its error
+	}{
+		"stored":                     {key: "sk-stored", want: stored, loads: "sk-stored"},
+		"stored over a variable":     {key: "sk-stored", yaml: toNvidia, variable: "OPENAI_API_KEY", want: stored, loads: "sk-stored"},
+		"stored for another address": {key: "sk-stored", keyAt: "https://other.example/v1", want: none},
+		"variable":                   {yaml: toNvidia, variable: "OPENAI_API_KEY", want: env("OPENAI_API_KEY"), loads: "sk-env"},
+		"legacy variable":            {yaml: toNvidia, variable: "OPENROUTER_API_KEY", want: env("OPENROUTER_API_KEY"), loads: "sk-env"},
+		"blank stored":               {key: "  ", yaml: toNvidia, variable: "OPENAI_API_KEY", want: env("OPENAI_API_KEY"), loads: "sk-env"},
+		"variable for another":       {variable: "OPENAI_API_KEY", want: none},
+		"file":                       {yaml: toNvidia + "openai_api_key: sk-file\n", want: KeyOrigin{Source: "config.yaml"}, loads: "sk-file"},
+		"none":                       {want: none},
+		"ollama":                     {fallback: "ollama:qwen3:8b", want: none, loads: auth.NoKey},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := inspectDir(t)
+			fallback := cmp.Or(c.fallback, "nvidia:some/model")
+			writeFile(t, filepath.Join(dir, "config.yaml"), c.yaml+"model_fallback: "+fallback+"\n")
+			if err := auth.SaveSelection(dir, auth.Selection{Provider: catalog.Custom, Transport: "openai", BaseURL: main, Model: "m"}); err != nil {
+				t.Fatal(err)
+			}
+			storeKey(t, dir, catalog.Custom, "sk-main", main)
+			if c.key != "" {
+				storeKey(t, dir, catalog.NvidiaID, c.key, cmp.Or(c.keyAt, catalog.NvidiaBaseURL))
+			}
+			if c.variable != "" {
+				t.Setenv(c.variable, "sk-env")
+			}
+
+			if loaded := loadedFallbackKey(t); loaded != c.loads {
+				t.Errorf("Load took %q, want %q", loaded, c.loads)
+			}
+			in := inspect(t)
+			if want := []ModelFallbackKey{{fallback, c.want}}; !slices.Equal(in.ModelFallbackKeys, want) {
+				t.Errorf("fallback keys = %+v, want %+v", in.ModelFallbackKeys, want)
+			}
+			if in.Key != stored {
+				t.Errorf("main key = %+v, want %+v", in.Key, stored)
+			}
+			for _, e := range in.Environment {
+				if used := c.want.Variable == e.Variable; e.KeyUsed == nil || *e.KeyUsed != used {
+					t.Errorf("%s: used = %v, want %v", e.Variable, e.KeyUsed, used)
+				}
 			}
 		})
 	}

@@ -79,6 +79,8 @@ type configJSONModel struct {
 	Fallback []string         `json:"fallback,omitempty"`
 	Harness  string           `json:"harness,omitempty"`
 	Key      config.KeyOrigin `json:"key"`
+	// FallbackKeys are the keys of Fallback's entries, in its order.
+	FallbackKeys []config.ModelFallbackKey `json:"fallback_keys,omitempty"`
 	// Set when endpoint and key are only the fallback to Claude Code's
 	// sign-in.
 	ClaudeCodeFirst bool `json:"claude_code_first,omitempty"`
@@ -103,7 +105,7 @@ func configJSON(in config.Inspection) map[string]any {
 		"config_dir":   in.Dir,
 		"files":        files,
 		"unread_files": in.Unread,
-		"model":        configJSONModel{in.Provider, in.Endpoint, in.Model, in.ModelFallback, in.Harness, in.Key, in.ClaudeCodeFirst},
+		"model":        configJSONModel{in.Provider, in.Endpoint, in.Model, in.ModelFallback, in.Harness, in.Key, in.ModelFallbackKeys, in.ClaudeCodeFirst},
 		"service_keys": keys,
 		"environment":  environment,
 	}
@@ -134,25 +136,7 @@ func writeConfig(w io.Writer, in config.Inspection) {
 		fmt.Fprintf(w, "! %s holds deep-research settings but is not read: move them to %s\n", printableLine(f), printableLine(in.Dir))
 	}
 
-	fmt.Fprintln(w, "\nmodel")
-	row("provider", in.Provider)
-	fallback := ""
-	if in.ClaudeCodeFirst {
-		row("first", "Claude Code, when it is signed in")
-		fallback = " (fallback)"
-	}
-	row("endpoint", in.Endpoint+fallback)
-	row("model", in.Model)
-	if len(in.ModelFallback) > 0 {
-		row("fallback", strings.Join(in.ModelFallback, ", "))
-	}
-	if in.Harness != "" {
-		row("harness", in.Harness)
-	}
-	if in.Key.Source == config.KeyNone {
-		fallback = ""
-	}
-	row("key", keyOriginLine(in.Key)+fallback)
+	writeConfigModel(w, row, in)
 
 	for _, g := range configGroups {
 		fmt.Fprintf(w, "\n%s\n", g.title)
@@ -174,6 +158,33 @@ func writeConfig(w io.Writer, in config.Inspection) {
 	}
 	for _, e := range in.Environment {
 		fmt.Fprintf(w, "  %s\n", printableLine(environmentLine(e)))
+	}
+}
+
+// writeConfigModel prints in's model, its backups and where their keys come
+// from, each line but the heading with row.
+func writeConfigModel(w io.Writer, row func(name, value string), in config.Inspection) {
+	fmt.Fprintln(w, "\nmodel")
+	row("provider", in.Provider)
+	fallback := ""
+	if in.ClaudeCodeFirst {
+		row("first", "Claude Code, when it is signed in")
+		fallback = " (fallback)"
+	}
+	row("endpoint", in.Endpoint+fallback)
+	row("model", in.Model)
+	if len(in.ModelFallback) > 0 {
+		row("fallback", strings.Join(in.ModelFallback, ", "))
+	}
+	if in.Harness != "" {
+		row("harness", in.Harness)
+	}
+	if in.Key.Source == config.KeyNone {
+		fallback = ""
+	}
+	row("key", keyOriginLine(in.Key)+fallback)
+	for _, k := range in.ModelFallbackKeys {
+		row("fallback key", k.Fallback+": "+keyOriginLine(k.KeyOrigin))
 	}
 }
 

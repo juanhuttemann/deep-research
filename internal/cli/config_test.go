@@ -6,10 +6,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/catalog"
 )
 
 // configEnv is an empty config directory, with no setting in the environment.
@@ -182,6 +184,100 @@ func TestConfigPrintsNoSecret(t *testing.T) {
 	}
 	if _, err := os.Stat(ran); !os.IsNotExist(err) {
 		t.Errorf("the key command ran (stat: %v)", err)
+	}
+}
+
+// With no backup there is nothing of their keys.
+func TestConfigWithoutModelFallbackHasNoFallbackKeys(t *testing.T) {
+	configEnv(t)
+	for _, fallback := range []string{"", "off"} {
+		t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", fallback)
+		for _, args := range [][]string{nil, {"--json"}} {
+			out, _, err := runConfig(t, args...)
+			if err != nil || strings.Contains(out, "fallback key") || strings.Contains(out, "fallback_keys") {
+				t.Errorf("model_fallback %q, %v (err %v):\n%s", fallback, args, err, out)
+			}
+		}
+	}
+}
+
+// configWithBackups runs drsh config with three backups: a stored command's
+// key, a variable's and none. The main model is elsewhere, so the variable's
+// key, for OpenRouter by default, is a backup's alone. Neither a secret may be
+// printed nor the command run.
+func configWithBackups(t *testing.T, args ...string) string {
+	t.Helper()
+	dir := configEnv(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set("nvidia", auth.Credential{Key: "!echo hush > '" + ran + "'", BaseURL: catalog.NvidiaBaseURL}); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.SaveSelection(dir, auth.Selection{Provider: catalog.Custom, Transport: "openai", BaseURL: "https://llm.example/v1", Model: "m"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPENAI_API_KEY", "sk-hush")
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "nvidia:a/b,openrouter:c/d,google-ai-studio:https://me:hush@x.example/m")
+	out, log, err := runConfig(t, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out+log, "hush") {
+		t.Errorf("printed a secret:\n%s%s", out, log)
+	}
+	if _, err := os.Stat(ran); !os.IsNotExist(err) {
+		t.Errorf("the key command ran (stat: %v)", err)
+	}
+	return out
+}
+
+func TestConfigNamesModelFallbackKeys(t *testing.T) {
+	out := configWithBackups(t)
+	flat := strings.Join(strings.Fields(out), " ")
+	for _, want := range []string{
+		"fallback nvidia:a/b, openrouter:c/d, google-ai-studio:https://x.example/m",
+		"key none fallback key nvidia:a/b: auth.json (command, not run)" +
+			" fallback key openrouter:c/d: OPENAI_API_KEY, set in the environment" +
+			" fallback key google-ai-studio:https://x.example/m: none",
+		"OPENAI_API_KEY, set in the environment: openai_api_key",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "(not used)") {
+		t.Errorf("a backup's key is marked unused:\n%s", out)
+	}
+}
+
+func TestConfigJSONModelFallbackKeys(t *testing.T) {
+	out := configWithBackups(t, "--json")
+	type key struct {
+		Fallback, Source, Variable string
+		Command                    bool
+	}
+	var got struct {
+		Model struct {
+			Fallback []string
+			Keys     []key `json:"fallback_keys"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []key{
+		{Fallback: "nvidia:a/b", Source: "auth.json", Command: true},
+		{Fallback: "openrouter:c/d", Source: "the environment", Variable: "OPENAI_API_KEY"},
+		{Fallback: "google-ai-studio:https://x.example/m", Source: "none"},
+	}
+	if !slices.Equal(got.Model.Keys, want) {
+		t.Errorf("fallback_keys = %+v, want %+v", got.Model.Keys, want)
+	}
+	if names := []string{want[0].Fallback, want[1].Fallback, want[2].Fallback}; !slices.Equal(got.Model.Fallback, names) {
+		t.Errorf("fallback = %v, want %v", got.Model.Fallback, names)
 	}
 }
 
