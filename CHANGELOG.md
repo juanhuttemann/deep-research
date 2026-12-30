@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-30
+
 - `drsh kb search --since` and `--until` keep the search to sources of runs from a period, with the same dates, times and ages as `drsh kb list`. The Knowledge Base drawer in `drsh serve` has the date menu of Recent runs, and `GET /api/kb/search` takes `since` and `until`.
 - Recent runs in `drsh serve` shows how many finished runs match a search or filter, or are saved when there are more than the list shows, with their total tokens and estimated cost. `GET /api/runs` sends these in `X-Total-Count`, `X-Total-Tokens`, `X-Priced-Runs` and `X-Total-Cost-USD` headers.
 - In the backups step of `drsh setup model`, `m` chooses another model of a provider, from its list or by typing the ID. It offered only each provider's default model, or the one in `config.yaml`.

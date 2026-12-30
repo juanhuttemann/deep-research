@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.35.3] - 2026-12-30
+
 ### Changed
 
 - The README's screenshot of a run shows the estimated cost and the `/research-watch` line.
