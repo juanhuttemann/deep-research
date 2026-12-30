@@ -3,6 +3,7 @@ package kb
 import (
 	"context"
 	"strings"
+	"time"
 )
 
 // States are the run states List filters by.
@@ -24,6 +25,10 @@ type ListFilter struct {
 	Depth      string
 	Confidence string // a saved level, or UnknownConfidence
 	Blocked    bool   // the fact-check blocked a conclusion or recommendation
+	// Since and Until bound the run's date, both included; zero is none. A
+	// stopped run's date is when its checkpoint was last written.
+	Since time.Time
+	Until time.Time
 }
 
 // keeps reports whether a run passes f, whose Query is given split into
@@ -38,7 +43,8 @@ func (f ListFilter) keeps(h Head, words []string) bool {
 		f.Model != "" && !strings.Contains(strings.ToLower(h.Model), strings.ToLower(f.Model)),
 		f.Depth != "" && !strings.EqualFold(h.Depth, f.Depth),
 		f.Confidence != "" && !strings.EqualFold(confidence, f.Confidence),
-		f.Blocked && (h.Blocked == nil || *h.Blocked == 0):
+		f.Blocked && (h.Blocked == nil || *h.Blocked == 0),
+		!f.inPeriod(h.RunDate):
 		return false
 	}
 	text := strings.ToLower(h.Title + " " + h.Question)
@@ -48,6 +54,15 @@ func (f ListFilter) keeps(h Head, words []string) bool {
 		}
 	}
 	return true
+}
+
+// inPeriod applies Since and Until. A run with no date is not known to be in
+// any period, so either bound leaves it out.
+func (f ListFilter) inPeriod(at time.Time) bool {
+	if f.Since.IsZero() && f.Until.IsZero() {
+		return true
+	}
+	return !at.IsZero() && !at.Before(f.Since) && (f.Until.IsZero() || !at.After(f.Until))
 }
 
 // ListResult is the saved runs under a root, the JSON envelope as printed.

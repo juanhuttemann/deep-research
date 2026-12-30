@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/kb"
 	"github.com/juanhuttemann/deep-research/internal/ui"
@@ -110,6 +111,8 @@ func TestKBListSaysWhyItIsEmpty(t *testing.T) {
 		}
 	}
 	check("no saved runs in "+root, "--state", "failed")
+	// No filter emptied this list, so none is named.
+	check("no saved runs in "+root, "--since", "7d", "--until", "24h")
 	if err := os.WriteFile(filepath.Join(root, "torn.json"), []byte(`{"q`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +121,10 @@ func TestKBListSaysWhyItIsEmpty(t *testing.T) {
 	check("no failed runs in "+root+" (1 in other states), but 1 file(s) could not be read", "--state", "failed")
 	check("no matching runs in "+root+" (only --state complete, --query basalt, --model Atlas, --mode deep, --confidence low, --blocked; 1 saved), but 1 file(s) could not be read",
 		"--state", "complete", "-q", " basalt ", "--model", " Atlas ", "--mode", "deep", "--confidence", "low", "--blocked")
+	check("no matching runs in "+root+" (only --since 7d, --until 24h; 1 saved), but 1 file(s) could not be read",
+		"--since", " 7d ", "--until", "24h")
+	check("no matching runs in "+root+" (only --state complete, --until 2001-01-31; 1 saved), but 1 file(s) could not be read",
+		"--state", "complete", "--until", "2001-01-31")
 }
 
 // A usage error prints no JSON, and an unset shell variable as the state,
@@ -126,9 +133,11 @@ func TestKBListRefusesBadFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"--state", "done"}, {"--state", ""}, {"--mode", "fast"}, {"--mode", ""},
 		{"--confidence", "certain"}, {"--confidence", ""}, {"--limit", "0"}, {"--limit", "101"}, {"a question"},
+		{"--since", ""}, {"--until", ""}, {"--since", "yesterday"}, {"--until", "2026-02-30"},
+		{"--since", "2026-03-11", "--until", "2026-03-10"}, {"--since", "1h", "--until", "2h"},
 	} {
 		out, _, err := kbRun(t, append([]string{"list", "--json", "--reports", t.TempDir()}, args...)...)
-		if err == nil || strings.Contains(out, `"kb"`) {
+		if err == nil || out != "" {
 			t.Errorf("kb list %q = %q (%v), want a usage error", args, out, err)
 		}
 	}
@@ -197,6 +206,59 @@ func TestKBListFilters(t *testing.T) {
 		}
 		if strings.Join(got, " ") != tc.want || res.Total != tc.total || len(raw) != 7 || string(raw["runs"]) == "null" {
 			t.Errorf("kb list %q = %q of %d, want %q of %d", tc.args, got, res.Total, tc.want, tc.total)
+		}
+	}
+}
+
+// kb list refused --since and --until, which drsh list takes: the runs of a
+// period could not be listed where they are not in this machine's history.
+func TestKBListFiltersByTimeRange(t *testing.T) {
+	root := t.TempDir()
+	at := func(d, h, m, s, ns int) time.Time { return time.Date(2026, 3, d, h, m, s, ns, time.Local) }
+	for name, when := range map[string]time.Time{
+		"undated.json": {},
+		"eve.json":     at(9, 23, 59, 59, 999_999_999),
+		"first.json":   at(10, 0, 0, 0, 0),
+		"last.json":    at(10, 23, 59, 59, 999_999_999),
+		"next.json":    at(11, 0, 0, 0, 0),
+		"recent.json":  time.Now().Add(-time.Hour),
+	} {
+		m := sidecar()
+		m.Timestamp = when
+		writeJSON(t, filepath.Join(root, name), m)
+	}
+	// Written at noon on the 10th.
+	stopped := filepath.Join(root, "s.abc1.partial.json")
+	writeJSON(t, stopped, map[string]any{"version": 1, "question": "What is slate?", "plan": []any{map[string]any{"title": "x"}}})
+	noon := at(10, 12, 0, 0, 0)
+	if err := os.Chtimes(stopped, noon, noon); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "torn.json"), []byte(`{"q`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args  string
+		want  string
+		total int
+	}{
+		{"", "recent next last s.abc1.partial first eve undated", 7},
+		{"--since 2026-03-10", "recent next last s.abc1.partial first", 5},
+		{"--until 2026-03-10", "last s.abc1.partial first eve", 4},
+		{"--since 2026-03-10 --until 2026-03-10", "last s.abc1.partial first", 3},
+		{"--since 2026-03-10 --until 2026-03-10 --limit 1", "last", 3},
+		{"--since " + noon.UTC().Format(time.RFC3339) + " --until 2026-03-10", "last s.abc1.partial", 2},
+		{"--since 2h", "recent", 1},
+		{"--since 7d --until 2h", "", 0},
+		{"--state stopped --since 2026-03-10", "s.abc1.partial", 1},
+	} {
+		res, _ := kbListJSON(t, append([]string{"--reports", root}, strings.Fields(tc.args)...)...)
+		var got []string
+		for _, r := range res.Runs {
+			got = append(got, strings.TrimSuffix(r.Path, ".json"))
+		}
+		if strings.Join(got, " ") != tc.want || res.Total != tc.total || res.Unread != 1 || len(res.Skipped) != 1 {
+			t.Errorf("kb list %s = %q of %d (unread %d), want %q of %d", tc.args, got, res.Total, res.Unread, tc.want, tc.total)
 		}
 	}
 }

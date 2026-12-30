@@ -89,6 +89,41 @@ func TestListStateAndLimit(t *testing.T) {
 	}
 }
 
+// The bounds are included, an undated run is in no period, and a stopped run
+// is dated by its checkpoint's last write, as the list shows it. The folder's
+// unread files are counted whatever the period.
+func TestListPeriod(t *testing.T) {
+	base := Base{Root: listRoot(t), Head: jsonHeadReader}
+	for _, tc := range []struct {
+		name   string
+		filter ListFilter
+		limit  int
+		want   []string
+		total  int
+	}{
+		{"since", ListFilter{Since: day(5)}, 20, []string{"r1.json complete", "pi-run/b.json complete"}, 2},
+		{"until", ListFilter{Until: day(2)}, 20, []string{"s.partial.json stopped", "a.json complete"}, 2},
+		{"both", ListFilter{Since: day(2), Until: day(3)}, 20, []string{"c.json failed", "s.partial.json stopped"}, 2},
+		{"one instant", ListFilter{Since: day(3), Until: day(3)}, 20, []string{"c.json failed"}, 1},
+		{"just outside", ListFilter{Since: day(3).Add(1), Until: day(4).Add(-1)}, 20, nil, 0},
+		{"total before the limit", ListFilter{Since: day(2)}, 1, []string{"r1.json complete"}, 5},
+		{"with a state", ListFilter{State: StateStopped, Since: day(2)}, 20, []string{"s.partial.json stopped"}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := base.List(context.Background(), tc.filter, tc.limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := listPaths(res); !slices.Equal(got, tc.want) || res.Total != tc.total {
+				t.Errorf("%q of %d, want %q of %d", got, res.Total, tc.want, tc.total)
+			}
+			if res.Saved != 7 || res.Unread != 1 || len(res.Skipped) != 1 {
+				t.Errorf("saved %d, unread %d, skipped %v; want the whole folder's", res.Saved, res.Unread, res.Skipped)
+			}
+		})
+	}
+}
+
 func TestListOfNothingAndCancelled(t *testing.T) {
 	empty := t.TempDir()
 	for _, root := range []string{empty, filepath.Join(empty, "missing")} {

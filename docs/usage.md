@@ -1053,6 +1053,7 @@ drsh kb show <capture-id> [--reports DIR] [--json]
 drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 drsh kb list [--state complete|failed|stopped] [--limit 20] [--reports DIR] [--json]
 drsh kb list [-q "words"] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]
+drsh kb list [--since WHEN] [--until WHEN]
 ```
 
 Searches the pages saved runs kept, and lists the runs, in the reports
@@ -1122,6 +1123,10 @@ network.
   - `--confidence LEVEL`: `high`, `medium`, `low`, `unchecked` (instant runs)
     or `unknown` (none recorded, as in stopped runs).
   - `--blocked`: a conclusion or recommendation the fact-check did not approve.
+  - `--since WHEN`, `--until WHEN`: dated at or after, or at or before, WHEN:
+    a date, an RFC 3339 time or an age such as `7d`, as in
+    [`drsh list`](#list). A stopped run's date is when its checkpoint was last
+    written. Runs with no date are left out.
 
 The index lives in the user cache directory (`~/.cache/deep-research/kb/`,
 honouring `$XDG_CACHE_HOME`; `~/Library/Caches/deep-research/kb/` on macOS;
