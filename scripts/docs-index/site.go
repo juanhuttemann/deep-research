@@ -317,7 +317,7 @@ func render(md string) string {
 	return b.String()
 }
 
-var headings = regexp.MustCompile(`<h([234])>(.*?)</h[234]>`)
+var headings = regexp.MustCompile(`<h[1-6]>(.*?)</h[1-6]>`)
 var relative = regexp.MustCompile(`href="([^"]+)"`)
 
 func localLink(attr string) string {
@@ -338,20 +338,40 @@ func localLink(attr string) string {
 	return `href="` + base + strings.TrimPrefix(href, "../") + `"`
 }
 
-func guideHTML(title, md string) string {
-	body := render(md)
-	body = regexp.MustCompile(`<h1>.*?</h1>`).ReplaceAllString(body, "")
+// numbered renders a guide with an id on every heading: GitHub's anchor, where
+// a repeat of an earlier one gets -1, -2 and so on, so that a link to it works
+// on both. The page and the search index are both made from this. before is
+// what the guide leaves out of its source's start; its headings count too, as
+// they do on GitHub.
+func numbered(before, md string) string {
+	next := map[string]int{}
+	number := func(h string) string {
+		anchor := slug(plain(h))
+		id := anchor
+		// A numbered anchor can be a heading's own words ("Step 1").
+		for _, taken := next[id]; taken; _, taken = next[id] {
+			next[anchor]++
+			id = fmt.Sprintf("%s-%d", anchor, next[anchor])
+		}
+		next[id] = 0
+		return strings.Replace(h, ">", ` id="`+id+`">`, 1)
+	}
+	headings.ReplaceAllStringFunc(render(before), number)
+	return headings.ReplaceAllStringFunc(render(md), number)
+}
+
+var pageTitle = regexp.MustCompile(`<h1 id="[^"]*">.*?</h1>`)
+
+// guideHTML is a guide's article, from its numbered page.
+func guideHTML(title, body string) string {
+	body = pageTitle.ReplaceAllString(body, "")
 	body = relative.ReplaceAllStringFunc(body, localLink)
 	var toc []string
-	body = headings.ReplaceAllStringFunc(body, func(h string) string {
-		parts := headings.FindStringSubmatch(h)
-		label := parts[2]
-		id := slug(html.UnescapeString(tag.ReplaceAllString(label, "")))
-		if parts[1] == "2" {
-			toc = append(toc, `<a href="#`+id+`">`+label+"</a>")
+	for _, m := range section.FindAllStringSubmatch(body, -1) {
+		if strings.HasPrefix(m[0], "<h2") {
+			toc = append(toc, `<a href="#`+m[1]+`">`+m[2]+"</a>")
 		}
-		return strings.Replace(h, ">", ` id="`+id+`">`, 1)
-	})
+	}
 	return `<div class="tag">DRSH / DOCS</div><h1>` + title + `</h1><details><summary>On this page</summary>` + strings.Join(toc, "<br>") + "</details>" + body
 }
 
@@ -363,16 +383,17 @@ func buildGuides(home string) error {
 		if err := write(strings.TrimPrefix(d.mdURL(), "/"), rawMD); err != nil {
 			return err
 		}
-		md := rawMD
+		before, md := "", rawMD
 		if d.source == "README.md" {
-			_, intro, ok := strings.Cut(md, "## Quick install")
+			top, intro, ok := strings.Cut(md, "## Quick install")
 			if !ok {
 				return fmt.Errorf("missing README Quick install section")
 			}
-			md = "## Quick install" + image.ReplaceAllString(intro, "")
+			before, md = top, "## Quick install"+image.ReplaceAllString(intro, "")
 		}
-		all = append(all, sections(md, d.url, d.title)...)
-		if err := pageWith(home, d.url, d.headTitle, d.description, d.ogImage, "", guideHTML(d.heading(), md)); err != nil {
+		body := numbered(before, md)
+		all = append(all, sections(body, d.url, d.title)...)
+		if err := pageWith(home, d.url, d.headTitle, d.description, d.ogImage, "", guideHTML(d.heading(), body)); err != nil {
 			return err
 		}
 		fmt.Fprintf(&cards, `<a class="entry" href="%s">%s →<span>%s</span></a>`, d.url, d.title, d.description)

@@ -208,7 +208,7 @@ article .tag{letter-spacing:.05em}
   </div>
 </header>
 
-<dialog id="search" aria-label="Search the docs">
+<dialog id="docs-search" aria-label="Search the docs">
   <div class="q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
     <input id="q" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list">
     <kbd>Esc</kbd></div>
@@ -356,7 +356,7 @@ document.querySelectorAll("button.copy").forEach(b => b.addEventListener("click"
 <script src="docs-index.js" defer></script>
 <script>
 // Docs search: every word must appear; a word in a heading counts more.
-const dlg = document.getElementById("search"), q = document.getElementById("q"), list = document.getElementById("results");
+const dlg = document.getElementById("docs-search"), q = document.getElementById("q"), list = document.getElementById("results");
 let hits = [], cur = 0;
 const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const rx = w => new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");

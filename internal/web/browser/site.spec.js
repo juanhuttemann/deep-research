@@ -40,6 +40,30 @@ for (const start of ["/", "/docs/"]) {
   }
 }
 
+test("a search result for a repeated heading opens its own section", async ({ page }) => {
+  await page.goto(origin + "/docs/");
+  await page.locator("button.search").click();
+  await page.locator("#q").fill("DEGOOG_SETTINGS_PASSWORDS start the container");
+  const first = page.locator("#results li").first();
+  await expect(first.locator(".t")).toHaveText("Start the container");
+  await first.locator("a").click();
+  await expect(page).toHaveURL(origin + "/docs/services/#start-the-container-1");
+  const heading = page.locator(":target");
+  await expect(heading).toBeInViewport();
+  // The section's part of the guide: the nearest h2 above it.
+  expect(await heading.evaluate(h => {
+    while (h.tagName !== "H2") h = h.previousElementSibling;
+    return h.id;
+  })).toBe("using-degoog-instead-of-searxng");
+});
+
+// The search dialog, earlier on the page, once had this heading's id.
+test("a link to the install guide's Search section opens it", async ({ page }) => {
+  await page.goto(origin + "/docs/getting-started/#search");
+  await expect(page.locator("h2:target")).toHaveText("Search");
+  await expect(page.locator("h2:target")).toBeInViewport();
+});
+
 test("fact-checking guide, sample Article JSON-LD, links and mobile layout", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const path of ["/", "/docs/", "/docs/fact-checking/", "/examples/fact-check-test/", "/examples/copilot-55-percent/", "/examples/moe/", "/examples/gpt4-bar-exam/"]) {

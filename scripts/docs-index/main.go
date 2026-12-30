@@ -20,11 +20,10 @@ type entry struct {
 }
 
 var (
-	heading  = regexp.MustCompile(`(?m)^#{2,4} (.+)$`)
-	image    = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
-	tag      = regexp.MustCompile(`<[^>]+>`)
-	notSlug  = regexp.MustCompile(`[^\p{L}\p{N}_\- ]`)
-	fenceAny = regexp.MustCompile("(?s)```.*?```")
+	section = regexp.MustCompile(`<h[234] id="([^"]*)">(.*?)</h[234]>`)
+	image   = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+	tag     = regexp.MustCompile(`<[^>]+>`)
+	notSlug = regexp.MustCompile(`[^\p{L}\p{N}_\- ]`)
 )
 
 func main() {
@@ -46,33 +45,32 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// sections splits a doc at its headings, skipping the # lines inside code
-// blocks (shell comments) and sections with no text.
-func sections(md, path, name string) []entry {
-	hidden := fenceAny.ReplaceAllStringFunc(md, func(s string) string { return strings.ReplaceAll(s, "#", "\x00") })
+// sections splits a guide's numbered page (see numbered) at its headings, so
+// that a result's address is the id its heading has there. Sections with no
+// text are left out.
+func sections(body, path, name string) []entry {
 	var out []entry
-	locs := heading.FindAllStringSubmatchIndex(hidden, -1)
+	locs := section.FindAllStringSubmatchIndex(body, -1)
 	for i, l := range locs {
-		end := len(hidden)
+		end := len(body)
 		if i+1 < len(locs) {
 			end = locs[i+1][0]
 		}
-		title := strings.ReplaceAll(hidden[l[2]:l[3]], "`", "")
-		body := plain(strings.ReplaceAll(hidden[l[1]:end], "\x00", "#"))
-		if body == "" {
+		text := plain(body[l[1]:end])
+		if text == "" {
 			continue
 		}
-		out = append(out, entry{name, strings.TrimSpace(title), path + "#" + slug(title), body})
+		out = append(out, entry{name, plain(body[l[4]:l[5]]), path + "#" + body[l[2]:l[3]], text})
 	}
 	return out
 }
 
-// plain keeps a section's words: code blocks' contents stay (flags and
-// commands are what people search for), markup goes. It reads the rendered
-// page, where a < in the text ("<$0.01", a heredoc) is escaped: in the
-// Markdown it would pass for a tag and hide all up to the next >.
-func plain(md string) string {
-	return strings.Join(strings.Fields(html.UnescapeString(tag.ReplaceAllString(render(md), ""))), " ")
+// plain keeps the words of rendered HTML: code blocks' contents stay (flags
+// and commands are what people search for), markup goes. A < of the text
+// ("<$0.01", a heredoc) is escaped there; in the Markdown it would pass for a
+// tag and hide all up to the next >.
+func plain(body string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(tag.ReplaceAllString(body, ""))), " ")
 }
 
 // slug is GitHub's heading anchor: lowercase, punctuation but - and _ dropped,

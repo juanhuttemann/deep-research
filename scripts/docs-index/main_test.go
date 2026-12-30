@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,7 +33,7 @@ func TestSlugIsGitHubs(t *testing.T) {
 // not taken for a heading, and that the block's text stays searchable.
 func TestSectionsSkipCodeComments(t *testing.T) {
 	md := "## Setup\n\nRun it:\n\n```sh\n## not a heading\ndrsh setup --engine searxng\n```\n\n## Empty\n\n## Next\n\nMore.\n"
-	got := sections(md, "/docs/x/", "X")
+	got := sections(numbered("", md), "/docs/x/", "X")
 	if len(got) != 2 {
 		t.Fatalf("got %d sections, want 2 (the empty one dropped): %+v", len(got), got)
 	}
@@ -49,7 +50,7 @@ func TestSectionsSkipCodeComments(t *testing.T) {
 func TestSectionsKeepAllTheirText(t *testing.T) {
 	md := "## Keys\n\nUnder a cent it shows `<$0.01`.\n\n```sh\ncat <<YAML > a.yml\nport: 1\nYAML\n```\n\n" +
 		strings.Repeat("filler ", 1000) + "\n\n| Key | Meaning |\n|---|---|\n| `last_key` | set `LAST_<KEY>`, see [more](x.md) |\n"
-	got := sections(md, "/docs/x/", "X")
+	got := sections(numbered("", md), "/docs/x/", "X")
 	if len(got) != 1 {
 		t.Fatalf("got %d sections, want 1", len(got))
 	}
@@ -62,15 +63,81 @@ func TestSectionsKeepAllTheirText(t *testing.T) {
 
 func TestGuideLinksMatchSearch(t *testing.T) {
 	md := "## A `flag` & setup\n\nRead [services](services.md#search) and [license](LICENSE)."
-	rows := sections(md, "/docs/usage/", "CLI usage")
+	rows := sections(numbered("", md), "/docs/usage/", "CLI usage")
 	if len(rows) != 1 || rows[0].URL != "/docs/usage/#a-flag--setup" {
 		t.Fatalf("search rows: %+v", rows)
 	}
-	got := guideHTML("Usage", md)
+	got := guideHTML("Usage", numbered("", md))
 	for _, want := range []string{`id="a-flag--setup"`, `href="#a-flag--setup"`, `href="/docs/services/#search"`, `href="` + base + `LICENSE"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
 		}
+	}
+}
+
+// TestRepeatedHeadingsAreNumberedAsOnGitHub pins that headings with the same
+// words get their own ids, that the search index has those ids, and that the
+// page title, an empty section and the part a guide leaves out all count.
+func TestRepeatedHeadingsAreNumberedAsOnGitHub(t *testing.T) {
+	md := "## Setup\n\none\n\n## Check\n\n### Setup\n\ntwo\n\n## Check\n\nthree\n\n## Check 1\n\nfour\n\n## Notes\n\nfive\n\n## Check\n\nsix\n"
+	body := numbered("# Notes\n\n## Setup\n", md)
+	want := []string{"setup-1 one", "setup-2 two", "check-1 three", "check-1-1 four", "notes-1 five", "check-2 six"}
+	var got []string
+	for _, e := range sections(body, "/docs/x/", "X") {
+		id := strings.TrimPrefix(e.URL, "/docs/x/#")
+		got = append(got, id+" "+e.Text)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("search entries = %q, want %q", got, want)
+	}
+	page := guideHTML("X", body)
+	for _, s := range []string{`<h2 id="check">`, `<h3 id="setup-2">`, `<a href="#check-1">Check</a>`, `<a href="#check-1-1">Check 1</a>`} {
+		if !strings.Contains(page, s) {
+			t.Errorf("missing %q in %s", s, page)
+		}
+	}
+}
+
+// TestGuideAddressesAreUnique builds the guides in the tree and pins that no
+// page has an id twice, and that each search entry has its own address, which
+// is an id on its page: a repeated heading once opened the first of its name.
+func TestGuideAddressesAreUnique(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	for _, dir := range []string{"README.md", "docs"} {
+		if err := os.Symlink(filepath.Join(root, dir), dir); err != nil {
+			t.Skip("no symlinks here:", err)
+		}
+	}
+	if err := buildGuides(read(filepath.Join(root, "site/index.html"))); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, d := range guides {
+		for _, m := range regexp.MustCompile(`<[^>]* id="([^"]*)"`).FindAllStringSubmatch(read(output+d.url+"index.html"), -1) {
+			if ids[d.url+"#"+m[1]] {
+				t.Errorf("%s has the id %q twice", d.url, m[1])
+			}
+			ids[d.url+"#"+m[1]] = true
+		}
+	}
+	var entries []entry
+	js := strings.TrimPrefix(read(output+"/docs-index.js"), "window.DOCS=")
+	if err := json.Unmarshal([]byte(strings.TrimSuffix(js, ";\n")), &entries); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		if !ids[e.URL] {
+			t.Errorf("%s is not on its page", e.URL)
+		}
+		if seen[e.URL] {
+			t.Errorf("two search entries open %s", e.URL)
+		}
+		seen[e.URL] = true
 	}
 }
 
