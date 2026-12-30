@@ -62,6 +62,14 @@ func (c *Chat) Throttle(t Throttling) {
 	c.impl.Throttle(t)
 }
 
+// SetBudget caps what the conversation spends from here on, checked before
+// each model request, those of a tool loop included. With none, as drsh ask
+// has it, the reader asking is the cap.
+func (c *Chat) SetBudget(b Budget) { c.impl.SetBudget(b) }
+
+// Spending is what the conversation has spent so far.
+func (c *Chat) Spending() Spending { return c.impl.Spending() }
+
 // chatTurnsSent and chatAnswerRunes bound the conversation each question
 // carries. The whole of it went with every question, and it is saved and
 // reloaded with the run: a long one grew past the context window, and from

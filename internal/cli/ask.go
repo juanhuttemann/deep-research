@@ -154,6 +154,10 @@ type talk struct {
 	noteID  string
 	// history is the terminal's, nil for the page's conversations.
 	history *history
+	// readOnly gives the model no tool that edits the report, and budget
+	// caps what it spends: drsh mcp's, where an agent asks and not a reader.
+	readOnly bool
+	budget   agent.Budget
 	// here fails once the run is no longer the one at the path the
 	// terminal's editor reads its edits by, or the page's request was
 	// checked against: another was written over it, or another directory
@@ -325,8 +329,9 @@ func chatAbout(d Deps, path string, fresh bool, errOut io.Writer) (*talk, error)
 }
 
 // chatWith is chatAbout for a run already read, under the conversation so
-// far, editing the report with ed, or a new editor when ed is nil.
-func chatWith(d Deps, h *history, m *ui.Meta, turns []agent.Turn, ed *ui.Editor) (*talk, error) {
+// far, editing the report with ed, or a new editor when ed is nil. opts are
+// applied before its model is connected.
+func chatWith(d Deps, h *history, m *ui.Meta, turns []agent.Turn, ed *ui.Editor, opts ...func(*talk)) (*talk, error) {
 	if ed == nil {
 		var err error
 		if ed, err = ui.NewEditor(h.path, m); err != nil {
@@ -349,21 +354,35 @@ func chatWith(d Deps, h *history, m *ui.Meta, turns []agent.Turn, ed *ui.Editor)
 		saveNote: func(did ui.Note, before []ui.Note) (bool, error) {
 			return ui.NoteEditInRoot(h.root, name, ours, did, before...)
 		}}
+	for _, opt := range opts {
+		opt(t)
+	}
 	if err := t.connect(turns); err != nil {
 		return nil, err
 	}
 	return t, nil
 }
 
+// readOnlyNote takes back what the chat instructions say of edits.
+const readOnlyNote = "In this conversation you cannot change the report: there are no tools to edit it. " +
+	"Asked for a change, say that drsh ask or drsh serve can make it."
+
 // connect starts the conversation's model on the report in effect. It is
 // done again whenever that changes: the report is in the model's
 // instructions, and a model still holding the one an edit replaced answered
 // about, and edited, the text before it.
 func (t *talk) connect(turns []agent.Turn) error {
-	chat, err := agent.NewChat(t.d.Config.Config, t.ed.Overview(), append(ui.SourceTools(t.m), t.ed.Tools()...))
+	overview, tools := t.ed.Overview(), ui.SourceTools(t.m)
+	if t.readOnly {
+		overview += "\n\n" + readOnlyNote
+	} else {
+		tools = append(tools, t.ed.Tools()...)
+	}
+	chat, err := agent.NewChat(t.d.Config.Config, overview, tools)
 	if err != nil {
 		return keyHint(t.d, err)
 	}
+	chat.SetBudget(t.budget)
 	chat.Turns, chat.State = turns, t.state
 	top := ui.ModelCeiling(configuredConcurrency(t.d))
 	chat.Throttle(agent.Throttling{ModelCeiling: top, ModelTop: top, Store: t.d.Limits})

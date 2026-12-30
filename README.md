@@ -255,6 +255,7 @@ drsh                                      # interactive start screen
 drsh -p "question" --mode deep            # quick | standard | deep (checked) | instant (unchecked)
 drsh -p "question" --format brief         # standard | brief | detailed | table (--topics, --pages, --jsonl)
 drsh serve [reports/<run>/<run>.json]     # launch or audit runs in the browser
+drsh mcp                                  # serve research to an MCP client (Claude Desktop, Cursor, VS Code)
 drsh --resume reports/<run>.partial.json  # continue an interrupted run (or --resume-latest)
 drsh view reports/<run>/<run>.json        # print a saved report, offline (also --latest)
 drsh audit reports/<run>/<run>.json       # inspect fact-check claims and quotes, offline
@@ -292,6 +293,24 @@ npx skills add juanhuttemann/deep-research
 ```
 
 Or copy `skills/deep-research/` into the agent's skills directory.
+
+### MCP server
+
+`drsh mcp` gives any MCP client (Claude Desktop, Cursor, Windsurf, VS Code,
+Goose, Zed) tools to run fact-checked research, ask about finished runs and
+search their saved sources offline. Run `drsh setup` first, then add it to the
+client's configuration:
+
+```json
+{"mcpServers": {"drsh": {"command": "drsh", "args": ["mcp"]}}}
+```
+
+Runs go on in the background while the agent works, and are kept in
+`~/.deep-research/runs`. `--max-tokens` and `--max-cost-usd` cap what the
+agent can spend. The [usage reference](https://drsh.app/docs/usage/#mcp) lists
+the tools and other clients' setup.
+
+### Pi
 
 [Pi](https://pi.dev) has a native extension with live progress, plan review
 and follow-up questions in Pi's own dialogs. By default it uses the model you

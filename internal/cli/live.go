@@ -58,7 +58,7 @@ func teeLive(cmd *cobra.Command) *liveTee {
 	jsonl, _ := flags.GetBool("jsonl")
 	clarifyOnly, _ := flags.GetBool("clarify-only")
 	planOnly, _ := flags.GetBool("plan-only")
-	if !jsonl || clarifyOnly || planOnly || flags.Changed("refine") || flags.Changed("replay") || servedRun(cmd) {
+	if !jsonl || clarifyOnly || planOnly || flags.Changed("refine") || flags.Changed("replay") || servedRun(cmd) && !isWatchable(cmd) {
 		return nil
 	}
 	t := &liveTee{Writer: cmd.OutOrStdout(), dir: liveDir}
@@ -66,7 +66,16 @@ func teeLive(cmd *cobra.Command) *liveTee {
 	return t
 }
 
-// servedRun is whether cmd is a run drsh serve executes in-process.
+// watchable is the context key of an in-process run that no page shows: one
+// drsh mcp started, which drsh serve is to watch as it does a harness's.
+type watchable struct{}
+
+func isWatchable(cmd *cobra.Command) bool {
+	on, _ := cmd.Context().Value(watchable{}).(bool)
+	return on
+}
+
+// servedRun is whether cmd is a run drsh serve or drsh mcp executes in-process.
 func servedRun(cmd *cobra.Command) bool {
 	ctx := cmd.Context()
 	if ctx == nil {

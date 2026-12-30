@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math"
 	"sync/atomic"
+
+	"github.com/microsoft/agent-framework-go/agent"
 )
 
 // Pricing is what the configured model costs, in US dollars per million
@@ -218,13 +220,16 @@ func (a *impl) pricingFor(viaAPI bool) Pricing {
 // the billed amount where the provider gives one. 0 is a free call, or one
 // it could not price.
 func harnessCost(raw any) float64 {
-	var usage struct {
-		Cost float64 `json:"cost"`
+	var total float64
+	for _, u := range rawUsages(raw) {
+		var usage struct {
+			Cost float64 `json:"cost"`
+		}
+		if json.Unmarshal([]byte(u), &usage) == nil {
+			total += usage.Cost
+		}
 	}
-	if json.Unmarshal([]byte(rawUsage(raw)), &usage) != nil {
-		return 0
-	}
-	return usage.Cost
+	return total
 }
 
 // price adds usd, an attempt's cost, to the run's, and returns it; zero
@@ -281,4 +286,15 @@ func (a *impl) overBudget() error {
 		return nil
 	}
 	return a.Spending().Exceeded()
+}
+
+// overBudgetWith is overBudget in the middle of an attempt, with what it has
+// used so far, resp, which is counted only when the attempt ends.
+func (a *impl) overBudgetWith(ctx context.Context, resp *agent.Response) error {
+	via, _ := ctx.Value(viaAPIKey{}).(*atomic.Bool)
+	tokens, usd := a.usageOf(ctx, resp, via != nil && via.Load())
+	s := a.Spending()
+	s.Tokens += tokens
+	s.CostUSD += max(usd, 0)
+	return s.Exceeded()
 }

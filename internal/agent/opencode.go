@@ -25,20 +25,39 @@ func openCodeGo(base string) bool {
 // openCodeCost is the balance charge a Go answer reports. The plan's list
 // cost and allowance measure quota, not money charged.
 // See https://opencode.ai/docs/console/api/inference#cost.
-func openCodeCost(raw any) float64 { return balanceCost(rawUsage(raw)) }
-
-// rawUsage is the native completion usage retained by the agent framework,
-// as JSON, "" for none. Streams carry it in their final usage chunk.
-func rawUsage(raw any) string {
-	if chunks, ok := raw.([]any); ok {
-		for i := len(chunks) - 1; i >= 0; i-- {
-			if usage := completionUsage(chunks[i]); usage != "" {
-				return usage
-			}
-		}
-		return ""
+func openCodeCost(raw any) float64 {
+	var total float64
+	for _, u := range rawUsages(raw) {
+		total += balanceCost(u)
 	}
-	return completionUsage(raw)
+	return total
+}
+
+// rawUsages is the native usage of each completion the agent framework
+// retained, as JSON: an answer that called tools is several. A stream carries
+// its own in its final usage chunk.
+func rawUsages(raw any) []string {
+	parts, ok := raw.([]any)
+	if !ok {
+		parts = []any{raw}
+	}
+	var out []string
+	at := map[string]int{} // a stream's completion ID, to its place in out
+	for _, part := range parts {
+		usage := completionUsage(part)
+		if usage == "" {
+			continue
+		}
+		if chunk, ok := part.(openai.ChatCompletionChunk); ok {
+			if i, seen := at[chunk.ID]; seen {
+				out[i] = usage
+				continue
+			}
+			at[chunk.ID] = len(out)
+		}
+		out = append(out, usage)
+	}
+	return out
 }
 
 func completionUsage(raw any) string {

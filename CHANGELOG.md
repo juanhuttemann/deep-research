@@ -5,6 +5,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `drsh mcp` is an MCP server on stdin and stdout, for Claude Desktop, Cursor, VS Code and other MCP clients. Its tools start, follow, cancel, resume, list and read fact-checked runs, ask about a finished one, and search saved sources (`research_start`, `research_status`, `research_result`, `research_cancel`, `research_list`, `research_ask`, `kb_search`, `kb_show`).
+- `drsh mcp` keeps its runs in `~/.deep-research/runs` unless `--reports` names another folder. Its `--max-tokens` and `--max-cost-usd`, or the configured caps, hold each run and all the questions about one run, and a tool call can only lower them.
+
 ## [0.98.0] - 2026-12-30
 
 - `models.<phase>` in `config.yaml` (`DEEP_RESEARCH_MODEL_<PHASE>`) gives a phase such as `plan`, `fact_check` or `summarize` a model of its own, as `provider` or `provider:model`. If it fails, the phase goes on to the `model_fallback` backups, never to the main model.

@@ -1243,6 +1243,9 @@ func (a *impl) beginAttempt(ctx context.Context, triedTargets map[int]bool, last
 
 func (a *impl) failoverAfterAttempt(ctx context.Context, call string, ma *modelAttempt, att *freeAttempt,
 	triedTargets map[int]bool, err error, freeFailovers *int, budget *time.Duration, t *tries) bool {
+	if errors.Is(err, ErrBudgetExceeded) {
+		return false // another model would spend past the cap too
+	}
 	if a.switchFreeModel(ctx, call, att, err, freeFailovers, t) {
 		return true
 	}
@@ -1697,7 +1700,7 @@ func (a *impl) attemptWhole(ctx context.Context, ag *agent.Agent, prompt string,
 	} else {
 		stream = ag.RunText(callCtx, prompt, opts...)
 	}
-	out, err := collectResponse(stream, nil)
+	out, err := a.collectWhole(ctx, stream)
 	if err == nil {
 		a.hear(ctx, heard)
 	}
@@ -2313,6 +2316,40 @@ func collectResponse(stream agent.ResponseStream, progress func(string)) (*agent
 	return &resp, nil
 }
 
+// collectWhole collects an unstreamed attempt. One about a finished run is a
+// model request for each round of tools, and under a cap (Chat.SetBudget) each
+// is held to it: a cap checked before the attempt alone let forty rounds go
+// past it. The stream is pulled, so to stop reading at a round's results is to
+// never send the next request.
+func (a *impl) collectWhole(ctx context.Context, stream agent.ResponseStream) (*agent.Response, error) {
+	if a.budget == (Budget{}) || ctx.Value(replyKey{}) == nil {
+		return collectResponse(stream, nil)
+	}
+	var resp agent.Response
+	for update, err := range stream {
+		if err != nil {
+			// With what the rounds before it used, which counts toward the cap.
+			return &resp, err
+		}
+		resp.Update(update)
+		if !hasToolResult(update) {
+			continue
+		}
+		if err := a.overBudgetWith(ctx, &resp); err != nil {
+			return &resp, err
+		}
+	}
+	resp.Coalesce()
+	return &resp, nil
+}
+
+func hasToolResult(u *agent.ResponseUpdate) bool {
+	return u != nil && slices.ContainsFunc(u.Contents, func(c message.Content) bool {
+		_, ok := c.(*message.FunctionResultContent)
+		return ok
+	})
+}
+
 // replyKey marks a call whose answer is the model's reply after its tool
 // calls, not every word it wrote on the way.
 type replyKey struct{}
@@ -2380,30 +2417,35 @@ func (p *partialText) add(messages int, s string) string {
 // attempt (activePricing), a harness's reported cost or Go's reported
 // balance charge.
 func (a *impl) addUsage(ctx context.Context, resp *agent.Response, viaAPI bool) float64 {
-	u := resp.Usage()
-	n := u.TotalTokenCount
-	if n == 0 {
-		// Some OpenAI-compatible backends omit total_tokens but still send the
-		// two halves.
-		n = u.InputTokenCount + u.OutputTokenCount
-	}
+	n, usd := a.usageOf(ctx, resp, viaAPI)
 	// Parallel calls end together: the totals go out in the order they were
 	// reached, or a view's count went back.
 	a.usageMu.Lock()
 	defer a.usageMu.Unlock()
-	usd := a.activePricing(ctx, viaAPI).cost(u.InputTokenCount, u.OutputTokenCount)
-	switch {
-	case a.harnessCosts && onPrimary(ctx):
-		usd = harnessCost(resp.RawRepresentation)
-	case openCodeGo(a.activeBaseURL(ctx)):
-		usd = openCodeCost(resp.RawRepresentation)
-	}
 	cost := a.price(usd)
 	total := a.tokens.Add(n)
 	if (n > 0 || cost > 0) && a.usagef != nil {
 		a.usagef(int(total))
 	}
 	return cost
+}
+
+// usageOf is the tokens resp used and what they cost.
+func (a *impl) usageOf(ctx context.Context, resp *agent.Response, viaAPI bool) (tokens int64, usd float64) {
+	u := resp.Usage()
+	tokens = u.TotalTokenCount
+	if tokens == 0 {
+		// Some OpenAI-compatible backends omit total_tokens but still send the
+		// two halves.
+		tokens = u.InputTokenCount + u.OutputTokenCount
+	}
+	switch {
+	case a.harnessCosts && onPrimary(ctx):
+		return tokens, harnessCost(resp.RawRepresentation)
+	case openCodeGo(a.activeBaseURL(ctx)):
+		return tokens, openCodeCost(resp.RawRepresentation)
+	}
+	return tokens, a.activePricing(ctx, viaAPI).cost(u.InputTokenCount, u.OutputTokenCount)
 }
 
 // ModelInfo names the configured model and the provider's host. The host is

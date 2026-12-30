@@ -1,7 +1,7 @@
 # Usage
 
 `drsh -p "question"` runs a research; a bare `drsh` on a terminal asks for
-the question ([below](#a-bare-drsh)). `setup`, `serve`, `demo`, `view`, `ask`,
+the question ([below](#a-bare-drsh)). `setup`, `serve`, `mcp`, `demo`, `view`, `ask`,
 `reshape`, `export`, `audit`, `list`, `delete`, `kb`, `init`, `login`, `model`,
 `logout`, `settings`, `config`, `doctor` and `update` are subcommands of the
 same binary (`make build`).
@@ -781,7 +781,8 @@ With `live_runs: true` ([configuration](configuration.md#configyaml-keys)),
 a research run started with `--jsonl` outside the page (the Claude Code
 skill, the Pi extension, a script) also copies its events to
 `~/.deep-research/live/<id>.jsonl`, with a manifest `<id>.json` naming its
-question and reports folder; its stdout is unchanged. `--clarify-only`,
+question and reports folder; its stdout is unchanged. The runs of
+[`drsh mcp`](#mcp) are copied too. `--clarify-only`,
 `--plan-only`, `--refine`, replays, `reshape` and the page's own runs are
 not copied. A run holds `<id>.lock` while it runs; files of runs that ended
 over 24 hours ago are deleted by the next run.
@@ -813,6 +814,73 @@ browser for the newest run writing to that folder, and answers
 `{"url": "…", "opened": true}`; `opened` is `false` where there is no browser
 to open. It opens it under `--no-open` too, which is about the start of
 `drsh serve`. A folder with no run in the live folder is a 404.
+
+## `mcp`
+
+```bash
+drsh mcp                              # started by an MCP client, not by hand
+drsh mcp --reports ~/research --max-cost-usd 0.5
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--reports DIR` | `~/.deep-research/runs` | where runs are written, and the only folder the tools read. Not `reports`, as the client chooses the working directory |
+| `--max-tokens N` | `max_tokens` from the config | cap each run, and all the questions about one run |
+| `--max-cost-usd N` | `max_cost_usd` from the config | the same in US dollars |
+
+Serves the [Model Context Protocol](https://modelcontextprotocol.io) on stdin
+and stdout, so an agent or desktop app can research and read saved runs
+through tools. Set drsh up first (`drsh setup`), then add it to the client.
+Most take this form (Claude Desktop's `claude_desktop_config.json`, Cursor's
+`mcp.json`):
+
+```json
+{"mcpServers": {"drsh": {"command": "drsh", "args": ["mcp"]}}}
+```
+
+VS Code's `.vscode/mcp.json` calls the outer key `servers`, and Zed's
+`settings.json` `context_servers`. In Claude Code, run
+`claude mcp add drsh -- drsh mcp`. A desktop app may not have your shell's
+`PATH`: give `command` the full path of the binary if it does not start.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `research_start` | `question` or `resume`; `domains`, `max_tokens`, `max_cost_usd` and the run settings | starts a run and returns its `id` at once |
+| `research_status` | `id` | status, phase, sub-topics, sources, tokens and estimated cost |
+| `research_result` | `id` | the answer, confidence, blocked statements with the reason, citations, file paths and the whole Markdown report |
+| `research_cancel` | `id` | cancels a run this server started, and keeps its checkpoint |
+| `research_list` | `limit` (20) | this server's runs, then the finished and stopped ones in the folder, newest first |
+| `research_ask` | `id`, `question`, `max_tokens`, `max_cost_usd` | answers from the run's report and saved pages, as [`drsh ask`](#ask) does |
+| `kb_search` | `query`, `limit` (10), `domains`, `cited`, `full_text`, `since`, `until` | `drsh kb search --json` |
+| `kb_show` | `id` | `drsh kb show --json` |
+
+The run settings are those of the [flags](#flags): `mode`, `topics`,
+`sources`, `follow_ups` (`on` or `off`), `format`, `words`, `pages`, `tables`,
+`images`, `concurrency` and `effort`. No clarifying questions are asked, and
+the plan is not reviewed.
+
+**Runs.** One runs at a time; another `research_start` is refused until it
+ends. The other tools answer meanwhile. When the client disconnects, the run
+is cancelled and its checkpoint kept. `resume` goes on from a stopped run and
+takes only the caps beside it. An `id` is the one `research_start` gave or one
+from `research_list`, never a path. Those of `research_start` last as long as
+the server; `run_id` and `resume_id` name the files the run left, on a later
+server too.
+
+**Caps.** A call's `max_tokens` or `max_cost_usd` can only lower the server's:
+a higher one is refused. The server's caps also hold all the questions about
+one run together, for as long as the server is up. They are checked before
+each model request, so the request that crosses one finishes, and a question
+stopped before its answer is an error that says what it used. With no caps
+configured or given, nothing is capped. `cost_note` says when a dollar cap
+cannot be enforced ([Spending caps](#spending-caps)).
+
+**Questions.** `research_ask` cannot edit the report. Its questions and
+answers are saved with the run, where `drsh ask` and `drsh serve` show them.
+They are not fact-checked.
+
+To watch its runs in the browser, set `live_runs: true` and run `drsh serve`
+([how](#watching-runs-started-elsewhere)).
 
 ## `demo`
 

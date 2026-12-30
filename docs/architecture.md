@@ -229,7 +229,10 @@ as `usage.cost`, which replaces the catalog price for calls it answers.
 `max_tokens` and `max_cost_usd` are checked before every attempt, retries
 included, and again once the rate limiter admits it. Usage is known only when
 a call ends, so the call that crosses the cap finishes. The Driver then
-delivers what the run gathered. Questions about a finished run are not capped.
+delivers what the run gathered. Questions about a finished run are not capped,
+except through `drsh mcp`, where an agent asks them (`Chat.SetBudget`): there
+the cap is also checked between the requests of the tool loop, which are all
+one attempt (`collectWhole`).
 
 A run made in steps (clarify, plan, then run) counts as one. Each step hands
 its recorded cost to the next. A cost cap that cannot be enforced, because the
@@ -301,6 +304,9 @@ model call.
 `reports/<name>/<name>.json`, and every other file of the run goes beside it.
 Runs from before that layout stay flat, and everything that reads a run
 accepts both. Questions and answers are appended to `<name>.chat.jsonl`.
+
+**From an agent.** `research_ask` of `drsh mcp` is the same conversation with
+the source tools alone (`talk.readOnly`): the editor's are not given to it.
 
 **Several processes share these files.** The terminal and `drsh serve` may
 have the same run open, so saves, chat turns and deletes take file locks. No
@@ -395,6 +401,13 @@ the search builds one in memory. Nothing it finds enters a new run's prompts.
 needs something it lacks, that belongs in the event stream or the `.json`, not
 in a special case in the Driver. The page is plain HTML, CSS and scripts with
 no build step. The scripts load in order and share their top-level names.
+
+**`drsh mcp`** (`internal/cli/mcp*.go`) launches a run as the serve page does,
+through `webRun`, and learns how it goes from the run's `--jsonl` events. The
+run's context is the server's, not the call's that started it. Its settings
+are generated from `ui.Settings`. A run is found by comparing an ID with the
+runs in the reports folder, so a client never names a path. stdout carries the
+protocol alone: anything else a command says there breaks the client.
 
 **`integrations/pi`** imports nothing from this module. It knows drsh only
 through the command line, the `--jsonl` events, the `.json` file and
