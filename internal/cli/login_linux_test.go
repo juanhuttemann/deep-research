@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/juanhuttemann/deep-research/internal/auth"
+	"github.com/juanhuttemann/deep-research/internal/catalog"
 	"github.com/juanhuttemann/deep-research/internal/setup"
 )
 
@@ -92,4 +93,22 @@ func TestPickerKeepModel(t *testing.T) {
 			t.Errorf("selection = %+v, want the pick", sel)
 		}
 	})
+}
+
+// The picker saves on the same path as a scripted login: a key it asked for
+// does not take the place of one a model_fallback backup uses.
+func TestPickerKeepModelLeavesABackupItsKey(t *testing.T) {
+	dir, base := loginEnv(t, "sk-good")
+	ollamaAt(t, base) // the picker's Ollama; the backup's stays at its own address
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "ollama:demo")
+	storeKeyAt(t, dir, "ollama", "sk-backup", catalog.OllamaBaseURL)
+	before := authJSON(t, dir)
+	typeInPicker(t, "ollama", "enter", "sk-good", "enter", "enter")
+	_, err := loginOnTerminal(t, "--new-key", "--keep-model")
+	if err == nil || !strings.Contains(err.Error(), "the model_fallback backup ollama needs") {
+		t.Errorf("err = %v, want it refused for the backup", err)
+	}
+	if after := authJSON(t, dir); !bytes.Equal(after, before) {
+		t.Errorf("auth.json = %s, want %s", after, before)
+	}
 }

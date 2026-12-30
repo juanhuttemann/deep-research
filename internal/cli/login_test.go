@@ -936,6 +936,96 @@ func TestKeepModelLeavesAnOverriddenSelectionItsKey(t *testing.T) {
 	}
 }
 
+// storeKeyAt stores key in dir for provider at base.
+func storeKeyAt(t *testing.T, dir, provider, key, base string) {
+	t.Helper()
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set(provider, auth.Credential{Key: key, BaseURL: base}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestKeepModelLeavesABackupItsKey: only the keys of the model in use and the
+// saved selection were kept, so a key for another Ollama address took the one
+// a model_fallback backup used, and runs called the backup with none.
+func TestKeepModelLeavesABackupItsKey(t *testing.T) {
+	inYAML := func(list string) func(*testing.T, string) {
+		return func(t *testing.T, dir string) {
+			writeSetupFile(t, dir, "config.yaml", "model_fallback: "+list+"\n")
+		}
+	}
+	inEnv := func(list string) func(*testing.T, string) {
+		return func(t *testing.T, _ string) { t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", list) }
+	}
+	for _, tc := range []struct {
+		name, provider, home string // home is the address the backup is called at
+		choose               func(t *testing.T, dir string)
+		backup               string // the backup that needs the key; "" for none
+		loads                bool   // whether the configuration loads with its keys
+	}{
+		{"config.yaml", "ollama", catalog.OllamaBaseURL, inYAML("ollama:demo"), "ollama", true},
+		{"environment", "ollama", catalog.OllamaBaseURL, inEnv("ollama:demo"), "ollama", true},
+		{"another backup's key missing", "ollama", catalog.OllamaBaseURL, inEnv("nvidia,ollama:demo"), "ollama", false},
+		{"a custom key at the backup's address", "custom", catalog.NvidiaBaseURL, inEnv("nvidia"), "nvidia", true},
+		{"no backup uses it", "ollama", catalog.OllamaBaseURL, inEnv("off"), "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, other := loginEnv(t, "sk-good")
+			t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "")
+			t.Setenv("OPENAI_API_KEY", "sk-primary")
+			storeKeyAt(t, dir, tc.provider, "sk-backup", tc.home)
+			tc.choose(t, dir)
+			before := authJSON(t, dir)
+			out, err := runLoginCLI(t, "sk-good", "login", "--provider", tc.provider, "--base-url", other, "--model", "qwen", "--key-stdin", "--keep-model")
+			if tc.backup == "" {
+				if err != nil || storedKey(t, dir, tc.provider) != "sk-good" {
+					t.Errorf("a key nothing uses: %v\n%s", err, out)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "nothing saved") || !strings.Contains(err.Error(), "the model_fallback backup "+tc.backup+" needs") {
+				t.Errorf("err = %v, want it refused for the backup\n%s", err, out)
+			}
+			if after := authJSON(t, dir); !bytes.Equal(after, before) {
+				t.Errorf("auth.json = %s, want %s", after, before)
+			}
+			cfg, err := config.Load()
+			if !tc.loads {
+				if err == nil {
+					t.Error("the configuration loads, so the load without keys was not tested")
+				}
+				return
+			}
+			if err != nil || len(cfg.ModelFallbacks) != 1 || cfg.ModelFallbacks[0].APIKey != "sk-backup" {
+				t.Errorf("backups = %+v, %v, want the stored key", cfg.ModelFallbacks, err)
+			}
+		})
+	}
+}
+
+// TestKeepModelRotatesABackupsKey: a new key for the backup's own address
+// replaces the old one; that is how a rejected key is repaired.
+func TestKeepModelRotatesABackupsKey(t *testing.T) {
+	dir, _ := loginEnv(t, "")
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "ollama:demo")
+	storeKeyAt(t, dir, "ollama", "sk-old", catalog.OllamaBaseURL)
+	st, err := loadLoginState(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := setup.Result{Key: "sk-new", Selection: auth.Selection{Provider: "ollama", Transport: catalog.TransportOpenAI,
+		BaseURL: catalog.OllamaBaseURL + "/", Model: "demo"}}
+	if err := saveKeyOnly(io.Discard, io.Discard, st, res); err != nil {
+		t.Fatal(err)
+	}
+	if k := storedKey(t, dir, "ollama"); k != "sk-new" {
+		t.Errorf("stored %q, want the new key", k)
+	}
+}
+
 // authJSON is auth.json as it is on disk.
 func authJSON(t *testing.T, dir string) []byte {
 	t.Helper()

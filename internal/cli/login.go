@@ -372,8 +372,9 @@ func saveKeyOnly(out, errOut io.Writer, st loginState, res setup.Result) error {
 // keptModelKey refuses a key for sel that would replace one still needed:
 // auth.json holds one key per provider, so a second custom or Ollama address
 // takes the first one's place. Needed are the key of the endpoint a run uses
-// now, which the environment or config.yaml may name with nothing saved, and
-// the saved selection's, which an override only hides.
+// now, which the environment or config.yaml may name with nothing saved, the
+// saved selection's, which an override only hides, and each model_fallback
+// backup's, which a run loses without a word when it is Ollama's.
 func keptModelKey(st loginState, sel auth.Selection) error {
 	old, ok := st.store.Get(sel.Provider)
 	if !ok || auth.SameEndpoint(old.BaseURL, sel.BaseURL) {
@@ -390,12 +391,17 @@ func keptModelKey(st loginState, sel auth.Selection) error {
 			" as the configuration does not load: %w", sel.Provider, shownURL(old.BaseURL), err)
 	}
 	_, inUse := runModel(cfg)
-	for _, kept := range []struct{ base, by string }{
-		{inUse, "the model runs use now"},
-		{st.current.BaseURL, "the saved model selection"},
-	} {
-		// The provider a run prefers when two hold a key for the address.
-		if _, from, ok := st.store.CredentialFor(kept.base, st.current.Provider); ok && from == sel.Provider {
+	// provider is the one a run prefers when two hold a key for the address.
+	type keptKey struct{ base, provider, by string }
+	needed := []keptKey{
+		{inUse, st.current.Provider, "the model runs use now"},
+		{st.current.BaseURL, st.current.Provider, "the saved model selection"},
+	}
+	for _, fb := range cfg.ModelFallbacks {
+		needed = append(needed, keptKey{fb.BaseURL, fb.Provider, "the model_fallback backup " + fb.Provider})
+	}
+	for _, kept := range needed {
+		if _, from, ok := st.store.CredentialFor(kept.base, kept.provider); ok && from == sel.Provider {
 			return fmt.Errorf("nothing saved: %s keeps one key, and %s needs the one for %s;"+
 				" without --keep-model, login replaces that key and selects %s", sel.Provider, kept.by, shownURL(kept.base), shownURL(sel.BaseURL))
 		}

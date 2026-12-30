@@ -1307,7 +1307,7 @@ echo "$KEY" | drsh login --provider nvidia --key-stdin --keep-model   # a model_
 | `--model` | model ID; with `--keep-model` it is only used to check the key, and may be left out for a provider that has a default model |
 | `--base-url` | endpoint for `--provider custom`, or for `ollama` when it is not at `http://localhost:11434/v1`; refused for any other provider, whose endpoint is fixed |
 | `--key-stdin` | read the key from stdin; without it the stored or environment key is used, and `ollama` needs none |
-| `--keep-model` | check and store the key without changing the selected model, for a [`model_fallback`](configuration.md#falling-back-to-another-model-provider) backup. Each provider keeps one key, so one for another `custom` or `ollama` address is refused when it would replace the key of the endpoint runs use now, whether the environment, the saved selection or `config.yaml` names it, or the key of a saved selection the environment overrides |
+| `--keep-model` | check and store the key without changing the selected model, for a [`model_fallback`](configuration.md#falling-back-to-another-model-provider) backup. Each provider keeps one key, so one for another `custom` or `ollama` address is refused when it would replace the key of the endpoint runs use now, whether the environment, the saved selection or `config.yaml` names it, the key of a saved selection the environment overrides, or the key a configured `model_fallback` backup uses |
 
 Where the files go: [configuration.md](configuration.md#stored-keys-drsh-login).
 
