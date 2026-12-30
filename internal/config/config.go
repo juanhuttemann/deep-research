@@ -84,6 +84,9 @@ type Config struct {
 	// config.yaml name, before `drsh login`'s choice. See
 	// FallbackKey.
 	fallback map[string]fallbackKey
+	// customBase is the address the stored custom key was entered for, ""
+	// for none. See backupProviders.
+	customBase string
 	// serviceFallback is each search service's key from the environment or
 	// config.yaml, before a stored one replaced it: what a service falls back
 	// to when setup points it at an address its stored key is not for.
@@ -555,6 +558,9 @@ const catalogClaudeSubscription = "claude-subscription"
 // catalogOllama is catalog.Ollama, for the same reason.
 const catalogOllama = "ollama"
 
+// catalogCustom is catalog.Custom, for the same reason.
+const catalogCustom = "custom"
+
 // AuthDir is the config directory, where `drsh login` keeps auth.json and
 // model.json too: DEEP_RESEARCH_CONFIG_DIR when set, else the per-user one.
 // Never the project's config/ directory, which sits in a checkout.
@@ -784,6 +790,9 @@ func applyLogin(cfg *Config, v *viper.Viper, keys storedKeys) error {
 	cfg.degoog.Env.Home = store.FallbackHome(ServiceDegoog, auth.FromEnv)
 	cfg.degoog.Config.Home = store.FallbackHome(ServiceDegoog, auth.FromConfig)
 	cfg.DegoogAPIKey = cfg.degoog.At(cfg.DegoogURL)
+	if c, ok := store.Get(catalogCustom); ok {
+		cfg.customBase = c.BaseURL
+	}
 	switch keys {
 	case noFallbacks:
 		return nil

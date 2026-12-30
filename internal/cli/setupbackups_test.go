@@ -3,8 +3,11 @@ package cli
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -553,5 +556,165 @@ func TestSetupModelSummaryNamesTheBackups(t *testing.T) {
 				t.Error("a backup's key command ran")
 			}
 		})
+	}
+}
+
+func storeKeyIn(t *testing.T, dir, provider, key, base string) {
+	t.Helper()
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set(provider, auth.Credential{Key: key, BaseURL: base}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// keyCommand is a stored key that prints k and leaves the file ran, in the
+// shell that runs it on this system.
+func keyCommand(ran string) string {
+	if runtime.GOOS == "windows" {
+		return "!echo x>>" + ran + "& echo k"
+	}
+	return "!echo x >> '" + ran + "'; echo k"
+}
+
+func openedProvider(opts *setup.BackupOptions, id string) (setup.BackupProvider, bool) {
+	i := slices.IndexFunc(opts.Providers, func(p setup.BackupProvider) bool { return p.ID == id })
+	if i < 0 {
+		return setup.BackupProvider{}, false
+	}
+	return opts.Providers[i], true
+}
+
+func TestSetupModelSavesANonDefaultBackupModel(t *testing.T) {
+	dir := fallbackEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "")
+	opened := answerBackups(t, "nvidia:vendor/typed", "google-ai-studio")
+	st, d := draftBackups(t, pickedOpenRouter)
+	if p, ok := openedProvider(opened, catalog.NvidiaID); !ok || p.Add || p.List != nil || len(p.Models) < 2 {
+		t.Errorf("NVIDIA's models = %+v, %v", p, ok)
+	}
+	if _, ok := openedProvider(opened, "openai"); ok {
+		t.Error("a provider without a key can be opened")
+	}
+	if err := saveSetup(&bytes.Buffer{}, st, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := readConfig(t, dir); got != "model_fallback: \"nvidia:vendor/typed,google-ai-studio\"\n" {
+		t.Errorf("config.yaml = %q", got)
+	}
+}
+
+// TestCustomEndpointAsABackup: its models are listed with its key, whose
+// command runs only then.
+func TestCustomEndpointAsABackup(t *testing.T) {
+	dir := fallbackEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "")
+	opened := answerBackups(t)
+	draftBackups(t, pickedOpenRouter)
+	if _, ok := openedProvider(opened, catalog.Custom); ok {
+		t.Error("a custom endpoint nobody set up is offered")
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer k" {
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"served"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	ran := filepath.Join(t.TempDir(), "ran")
+	storeKeyIn(t, dir, catalog.Custom, keyCommand(ran), srv.URL+"/v1")
+	opened = answerBackups(t, "custom:served", "nvidia")
+	st, d := draftBackups(t, pickedOpenRouter)
+	p, ok := openedProvider(opened, catalog.Custom)
+	if !ok || !p.Add || p.Detail != srv.URL+"/v1" || p.Mark != setup.MarkStored {
+		t.Fatalf("custom endpoint = %+v, %v", p, ok)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the key's command ran before the models were opened")
+	}
+	if ids, err := p.List(context.Background()); err != nil || !slices.Equal(ids, []string{"served"}) {
+		t.Errorf("models = %q, %v", ids, err)
+	}
+	if _, err := os.Stat(ran); err != nil {
+		t.Errorf("the key's command left no file, so its absence showed nothing: %v", err)
+	}
+	if err := saveSetup(&bytes.Buffer{}, st, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := readConfig(t, dir); got != "model_fallback: \"custom:served,nvidia\"\n" {
+		t.Errorf("config.yaml = %q", got)
+	}
+}
+
+// TestCustomBackupBehindACustomModel: on the same server only the model itself
+// is refused; behind another endpoint typed now, the backup is there too.
+func TestCustomBackupBehindACustomModel(t *testing.T) {
+	dir := fallbackEnv(t)
+	const base = "http://old.invalid/v1"
+	storeKeyIn(t, dir, catalog.Custom, "k", base)
+	opened := answerBackups(t)
+	draftBackups(t, pickedModel(catalog.Custom, base, "served"))
+	if err := opened.Check([]string{"custom:served"}); err == nil {
+		t.Error("the picked model is taken as its own backup")
+	}
+	if err := opened.Check([]string{"custom:other"}); err != nil {
+		t.Errorf("another model there is refused: %v", err)
+	}
+	res := pickedModel(catalog.Custom, "http://new.invalid/v1", "m")
+	res.Key = "typed"
+	opened = answerBackups(t)
+	draftBackups(t, res)
+	if p, _ := openedProvider(opened, catalog.Custom); p.Detail != "http://new.invalid/v1" {
+		t.Errorf("custom endpoint after the new key = %q", p.Detail)
+	}
+}
+
+// TestProviderOfTheNewModelOffersItsOthers: with its default model picked as
+// the main one, a provider had no row, and none of its models could be chosen.
+func TestProviderOfTheNewModelOffersItsOthers(t *testing.T) {
+	dir := fallbackEnv(t)
+	writeSetupFile(t, dir, "config.yaml", "")
+	const primary = "nvidia:z-ai/glm-5.3-flash"
+	res := pickedModel(catalog.NvidiaID, catalog.NvidiaBaseURL, "z-ai/glm-5.3-flash")
+	opened := answerBackups(t, "nvidia:vendor/other")
+	st, d := draftBackups(t, res)
+	if p, ok := openedProvider(opened, catalog.NvidiaID); !ok || !p.Add || slices.Contains(rowEntries(opened), "nvidia") {
+		t.Errorf("NVIDIA = %+v, %v, rows %q", p, ok, rowEntries(opened))
+	}
+	if p, _ := openedProvider(opened, catalog.GoogleAIStudioID); p.Add {
+		t.Error("a provider with a row has a second one")
+	}
+	if err := opened.Check([]string{primary}); err == nil {
+		t.Error("the picked model is taken as its own backup")
+	}
+	if err := saveSetup(&bytes.Buffer{}, st, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := readConfig(t, dir); got != "model_fallback: \"nvidia:vendor/other\"\n" {
+		t.Errorf("config.yaml = %q", got)
+	}
+}
+
+// TestBackupsStepRunsNoKeyCommand: a saved custom backup is shown and kept
+// without its key.
+func TestBackupsStepRunsNoKeyCommand(t *testing.T) {
+	dir := fallbackEnv(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	storeKeyIn(t, dir, catalog.Custom, keyCommand(ran), "http://old.invalid/v1")
+	writeSetupFile(t, dir, "config.yaml", "model_fallback: custom:served\n")
+	opened := answerBackups(t, "custom:served")
+	b, ok, err := collectBackups(context.Background(), setupDraft{asked: sections{model: true}, model: pickedOpenRouter})
+	if err != nil || !ok || b.changed || !slices.Equal(opened.Chosen, []string{"custom:served"}) {
+		t.Errorf("backups = %+v, %v, %v; picked %q", b, ok, err, opened.Chosen)
+	}
+	if err := opened.Check(opened.Chosen); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the step ran the key's command")
 	}
 }

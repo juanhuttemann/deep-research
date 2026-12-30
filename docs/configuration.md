@@ -288,7 +288,7 @@ for a free key from <https://aistudio.google.com/apikey>, or scripted with
 `--keep-model` your primary model stays selected; without it, `drsh login`
 switches to the backup. A local `ollama:<model>` needs no key. Then
 `drsh setup model` lists the providers with a key after the model, to pick and
-order with Space. In a script, `drsh setup model --fallback nvidia,google-ai-studio`
+order with Space, and `m` there chooses another model of one. In a script, `drsh setup model --fallback nvidia,google-ai-studio`
 checks that each entry is valid and has a key, and writes the list to
 `config.yaml`; `--fallback off` turns backups off. Every key
 stays bound to its own endpoint and is never sent to another provider, and
@@ -306,6 +306,22 @@ and, on a local server, model before a run needs it
 `max_cost_usd` does not count calls answered by a backup with no known price,
 such as a local `ollama` model; it still counts those of a main model that has a
 price, and the run then names that backup before any call. Set `max_tokens` too, which counts both.
+
+#### A custom endpoint as a backup
+
+`custom:<model>` is a model on your own OpenAI-compatible server (vLLM, LM
+Studio, llama.cpp); the model is required. The entry holds no address: it is the
+one the `custom` key was stored for (an empty key for a server that takes none):
+
+```bash
+echo "" | drsh login --provider custom --base-url http://localhost:8000/v1 --model qwen --key-stdin --keep-model
+drsh setup model --fallback custom:qwen
+```
+
+With no `custom` key stored, it is the address of the key in the environment or
+`config.yaml` (`OPENAI_BASE_URL` with `OPENAI_API_KEY`), unless that is a catalog
+provider's. There is one `custom` key: storing one for another address, as
+picking another custom endpoint as the model does, moves the backup there too.
 
 ### Claude
 

@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- In the backups step of `drsh setup model`, `m` chooses another model of a provider, from its list or by typing the ID. It offered only each provider's default model, or the one in `config.yaml`.
+- `model_fallback` now takes `custom:<model>`, a model on the server your `custom` key was stored for, and `drsh setup model` offers it. Storing a `custom` key for another address moves the backup there.
 - After saving, `drsh setup model` lists the `model_fallback` backups under "A run now uses", in the order they are tried, or `none`. A list set in `DEEP_RESEARCH_MODEL_FALLBACK` is shown in place of the saved one.
 
 ## [0.96.0] - 2026-12-30

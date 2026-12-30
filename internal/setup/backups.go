@@ -7,21 +7,40 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/juanhuttemann/deep-research/internal/catalog"
 )
 
 // Backup is a row of the backups step: a provider, or one of its models, that
 // a run can try when the model's provider fails.
 type Backup struct {
-	Entry string // what is saved for it: provider or provider:model
-	Name  string
-	Model string
-	Mark  string // where its key comes from
+	Entry    string // what is saved for it: provider or provider:model
+	Provider string // the ID of its BackupProvider
+	Name     string
+	Model    string
+	Mark     string // where its key comes from
+}
+
+// BackupProvider is a provider whose models can be backups.
+type BackupProvider struct {
+	ID, Name string
+	// Detail and Mark are for its Add row.
+	Detail, Mark string
+	// Add gives it a row that adds one of its models: it has no default one,
+	// or no other row.
+	Add bool
+	// Models is what the catalog has for it, and List asks its server
+	// instead, nil for a provider that is not asked.
+	Models []catalog.Model
+	List   func(ctx context.Context) ([]string, error)
 }
 
 // BackupOptions configure the step that picks model_fallback.
 type BackupOptions struct {
-	Rows []Backup
+	Rows      []Backup
+	Providers []BackupProvider
 	// Chosen is the entries of Rows picked when the step opens, in the order
 	// they are tried.
 	Chosen []string
@@ -30,23 +49,23 @@ type BackupOptions struct {
 	// Check says why entries cannot be used, or nil. It asks nothing of the
 	// network.
 	Check func(entries []string) error
-	// ListOllama lists the local Ollama's models: Ollama has no default one.
-	ListOllama func(ctx context.Context) ([]string, error)
 }
 
 type bkStep int
 
 const (
-	bkList   bkStep = iota // the providers
-	bkLoad                 // listing Ollama's models
-	bkOllama               // Ollama's models, or one typed
+	bkList   bkStep = iota // the backups
+	bkLoad                 // listing a server's models
+	bkModels               // a provider's models
+	bkTyped                // a model ID the catalog does not list
 	bkDone
 )
 
-// The rows that are no backup; no provider is called either.
+// The rows that are no backup: no provider is called noBackup, or begins with
+// addRow.
 const (
-	noBackup  = "\x1fnone"
-	ollamaRow = "\x1follama"
+	noBackup = "\x1fnone"
+	addRow   = "\x1f+"
 )
 
 // BackupsModel is the Bubble Tea model of the backups step. Exported for
@@ -60,6 +79,11 @@ type BackupsModel struct {
 	err    error
 	quit   bool
 	width  int // the terminal's, 0 until it is known
+
+	provider BackupProvider // whose models are shown
+	row      string         // the row they were opened from
+	input    textinput.Model
+	asked    int // the requests for a server's models so far
 }
 
 // NewBackups returns the step on its first picked backup, or on "no fallback".
@@ -97,7 +121,11 @@ func (m BackupsModel) listStep(id string) BackupsModel {
 		}
 		items = append(items, item{id: r.Entry, title: box + " " + r.Name, detail: r.Model, mark: r.Mark})
 	}
-	items = append(items, item{id: ollamaRow, title: "[+] Ollama…", detail: "pick one of its local models", mark: MarkOllama})
+	for _, p := range m.opts.Providers {
+		if p.Add {
+			items = append(items, item{id: addRow + p.ID, title: "[+] " + p.Name + "…", detail: p.Detail, mark: p.Mark})
+		}
+	}
 	m.list = newList(items, "", false)
 	m.list.fixed = true
 	m.list.selectID(id)
@@ -114,15 +142,17 @@ func (m BackupsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		return m, nil
 	case modelsMsg:
-		if m.step != bkLoad { // Esc went back before it came
+		if m.step != bkLoad || msg.asked != m.asked { // Esc went back before it came
 			return m, nil
 		}
 		return m.gotModels(msg), nil
 	case tea.KeyPressMsg:
 		switch key := msg.String(); {
+		case key == "esc" && m.step == bkTyped:
+			return m.catalogStep(), nil
 		case key == "esc" && m.step != bkList:
 			m.err = nil
-			return m.listStep(ollamaRow), nil
+			return m.listStep(m.row), nil
 		case key == "ctrl+c" || key == "esc":
 			m.quit = true
 			return m, tea.Quit
@@ -131,8 +161,10 @@ func (m BackupsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m.step {
 	case bkList:
 		return m.updateList(msg)
-	case bkOllama:
-		return m.updateOllama(msg)
+	case bkModels:
+		return m.updateModels(msg)
+	case bkTyped:
+		return m.updateTyped(msg)
 	}
 	return m, nil
 }
@@ -147,6 +179,10 @@ func (m BackupsModel) updateList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.err = nil
 		it, _ := m.list.selected()
 		return m.toggle(it.id)
+	case "m":
+		m.err = nil
+		it, _ := m.list.selected()
+		return m.openModels(it.id)
 	case "enter":
 		if m.err = m.opts.Check(m.chosen); m.err != nil {
 			return m, nil
@@ -164,8 +200,8 @@ func (m BackupsModel) toggle(id string) (tea.Model, tea.Cmd) {
 	switch i := slices.Index(m.chosen, id); {
 	case id == noBackup:
 		m.chosen = nil
-	case id == ollamaRow:
-		return m.loadOllama()
+	case strings.HasPrefix(id, addRow):
+		return m.openModels(id)
 	case i >= 0:
 		m.chosen = slices.Delete(slices.Clone(m.chosen), i, i+1)
 	default:
@@ -177,57 +213,142 @@ func (m BackupsModel) toggle(id string) (tea.Model, tea.Cmd) {
 	return m.listStep(id), nil
 }
 
-func (m BackupsModel) loadOllama() (tea.Model, tea.Cmd) {
-	if m.opts.ListOllama == nil {
-		return m.gotModels(modelsMsg{}), nil
+// openModels shows the models of the provider of the row with id.
+func (m BackupsModel) openModels(id string) (tea.Model, tea.Cmd) {
+	provider, add := strings.CutPrefix(id, addRow)
+	if !add {
+		i := m.rowAt(id)
+		if i < 0 { // "no fallback"
+			return m, nil
+		}
+		// One without a key takes no model either.
+		if m.err = m.opts.Check([]string{id}); m.err != nil {
+			return m, nil
+		}
+		provider = m.opts.Rows[i].Provider
+	}
+	i := slices.IndexFunc(m.opts.Providers, func(p BackupProvider) bool { return p.ID == provider })
+	if i < 0 {
+		return m, nil
+	}
+	m.provider, m.row = m.opts.Providers[i], id
+	if m.provider.List == nil {
+		return m.catalogStep(), nil
 	}
 	m.step = bkLoad
-	list := m.opts.ListOllama
+	m.asked++
+	list, asked := m.provider.List, m.asked
 	return m, func() tea.Msg {
 		ids, err := list(context.Background())
-		return modelsMsg{ids: ids, err: err}
+		return modelsMsg{ids: ids, err: err, asked: asked}
 	}
+}
+
+func (m BackupsModel) rowAt(entry string) int {
+	return slices.IndexFunc(m.opts.Rows, func(r Backup) bool { return r.Entry == entry })
+}
+
+// catalogStep shows the models the catalog has, on the row's own.
+func (m BackupsModel) catalogStep() BackupsModel {
+	m.step, m.err = bkModels, nil
+	m.list = newList(catalogItems(m.provider.Models, false), "search "+m.provider.Name+"'s models", false)
+	return m.onRowModel()
 }
 
 func (m BackupsModel) gotModels(msg modelsMsg) BackupsModel {
-	items := make([]item, 0, len(msg.ids))
-	for _, id := range msg.ids {
-		items = append(items, item{id: id, title: id})
+	m.step, m.err = bkModels, msg.err
+	m.list = servedList(msg.ids)
+	return m.onRowModel()
+}
+
+func (m BackupsModel) onRowModel() BackupsModel {
+	if i := m.rowAt(m.row); i >= 0 {
+		m.list.selectID(m.opts.Rows[i].Model)
 	}
-	m.step, m.err = bkOllama, msg.err
-	m.list = newList(items, "search, or type a model ID", true)
 	return m
 }
 
-func (m BackupsModel) updateOllama(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m BackupsModel) updateModels(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !enter(msg) {
 		var cmd tea.Cmd
 		m.list, cmd = m.list.update(msg)
 		return m, cmd
 	}
 	it, ok := m.list.selected()
-	if !ok {
+	switch {
+	case !ok:
 		return m, nil
+	case it.id == otherModel:
+		m.step, m.err, m.input = bkTyped, nil, newInput()
+		m.input.Prompt, m.input.Placeholder = "model ID: ", "as the provider names it"
+		m.input.SetWidth(inputWidth)
+		return m, m.input.Focus()
 	}
-	entry := "ollama:" + it.id
+	return m.modelPicked(it.id), nil
+}
+
+func (m BackupsModel) updateTyped(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if !enter(msg) {
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return m, cmd
+	}
+	if v := strings.TrimSpace(m.input.Value()); v != "" {
+		return m.modelPicked(v), nil
+	}
+	return m, nil
+}
+
+// modelPicked puts the provider's model id on the row its models were opened
+// from, or on a new one. A picked row keeps its place in the order.
+func (m BackupsModel) modelPicked(id string) BackupsModel {
+	entry := m.provider.ID + ":" + id
 	m.err = m.opts.Check([]string{entry})
-	if strings.Contains(it.id, ",") {
+	if strings.Contains(id, ",") {
 		// The setting is a comma-separated list: it would add another entry.
 		m.err = errors.New("a model ID has no comma")
 	}
 	if m.err != nil {
-		return m, nil
+		return m
 	}
-	i := slices.IndexFunc(m.opts.Rows, func(r Backup) bool { return strings.EqualFold(r.Entry, entry) })
-	if i >= 0 {
-		entry = m.opts.Rows[i].Entry
-	} else {
-		m.opts.Rows = append(slices.Clone(m.opts.Rows), Backup{Entry: entry, Name: "Ollama", Model: it.id, Mark: MarkOllama})
+	same := slices.IndexFunc(m.opts.Rows, func(r Backup) bool {
+		return r.Provider == m.provider.ID && strings.EqualFold(r.Model, id)
+	})
+	at := m.rowAt(m.row)
+	b := Backup{Entry: entry, Provider: m.provider.ID, Name: m.provider.Name, Model: id, Mark: m.provider.Mark}
+	switch {
+	case same >= 0: // the row that has the model already
+		entry = m.opts.Rows[same].Entry
+	case at >= 0:
+		m.opts.Rows = slices.Clone(m.opts.Rows)
+		m.opts.Rows[at] = b
+	default:
+		m.opts.Rows = append(slices.Clone(m.opts.Rows), b)
 	}
-	if !slices.Contains(m.chosen, entry) {
-		m.chosen = append(slices.Clone(m.chosen), entry)
+	m.chosen = choose(m.chosen, m.row, entry)
+	return m.listStep(entry)
+}
+
+// choose is chosen with entry in place of old. When old is not in it, entry
+// keeps the place it has, or comes last.
+func choose(chosen []string, old, entry string) []string {
+	if !slices.Contains(chosen, old) {
+		if slices.Contains(chosen, entry) {
+			return chosen
+		}
+		return append(slices.Clone(chosen), entry)
 	}
-	return m.listStep(entry), nil
+	var out []string
+	for _, c := range chosen {
+		switch c {
+		case old:
+			out = append(out, entry)
+		case entry: // now in old's place
+		default:
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // View implements tea.Model.
@@ -237,9 +358,9 @@ func (m BackupsModel) View() tea.View {
 	}
 	title, about, help := "when that model fails",
 		"Providers to try, in order, when the model's own fails. One is listed once its key is stored: drsh login --keep-model. Optional.",
-		"↑/↓ move · space add or remove · enter confirm · esc quit"
+		"↑/↓ move · space add or remove · m choose model · enter confirm · esc quit"
 	if m.step != bkList {
-		title, about, help = "Ollama as a backup · choose a model", "", "type to search · ↑/↓ move · enter select · esc back"
+		title, about, help = m.provider.Name+" as a backup · choose a model", "", "type to search · ↑/↓ move · enter select · esc back"
 	}
 	var b strings.Builder
 	line := func(s string, style func(...string) string) {
@@ -253,10 +374,14 @@ func (m BackupsModel) View() tea.View {
 		line(m.opts.Note, m.st.err.Render)
 	}
 	b.WriteString("\n")
-	if m.step == bkLoad {
-		line("listing Ollama's models…", m.st.dim.Render)
+	switch m.step {
+	case bkLoad:
+		line("listing "+m.provider.Name+"'s models…", m.st.dim.Render)
 		help = "esc back"
-	} else {
+	case bkTyped:
+		b.WriteString(m.input.View() + "\n")
+		help = "enter confirm · esc back"
+	default:
 		b.WriteString(m.list.view(m.st, m.width))
 	}
 	if m.err != nil {

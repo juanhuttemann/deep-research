@@ -1742,7 +1742,7 @@ func (a *impl) finalErrorFor(ctx context.Context, err error) error {
 			reason = apiErr.Message
 		}
 		if ma := modelAttemptOf(ctx); ma != nil && !ma.target.primary && ma.target.provider != "" {
-			return rejectedFallbackKey(ma.target.provider, ma.target.model, ma.target.apiKey, reason)
+			return rejectedFallbackKey(ma.target.provider, ma.target.baseURL, ma.target.model, ma.target.apiKey, reason)
 		}
 		return a.rejectedKey(reason)
 	}

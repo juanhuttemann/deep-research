@@ -79,7 +79,7 @@ func (c Config) checkModelFallback(list string, primary NewPrimary) error {
 		return err
 	}
 	store = primary.keys(store)
-	ps := catalog.Cached(catalog.CacheDir())
+	ps := c.backupProviders()
 	n := 0 // the entries before g
 	for _, g := range groupFallbacks(ps, list) {
 		p, _, bad := readFallbackEntry(ps, g[0], n+1, g.hidesFirst())
@@ -110,6 +110,7 @@ func (c Config) fallbackKeyStored(store *auth.Store, p catalog.Provider, entry s
 	if _, model, ok := strings.Cut(entry, ":"); ok {
 		arg = " --model " + strings.TrimSpace(model)
 	}
+	arg += customBaseFlag(p)
 	return fmt.Errorf("--fallback %s has no stored API key; store one first: echo \"$KEY\" | drsh login --provider %s%s --key-stdin --keep-model", p.ID, p.ID, arg)
 }
 

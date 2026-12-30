@@ -1217,9 +1217,13 @@ settings; an engine whose own key is locked cannot be checked.
 - **Model**: any provider's model; a free check of the key and [the model](#the-model-line) follows.
   `drsh setup model` alone then offers [backups](configuration.md#falling-back-to-another-model-provider)
   (`model_fallback`): the providers whose key is stored or in the environment,
-  each with its default model or the one `config.yaml` names, and local Ollama
-  models. Space adds or removes one, numbered in the order they are tried;
-  Enter confirms; "no fallback" clears them. Backups you leave as they are are
+  each with its default model or the one `config.yaml` names. Space adds or
+  removes one, numbered in the order they are tried; `m` chooses another of its
+  provider's models, from the list or by typing its ID. The `[+]` rows add a
+  model of a provider with no default one to offer: local Ollama, your
+  [custom endpoint](configuration.md#a-custom-endpoint-as-a-backup) once its key
+  is stored or in the environment, and a provider whose default model you just
+  picked as the main one. Enter confirms; "no fallback" clears them. Backups you leave as they are are
   not written again; one whose key is no longer stored is marked and not kept. A Claude model takes no backups, so the step is skipped,
   and the review warns when a `model_fallback` would stop its runs.
 - **Web search**: public SearXNG (default), local SearXNG in Docker, your

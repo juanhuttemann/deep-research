@@ -73,6 +73,9 @@ type modelFallbackChain struct {
 
 type modelAttemptKey struct{}
 
+// customProvider is catalog.Custom, which this package does not import.
+const customProvider = "custom"
+
 // modelAttempt records which target handled an attempt so middleware routes
 // the HTTP request there and callWith rests the right target on failure.
 type modelAttempt struct {
@@ -260,7 +263,7 @@ func (a *impl) activePricing(ctx context.Context, viaAPI bool) Pricing {
 	return a.pricingFor(viaAPI)
 }
 
-func rejectedFallbackKey(provider, model, apiKey, reason string) error {
+func rejectedFallbackKey(provider, baseURL, model, apiKey, reason string) error {
 	reason = strings.TrimSuffix(strings.TrimSpace(reason), ".")
 	if reason != "" && apiKey != "" && strings.Contains(reason, apiKey) {
 		reason = ""
@@ -268,13 +271,17 @@ func rejectedFallbackKey(provider, model, apiKey, reason string) error {
 	if reason != "" {
 		reason = " (" + reason + ")"
 	}
-	return keyRejected(fmt.Sprintf("fallback provider %s rejected the API key%s — %s", provider, reason, newFallbackKey(provider, model)))
+	return keyRejected(fmt.Sprintf("fallback provider %s rejected the API key%s — %s", provider, reason, newFallbackKey(provider, baseURL, model)))
 }
 
 // newFallbackKey is how to replace a fallback provider's key. The key goes in
 // on stdin: login --provider asks for none and ignores --new-key, so without
-// it the rejected key would be used again.
-func newFallbackKey(provider, model string) string {
+// it the rejected key would be used again. A custom endpoint's address is the
+// user's own, and login takes none without it.
+func newFallbackKey(provider, baseURL, model string) string {
+	if provider == customProvider {
+		provider += " --base-url " + tools.SafeAddress(baseURL)
+	}
 	return fmt.Sprintf(`replace it with: echo "$KEY" | drsh login --provider %s --model %s --key-stdin --keep-model`,
 		provider, tools.SafeModel(model))
 }

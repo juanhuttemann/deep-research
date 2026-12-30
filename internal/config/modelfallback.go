@@ -33,6 +33,25 @@ func (c Config) ModelFallbackNames() []string {
 	return out
 }
 
+// backupProviders is the catalog with the custom endpoint at the address its
+// backups are on: the one the stored custom key was entered for, else the one
+// the environment's or config.yaml's key goes to when that is no catalog
+// provider's. The address is not part of the setting: one written there could
+// send the key to another server.
+func (c Config) backupProviders() []catalog.Provider {
+	ps := slices.Clone(catalog.Cached(catalog.CacheDir()))
+	base := c.customBase
+	// A harness's own bridge is no server of the user's.
+	if fb := c.fallback["openai"]; base == "" && fb.key != "" && c.Harness == "" &&
+		!slices.ContainsFunc(ps, func(p catalog.Provider) bool { return auth.SameEndpoint(p.BaseURL, fb.baseURL) }) {
+		base = fb.baseURL
+	}
+	if i := slices.IndexFunc(ps, func(p catalog.Provider) bool { return p.ID == catalog.Custom }); i >= 0 {
+		ps[i].BaseURL = base
+	}
+	return ps
+}
+
 // applyModelFallbacks validates cfg.ModelFallback against the cached catalog
 // and, when keys are being loaded, resolves each fallback provider's
 // endpoint-bound API key from auth.json or the environment.
@@ -45,7 +64,7 @@ func applyModelFallbacks(cfg *Config, store *auth.Store, keys storedKeys) error 
 		const want = "model_fallback supports OpenAI-compatible providers only; set DEEP_RESEARCH_MODEL_FALLBACK=off when using provider: claude"
 		return rejectedValue{fmt.Errorf("config: %s", want), "config: " + want}
 	}
-	ps := catalog.Cached(catalog.CacheDir())
+	ps := cfg.backupProviders()
 	needKeys := keys == modelKey || keys == allKeys
 	var out []agent.ModelFallback
 	n := 0 // the entries before g
@@ -256,8 +275,11 @@ func readFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool)
 		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID),
 			fmt.Sprintf("uses the %s transport; model_fallback supports OpenAI-compatible providers only", p.Transport)}
 	}
-	if p.ID == catalog.Custom {
-		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID), `"custom" has no fixed endpoint; name a catalog provider`}
+	if p.ID == catalog.Custom && tools.AddressLike(model) {
+		// The one provider whose address is the user's own, so the one where
+		// it is likely to be written here.
+		return catalog.Provider{}, "", &badFallback{strconv.Quote(provID),
+			"takes a model ID, not an address; its address is the one stored with: drsh login --provider custom --base-url <url> --keep-model"}
 	}
 	if model == "" {
 		model = p.DefaultModel
@@ -311,8 +333,17 @@ func missingFallbackKey(p catalog.Provider, model string, address bool) error {
 		}
 		instead = fmt.Sprintf("and correct its model in model_fallback, which is an address, not a model ID (want %s:<model>)", p.ID)
 	}
+	arg += customBaseFlag(p)
 	return fmt.Errorf("config: model_fallback: %s has no stored API key — store one with: echo \"$KEY\" | drsh login --provider %s%s --key-stdin --keep-model — %s",
 		p.ID, p.ID, arg, instead)
+}
+
+// customBaseFlag is what login needs besides the model for a custom endpoint.
+func customBaseFlag(p catalog.Provider) string {
+	if p.ID == catalog.Custom {
+		return " --base-url <url>"
+	}
+	return ""
 }
 
 func containsFallback(list []agent.ModelFallback, fb agent.ModelFallback) bool {

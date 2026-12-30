@@ -99,7 +99,7 @@ func modelFallbackFix(c Check, err error, fb ModelFallback) string {
 	}
 	if status, ok := errors.AsType[*statusError](err); ok {
 		if status.status == http.StatusUnauthorized || status.status == http.StatusForbidden {
-			return newFallbackKey(fb.Provider, fb.Model)
+			return newFallbackKey(fb.Provider, fb.BaseURL, fb.Model)
 		}
 		return "try again later; if it keeps failing, replace " + fb.Provider + " in model_fallback"
 	}

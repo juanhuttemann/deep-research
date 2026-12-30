@@ -134,7 +134,8 @@ max_cost_usd: 0
 # Backup OpenAI-compatible providers tried, in order, when the primary provider
 # hits a daily limit, auth/billing error, outage or repeated failure. Each
 # entry is a catalog provider ID or provider:model (e.g. nvidia,
-# google-ai-studio, nvidia:moonshotai/kimi-k3.1-pro). Store each provider's key
+# google-ai-studio, nvidia:moonshotai/kimi-k3.1-pro), or custom:model for the
+# server your custom key was stored for. Store each provider's key
 # with "drsh login --keep-model", which leaves your model as it is;
 # "drsh setup model --fallback <list>" then checks and writes this line. Unset
 # (or "off"), no backup provider is called.

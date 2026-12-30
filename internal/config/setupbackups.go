@@ -31,6 +31,9 @@ func (p NewPrimary) on(c Config) Config {
 	if c.Provider == catalog.TransportOpenAI {
 		c.OpenAIBaseURL, c.OpenAIModel = p.Selection.BaseURL, p.Selection.Model
 	}
+	if p.Key != "" && p.Selection.Provider == catalog.Custom {
+		c.customBase = p.Selection.BaseURL // as keys leaves the store
+	}
 	return c
 }
 
@@ -80,6 +83,12 @@ func (b Backup) same(o Backup) bool {
 	return b.Provider == o.Provider && strings.EqualFold(b.Model, o.Model)
 }
 
+// BackupProvider is a provider that a backup can be picked from.
+type BackupProvider struct {
+	catalog.Provider
+	Key string // its source; KeyNone for an Ollama without one
+}
+
 // Backups is what setup's backups step starts from.
 type Backups struct {
 	// Primary is whether the model takes backups at all: Claude has none.
@@ -96,6 +105,9 @@ type Backups struct {
 	// Offered is the providers with a key and a default model, for the caller
 	// to add to Current.
 	Offered []Backup
+	// Providers is every provider a backup can be picked from: those a run
+	// would find a key for, and Ollama. The custom endpoint has its address.
+	Providers []BackupProvider
 	// Blocks says what makes a run on Claude refuse to start once the model
 	// is saved, "" for nothing.
 	Blocks string
@@ -129,7 +141,8 @@ func LoadBackups(p NewPrimary) (Backups, error) {
 		// A YAML list reads as no string.
 		file = strings.Join(v.GetStringSlice("model_fallback"), ",")
 	}
-	b := Backups{cfg: p.on(cfg), inRun: p.inRun(cfg), store: p.keys(store), ps: catalog.Cached(catalog.CacheDir()), primary: p, file: parseModelFallbackRaw(file)}
+	b := Backups{cfg: p.on(cfg), inRun: p.inRun(cfg), store: p.keys(store), primary: p, file: parseModelFallbackRaw(file)}
+	b.ps = b.cfg.backupProviders()
 	b.Primary = b.cfg.Provider == catalog.TransportOpenAI
 	if !b.Primary {
 		b.Blocks = b.blocks()
@@ -162,10 +175,13 @@ func (b *Backups) readFile() {
 // offer fills in the providers that could be added.
 func (b *Backups) offer() {
 	for _, p := range b.ps {
-		if p.Transport != catalog.TransportOpenAI || p.ID == catalog.Custom || p.DefaultModel == "" {
+		if p.Transport != catalog.TransportOpenAI {
 			continue
 		}
-		if b.cfg.isPrimary(p, p.DefaultModel) {
+		if key := b.keySource(p); key != KeyNone || p.ID == catalog.Ollama {
+			b.Providers = append(b.Providers, BackupProvider{Provider: p, Key: key})
+		}
+		if p.DefaultModel == "" || b.cfg.isPrimary(p, p.DefaultModel) {
 			continue // the model just picked is not offered behind itself
 		}
 		if list, _ := b.Read(p.ID); len(list) == 1 && list[0].Usable() {
@@ -235,6 +251,12 @@ func (b Backups) ownBackup(bk Backup) bool {
 
 func (b Backups) keySource(p catalog.Provider) string {
 	return b.cfg.keyOriginAt(b.store, p.BaseURL, p.ID, "openai", "openai_api_key").Source
+}
+
+// KeyFor is the key a run would send p's server once the model just picked is
+// saved. A stored command that prints it is run.
+func (b Backups) KeyFor(p BackupProvider) (string, error) {
+	return fallbackAPIKey(&b.cfg, b.store, p.Provider, "", false)
 }
 
 // Unchanged reports whether entries are the backups config.yaml has already,

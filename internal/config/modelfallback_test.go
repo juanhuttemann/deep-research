@@ -133,7 +133,8 @@ func TestModelFallbackValidationAndKeyIsolation(t *testing.T) {
 	}{
 		{"unknown provider", "", "does-not-exist", "unknown provider"},
 		{"non-openai transport", "", "anthropic", "OpenAI-compatible"},
-		{"custom provider", "", "custom:foo", "fixed endpoint"},
+		{"custom without model", "", "custom", "no default model"},
+		{"custom with an address", "", "custom:http://localhost:8000/v1", "not an address"},
 		{"ollama without model", "", "ollama", "no default model"},
 		{"empty model after colon", "", "nvidia:", "want <provider> or <provider>:<model>"},
 		{"claude primary", "provider: claude\n", "nvidia", "OpenAI-compatible providers only"},
@@ -328,4 +329,70 @@ func TestAddressCutBeforeAProviderIsNotShown(t *testing.T) {
 	if got := safeModelFallback(list); got != list {
 		t.Errorf("safeModelFallback(%s) = %s", list, got)
 	}
+}
+
+// customBackup is the one backup of a load, which must be on the custom
+// endpoint.
+func customBackup(t *testing.T) (base, key string) {
+	t.Helper()
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.ModelFallbackNames(); !slices.Equal(got, []string{"custom:served"}) {
+		t.Fatalf("ModelFallbackNames = %v", got)
+	}
+	return cfg.ModelFallbacks[0].BaseURL, cfg.ModelFallbacks[0].APIKey
+}
+
+func TestCustomBackupIsAtItsKeysAddress(t *testing.T) {
+	inspectDir(t)
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "custom:served")
+	t.Setenv("OPENAI_API_KEY", "sk-env")
+
+	// The key goes to OpenRouter, a catalog provider: no custom endpoint. The
+	// settings still load, or login could not store one.
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "--provider custom --model served --base-url <url>") {
+		t.Errorf("no custom endpoint: %v", err)
+	}
+	if _, err := LoadSettings(); err != nil {
+		t.Errorf("LoadSettings: %v", err)
+	}
+	t.Setenv("OPENAI_BASE_URL", "http://env.invalid/v1")
+	if base, key := customBackup(t); base != "http://env.invalid/v1" || key != "sk-env" {
+		t.Errorf("environment's endpoint: %s, %s", base, key)
+	}
+	// A harness's bridge is not the user's server.
+	t.Setenv("DEEP_RESEARCH_HARNESS", "Pi")
+	if _, err := Load(); err == nil {
+		t.Error("the harness's endpoint was taken as the custom one")
+	}
+}
+
+func TestCustomBackupPrefersTheStoredEndpoint(t *testing.T) {
+	dir := inspectDir(t)
+	t.Setenv("DEEP_RESEARCH_MODEL_FALLBACK", "custom:served")
+	t.Setenv("OPENAI_API_KEY", "sk-env")
+	t.Setenv("OPENAI_BASE_URL", "http://env.invalid/v1")
+	store, err := auth.Load(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set(catalog.Custom, auth.Credential{Key: "stored", BaseURL: "http://stored.invalid/v1"}); err != nil {
+		t.Fatal(err)
+	}
+	if base, key := customBackup(t); base != "http://stored.invalid/v1" || key != "stored" {
+		t.Errorf("stored endpoint: %s, %s", base, key)
+	}
+	if got := inspect(t).ModelFallbackKeys; len(got) != 1 || got[0].Fallback != "custom:served" || got[0].Source != "auth.json" {
+		t.Errorf("ModelFallbackKeys = %+v", got)
+	}
+	// The model runs use first is no backup of itself, another there is.
+	t.Setenv("OPENAI_BASE_URL", "http://stored.invalid/v1/")
+	t.Setenv("OPENAI_MODEL", "served")
+	if cfg, err := Load(); err != nil || len(cfg.ModelFallbacks) != 0 {
+		t.Errorf("the primary as its own backup: %+v, %v", cfg.ModelFallbacks, err)
+	}
+	t.Setenv("OPENAI_MODEL", "other")
+	customBackup(t)
 }

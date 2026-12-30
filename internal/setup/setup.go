@@ -191,11 +191,16 @@ func (m Model) modelStep() Model {
 // modelItems is the provider's models, then a row for one its catalog
 // entry does not list.
 func (m Model) modelItems() []item {
-	p := m.provider
-	rows := make([]item, 0, len(p.Models)+1)
-	for _, md := range p.Models {
+	return catalogItems(m.provider.Models, m.provider.NoKey)
+}
+
+// catalogItems is a row for each of models, then the one for a model ID that
+// is typed. subscription leaves the prices out.
+func catalogItems(models []catalog.Model, subscription bool) []item {
+	rows := make([]item, 0, len(models)+1)
+	for _, md := range models {
 		detail := modelDetail(md)
-		if p.NoKey {
+		if subscription {
 			// API prices are not what a subscription costs.
 			detail = contextDetail(md)
 		}
@@ -447,18 +452,25 @@ func (m Model) localModels() (tea.Model, tea.Cmd) {
 type modelsMsg struct {
 	ids []string
 	err error
+	// asked is which of the backups step's requests this answers.
+	asked int
 }
 
 // gotModels shows a local server's models; when it lists none, the list
 // is empty and the typed ID is used.
 func (m Model) gotModels(msg modelsMsg) (tea.Model, tea.Cmd) {
-	items := make([]item, 0, len(msg.ids))
-	for _, id := range msg.ids {
+	m.step, m.checkErr = stepModel, msg.err
+	m.list = servedList(msg.ids)
+	return m, nil
+}
+
+// servedList is the models a server listed; one it did not is typed.
+func servedList(ids []string) list {
+	items := make([]item, 0, len(ids))
+	for _, id := range ids {
 		items = append(items, item{id: id, title: id})
 	}
-	m.step, m.checkErr = stepModel, msg.err
-	m.list = newList(items, "search, or type a model ID", true)
-	return m, nil
+	return newList(items, "search, or type a model ID", true)
 }
 
 func contextDetail(md catalog.Model) string {

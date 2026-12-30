@@ -10,6 +10,7 @@ import (
 	"github.com/juanhuttemann/deep-research/internal/catalog"
 	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/setup"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // backupsDraft is what setup collected about model_fallback.
@@ -96,14 +97,41 @@ func backupOptions(from config.Backups, picked []config.Backup) setup.BackupOpti
 		}
 	}
 	for _, b := range rows {
-		opts.Rows = append(opts.Rows, setup.Backup{Entry: b.Entry, Name: b.Name, Model: backupDetail(b), Mark: backupMark(b)})
+		opts.Rows = append(opts.Rows, setup.Backup{Entry: b.Entry, Provider: b.Provider, Name: b.Name, Model: backupDetail(b), Mark: backupMark(b)})
 	}
-	opts.ListOllama = func(ctx context.Context) ([]string, error) {
-		// Without a key: one stored for a proxy before Ollama can be a
-		// command, which this step does not run.
-		return listModels(ctx, auth.Selection{Provider: catalog.Ollama, Transport: catalog.TransportOpenAI, BaseURL: catalog.OllamaBaseURL}, setup.NoKey)
+	for _, p := range from.Providers {
+		out := backupProvider(from, p)
+		// One whose default model is the primary has no row to choose from.
+		out.Add = p.DefaultModel == "" || !has(func(r config.Backup) bool { return r.Provider == p.ID })
+		opts.Providers = append(opts.Providers, out)
 	}
 	return opts
+}
+
+// backupProvider is p as the step shows its models: a local server is asked
+// for them, once the reader opens them.
+func backupProvider(from config.Backups, p config.BackupProvider) setup.BackupProvider {
+	out := setup.BackupProvider{ID: p.ID, Name: p.Name, Detail: "pick one of its models", Mark: backupKeyMark(p.Key), Models: p.Models}
+	sel := auth.Selection{Provider: p.ID, Transport: p.Transport, BaseURL: p.BaseURL}
+	switch p.ID {
+	case catalog.Ollama:
+		out.Detail, out.Mark = "pick one of its local models", setup.MarkOllama
+		out.List = func(ctx context.Context) ([]string, error) {
+			// Without a key: one stored for a proxy before Ollama can be a
+			// command, and Ollama itself needs none.
+			return listModels(ctx, sel, setup.NoKey)
+		}
+	case catalog.Custom:
+		out.Detail = tools.SafeAddress(p.BaseURL)
+		out.List = func(ctx context.Context) ([]string, error) {
+			key, err := from.KeyFor(p)
+			if err != nil {
+				return nil, err
+			}
+			return listModels(ctx, sel, key)
+		}
+	}
+	return out
 }
 
 // backupsNote says what of config.yaml's setting is not picked, and why.
@@ -134,7 +162,13 @@ func backupMark(b config.Backup) string {
 		return ""
 	case b.Key == config.KeyNone:
 		return setup.MarkOllama
-	case b.Key == agent.KeyFromLogin:
+	}
+	return backupKeyMark(b.Key)
+}
+
+// backupKeyMark is the mark of a key from source.
+func backupKeyMark(source string) string {
+	if source == agent.KeyFromLogin {
 		return setup.MarkStored
 	}
 	return setup.MarkEnv
