@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-30
+
 - `models.<phase>` in `config.yaml` (`DEEP_RESEARCH_MODEL_<PHASE>`) gives a phase such as `plan`, `fact_check` or `summarize` a model of its own, as `provider` or `provider:model`. If it fails, the phase goes on to the `model_fallback` backups, never to the main model.
 - `models.recheck` has a model of your choice judge again, in one more call, the claims the fact-check found contradicted or disputed. A claim it gives no verdict for is withheld as `insufficient`.
 - `fact_check_max_calls` (3 to 8) caps how many calls the fact-check is split into, to save requests on a provider with a daily cap.

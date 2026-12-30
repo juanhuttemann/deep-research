@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.35.4] - 2026-12-30
+
 ### Fixed
 
 - Listing saved runs with filters that match none now says so and names the filters, instead of saying there are no saved runs.
