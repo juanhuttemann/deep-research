@@ -41,6 +41,12 @@ type Trace struct {
 	NoFollowUps bool `json:"no_follow_ups,omitempty"`
 	// ResolveConflicts is the plan's conflict round setting, "" for auto.
 	ResolveConflicts string `json:"resolve_conflicts,omitempty"`
+	// Academic is the plan's paper search setting, "" for auto.
+	Academic string `json:"academic,omitempty"`
+	// NoPapers is a run that treated no page as a paper, whatever Academic
+	// says: web search was off, or on auto the engine was the user's own. A
+	// replay does the same.
+	NoPapers bool `json:"no_papers,omitempty"`
 	// Instant is the plan's: a resumed or replayed instant run ends in the
 	// one answer call, not the analysis and check it never made.
 	Instant bool `json:"instant,omitempty"`
@@ -314,7 +320,7 @@ func (r *Recorder) Seed(t *Trace) {
 	defer r.mu.Unlock()
 	r.trace.Plan, r.trace.Mode, r.trace.Sources = slices.Clone(t.Plan), t.Mode, t.Sources
 	r.trace.NoFollowUps, r.trace.Scope, r.trace.Report = t.NoFollowUps, t.Scope, t.Report
-	r.trace.ResolveConflicts = t.ResolveConflicts
+	r.trace.ResolveConflicts, r.trace.Academic = t.ResolveConflicts, t.Academic
 	r.trace.Instant, r.trace.Title = t.Instant, t.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(t.Questions), slices.Clone(t.Clarifications)
 	r.trace.Revisit = slices.Clone(t.Revisit)
@@ -381,6 +387,13 @@ func (r *Recorder) Answer(ctx context.Context, prompt string) (*agent.Summary, e
 	return out, err
 }
 
+// SetNoPapers records whether the run treats no page as a paper.
+func (r *Recorder) SetNoPapers(off bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.trace.NoPapers = off
+}
+
 func (r *Recorder) phase(ctx context.Context, name, prompt string, out any, err error) {
 	b, _ := json.Marshal(out)
 	p := Phase{Name: name, Stage: agent.StageName(ctx), Prompt: prompt, Output: b}
@@ -400,6 +413,8 @@ type PlanSettings struct {
 	NoFollowUps bool
 	// ResolveConflicts is the conflict round's setting.
 	ResolveConflicts string
+	// Academic is the paper search setting.
+	Academic string
 
 	Instant     bool
 	Scope       string
@@ -425,7 +440,7 @@ func (r *Recorder) SetPlan(subs []agent.SubTopic, s PlanSettings) {
 	r.trace.Plan = slices.Clone(subs)
 	r.trace.Mode, r.trace.Sources = s.Mode, s.Sources
 	r.trace.NoFollowUps, r.trace.Scope, r.trace.Report = s.NoFollowUps, s.Scope, s.Report
-	r.trace.ResolveConflicts = s.ResolveConflicts
+	r.trace.ResolveConflicts, r.trace.Academic = s.ResolveConflicts, s.Academic
 	r.trace.Instant, r.trace.Title = s.Instant, s.Title
 	r.trace.Questions, r.trace.Clarifications = slices.Clone(s.Questions), slices.Clone(s.Answers)
 	r.trace.Revisit = slices.Clone(s.Revisit)

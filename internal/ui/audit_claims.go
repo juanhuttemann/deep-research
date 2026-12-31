@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // claims writes every claim with what the run concluded of it, the checker's
@@ -110,11 +111,13 @@ func (w *auditWriter) verdict(i int, final string) {
 // quoteTags are the page's QUOTE marks: whether a quote was found in the
 // text the run saved of its source, and what that text was.
 var quoteTags = map[string][2]string{
-	"found":          {"ok", "✓ Quote found in page text"},
-	"missing":        {"bad", "✗ Quote not found in page text"},
-	"snippetFound":   {"warn", "~ Quote found in search snippet"},
-	"snippetMissing": {"bad", "✗ Quote not found in search snippet"},
-	"nopage":         {"bad", "∅ No source text to check"},
+	"found":           {"ok", "✓ Quote found in page text"},
+	"missing":         {"bad", "✗ Quote not found in page text"},
+	"snippetFound":    {"warn", "~ Quote found in search snippet"},
+	"snippetMissing":  {"bad", "✗ Quote not found in search snippet"},
+	"abstractFound":   {"warn", "~ Quote found in abstract"},
+	"abstractMissing": {"bad", "✗ Quote not found in abstract"},
+	"nopage":          {"bad", "∅ No source text to check"},
 }
 
 func (w *auditWriter) passage(p MetaPassage) {
@@ -136,6 +139,9 @@ func (w *auditWriter) quoteState(p MetaPassage) string {
 		state = "missing"
 	}
 	if w.citation(p.Page).Status == "degraded" {
+		if coverageOf(w.citation(p.Page).Paper) == tools.CoverageAbstract {
+			return "abstract" + string(state[0]-'a'+'A') + state[1:]
+		}
 		return "snippet" + string(state[0]-'a'+'A') + state[1:]
 	}
 	return state
@@ -166,6 +172,9 @@ const sourceTagWidth = 20
 func (w *auditWriter) sources() {
 	keep := sourceFilters[w.show.Sources]
 	filteredHeading(w, "SOURCES", w.m.Citations, keep)
+	if s := paperTotals(w.m.Citations); s != "" {
+		w.line(2, s, nil)
+	}
 	for _, c := range w.m.Citations {
 		if !keep.keeps(c) {
 			continue
@@ -178,6 +187,9 @@ func (w *auditWriter) sources() {
 		if !ok {
 			tag = [2]string{"off", "? Retrieval unknown"}
 		}
+		if t, ok := coverageTags[coverageOf(c.Paper)]; ok {
+			tag = t
+		}
 		title := c.Title
 		if title == "" {
 			title = c.URL
@@ -188,6 +200,9 @@ func (w *auditWriter) sources() {
 			addr += " · not cited in the report"
 		}
 		w.line(4, addr, w.t.dim)
+		if c.Paper != nil && paperLine(c.Paper) != "" {
+			w.line(4, paperLine(c.Paper), w.t.dim)
+		}
 	}
 }
 

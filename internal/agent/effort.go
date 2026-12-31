@@ -71,6 +71,12 @@ func ParseRunEffort(s string) (string, error) {
 // ConflictChoices are the values resolve_conflicts takes.
 var ConflictChoices = []string{"auto", "on", "off"}
 
+// AcademicChoices are the values academic takes.
+var AcademicChoices = []string{"auto", "on", "off"}
+
+// ParseAcademic normalizes an academic choice as ParseResolveConflicts does.
+func ParseAcademic(s string) (string, error) { return ParseResolveConflicts(s) }
+
 // ParseResolveConflicts normalizes a resolve_conflicts choice: "" or "auto"
 // is "", which leaves the conflict round to the run's depth.
 func ParseResolveConflicts(s string) (string, error) {

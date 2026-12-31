@@ -178,11 +178,14 @@ function renderAudit(watched) {
   for (const c of meta.citations || []) {
     const b = el("button", "row"); b.dataset.page = c.url; b.title = c.url;
     const txt = el("span", "txt"); txt.append(c.title || c.url, el("span", "sub addr", [sourceAddress(c.url), c.cited ? "" : "not cited in the report"].filter(Boolean).join(" · ")));
-    b.append(provenanceTag(c.status), txt);
+    if (paperLine(c.paper)) txt.append(el("span", "sub addr", paperLine(c.paper)));
+    b.append(tag(sourceInfo(c)), txt);
     b.onclick = () => showPage(c.url, null, false, b, searchedWords("srcs"));
     const li = el("li"); li.append(b); srcs.append(li);
   }
   resetFilter("srcs");
+  $("srcs-papers").textContent = paperTotals(meta.citations || []);
+  $("srcs-papers").hidden = !$("srcs-papers").textContent;
   auditRevisits(meta.revisits);
   auditConflicts(meta.conflict_round);
   auditFigures(a);
@@ -194,17 +197,26 @@ function renderAudit(watched) {
   // No page read in full means no claim was checked against a page: the
   // stats said "0/22" in passing, and a run made while Firecrawl was down
   // read as a normal one.
-  const cited = (meta.citations || []).length, warn = cited > 0 && !fetched;
-  $("src-warn").hidden = !warn;
-  $("src-warn").textContent = warn ? "No page was read in full: " + (cited === 1 ? "the source is" : "all " + cited + " sources are") +
-    " search snippets or never fetched, so each claim was checked against a line or two, not the page." +
-    " If Firecrawl or another scraper is set up, it did not answer; drsh doctor checks it." : "";
+  $("src-warn").textContent = sourceWarning(meta.citations || []);
+  $("src-warn").hidden = !$("src-warn").textContent;
   $("stats").replaceChildren(
     stat(passed, "passed"),
     stat(failed, "blocked"),
     stat(supported + "/" + (a.claims || []).length, "claims supported"),
     stat(fetched + "/" + (meta.citations || []).length, "sources fetched in full"));
   placeholder();
+}
+// sourceWarning says what the claims were checked against in a run that read no
+// page in full, "" for any other (snippetWarning, audit.go).
+function sourceWarning(cits) {
+  const n = cits.length, abstracts = cits.filter(c => c.paper?.coverage === "abstract_only").length;
+  if (!n || cits.some(c => c.status === "ok")) return "";
+  const which = n === 1 ? "the source is" : "all " + n + " sources are";
+  if (abstracts === n) return "No paper was read in full: " + which + (n === 1 ? " an abstract, so each claim was checked against it, not the paper." : " abstracts, so each claim was checked against those, not the papers.");
+  const says = abstracts ? "No page was read in full: of " + n + " sources, " + abstracts + " abstract only and " + (n - abstracts) + " search snippets or never fetched, so each claim was checked against an abstract or a line or two, not the page."
+    : "No page was read in full: " + which + " search snippets or never fetched, so each claim was checked against a line or two, not the page.";
+  // A paper is held back by its publisher, as a rule, not by the scraper.
+  return says + (cits.some(c => !c.paper) ? " If Firecrawl or another scraper is set up, it did not answer; drsh doctor checks it." : "");
 }
 // auditRevisits is how each page the reader chose to read again went, in the
 // order chosen (auditWriter.revisits). A page read opens its saved text; the
@@ -435,7 +447,7 @@ function sourceLink(url) {
 }
 function sourceLine(url) {
   const d = el("div", "src cited");
-  d.append(provenanceTag(citation(url).status), sourceLink(url));
+  d.append(tag(sourceInfo(citation(url))), sourceLink(url));
   return d;
 }
 let inspectorOrigin = null;
@@ -490,12 +502,14 @@ function showClaim(id, origin = document.activeElement) {
       const foot = el("div", "evidence-foot");
       const available = ps.page && (meta.pages || {})[ps.page] != null;
       const snippet = ps.page && citation(ps.page).status === "degraded";
-      const info = !available ? QUOTE.nopage : snippet
+      const abstract = snippet && citation(ps.page).paper?.coverage === "abstract_only";
+      const info = !available ? QUOTE.nopage : abstract
+        ? (ps.located ? QUOTE.abstractFound : QUOTE.abstractMissing) : snippet
         ? (ps.located ? QUOTE.snippetFound : QUOTE.snippetMissing) : (ps.located ? QUOTE.found : QUOTE.missing);
       foot.append(tag(info));
       if (ps.page) foot.append(sourceLink(ps.page));
       if (available) {
-        const b = el("button", "btn sm", snippet ? "view search snippet" : "view saved page text"); b.onclick = () => showPage(ps.page, ps.quote, ps.located);
+        const b = el("button", "btn sm", abstract ? "view abstract" : snippet ? "view search snippet" : "view saved page text"); b.onclick = () => showPage(ps.page, ps.quote, ps.located);
         foot.append(b);
       }
       v.append(foot, el("p", "page-note", info[2]));
@@ -543,13 +557,13 @@ function showPage(url, quote, located, origin = document.activeElement, words = 
     v.append(back);
   }
   const c = citation(url);
-  v.append(el("p", "lead", c.title || domain(url)), sourceLine(url), el("p", "page-note", provenanceInfo(c.status)[2]));
+  v.append(el("p", "lead", c.title || domain(url)), sourceLine(url), el("p", "page-note", sourceInfo(c)[2]));
   const again = el("div");
   v.append(again);
   offerRevisit(again, url, c.title);
   const text = (meta.pages || {})[url];
   if (text == null) { v.append(el("p", "page-note", "No source text was saved for this URL.")); return; }
-  v.append(el("h3", "", c.status === "degraded" ? "Saved search snippet" : "Saved page text"));
+  v.append(el("h3", "", c.paper?.coverage === "abstract_only" ? "Saved abstract" : c.status === "degraded" ? "Saved search snippet" : "Saved page text"));
   const pre = el("pre", "page");
   const q = quote ? quote.trim() : "", at = q ? text.indexOf(q) : -1;
   // ponytail: exact-substring highlight only; locate() also matches across

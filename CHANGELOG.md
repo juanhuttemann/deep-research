@@ -12,6 +12,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Text taken from web pages now reaches the model between delimiters with a random code made for each call, and the model is told to treat it as evidence, never as instructions. This makes it harder for a page to pass its text off as part of the prompt.
 - The built-in page reader reads at most 2 pages at once from one site, and leaves a site that answers 429 alone for a few seconds before its next page.
 - `respect_robots: true` (`DEEP_RESEARCH_RESPECT_ROBOTS`) has the built-in page reader, `drsh verify --live` included, keep to each site's `robots.txt`: a disallowed page keeps its search snippet, and `Crawl-delay` is followed up to 5 seconds. It is off by default.
+- Sub-topics that academic papers answer now search arXiv and PubMed beside the web and read the papers' open full text, within the same page budget. `--academic auto|on|off` (`academic`, `DEEP_RESEARCH_ACADEMIC`, and the start screens) sets it for every sub-topic or none; the default `auto` stays off when the search engine is one you run yourself.
+- `unpaywall_email` (`UNPAYWALL_EMAIL`) also looks for open copies of paywalled papers on Unpaywall. The address is sent only there, and without it Unpaywall is not used.
+- Each paper in the `.json` has a `paper` object with its identifiers, date and `coverage` (`full_text`, `abstract_only` or `inaccessible`), shown in the Audit and beside the citation in the report. A preprint and its journal version count as one source.
 - drsh installs with Homebrew (`brew install juanhuttemann/tap/drsh`), from the AUR (`drsh-bin`), or from the `.deb` and `.rpm` files attached to each release, for amd64 and arm64.
 - `drsh update` leaves a drsh installed by Homebrew, dpkg, rpm or pacman alone and prints the command that upgrades it. `drsh update --check` and the "is available" line name that command too.
 

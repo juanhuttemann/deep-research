@@ -142,6 +142,8 @@ type Config struct {
 	BrowserPath string
 	// RespectRobots has the built-in reader keep to robots.txt.
 	RespectRobots bool
+	// UnpaywallEmail is sent to Unpaywall alone (unpaywall_email).
+	UnpaywallEmail string
 }
 
 // SearchEnabled reports whether research searches the web. SearXNG is off
@@ -166,10 +168,14 @@ func (c Config) SearchOptions() tools.Options {
 		DegoogURL: c.DegoogURL, DegoogAPIKey: c.DegoogAPIKey,
 		OpenSERPURL: c.OpenSERPURL, OpenSERPEngines: c.OpenSERPEngines,
 		LiteParsePath: c.LiteParsePath, LiteParseMaxPages: c.LiteParseMaxPages, LiteParseTimeout: c.LiteParseTimeout,
-		BrowserPath: c.BrowserPath, RespectRobots: c.RespectRobots,
+		BrowserPath: c.BrowserPath, RespectRobots: c.RespectRobots, UnpaywallEmail: c.UnpaywallEmail,
 		Env: c.Env,
 	}
 }
+
+// OwnEngine reports whether searches go to an engine the user runs, where
+// papers are looked for only when asked for outright.
+func (c Config) OwnEngine() bool { return tools.OwnEngine(c.SearchOptions()) }
 
 // DefaultModelCallTimeout is a model call's when Config.ModelCallTimeout is 0.
 const DefaultModelCallTimeout = 60 * time.Second
@@ -197,6 +203,9 @@ type SubTopic struct {
 	// every noisy run and broke on any other language.
 	Query string   `json:"query,omitempty"`
 	Terms []string `json:"terms,omitempty"`
+	// Papers is the planner's mark on a sub-topic that academic papers
+	// answer: with academic auto, its searches ask the paper indexes too.
+	Papers bool `json:"papers,omitempty"`
 }
 
 // Outline is the planner's answer: the sub-topics, and the question they
@@ -248,7 +257,13 @@ type Finding struct {
 	// source however many searches reach it, but each query picks its own
 	// excerpt of it for the model. It steers prompts only and is not stored.
 	AlsoFoundBy []string `json:"-"`
+	// Paper is set for an academic paper, in a run that looks for them.
+	Paper *Paper `json:"paper,omitempty"`
 }
+
+// Paper is a source's identity as an academic paper, and how much of it was
+// read.
+type Paper = tools.Paper
 
 // Analysis is the analyzer's structured output.
 type Analysis struct {
@@ -3179,6 +3194,8 @@ type Breadth struct {
 	Max   int
 	Exact bool
 	Draft []SubTopic
+	// Papers has the planner mark the sub-topics that academic papers answer.
+	Papers bool
 }
 
 // planPrompt is the planner's user message: the breadth and the question.
@@ -3218,6 +3235,12 @@ func planPrompt(question string, b Breadth) string {
 const titleAsk = `Also give "title": a headline for the report of at most 8 words naming its subject, ` +
 	`in the language of the question, not a question and not an answer.`
 
+// papersAsk asks for each sub-topic's Papers, in the user message for the
+// reason titleAsk is.
+const papersAsk = "\n\nAdd \"papers\": true to each sub-topic whose best evidence is academic papers: research findings, " +
+	"trials, measured results or methods from the scientific literature. Leave it out of the others: products, prices, " +
+	"news, law, documentation and how-to."
+
 // defaultSubTopicCount is the ceiling used when a caller names none.
 const defaultSubTopicCount = 4
 
@@ -3233,7 +3256,11 @@ func (a *impl) Plan(ctx context.Context, question string, b Breadth, reading []C
 	// The deadline is part of the answer to "how long will this sit here":
 	// planning is one call with nothing on screen behind it.
 	a.log(fmt.Sprintf("asking %s for sub-topics (up to %s) · %s", a.phaseModel(ctx), roundDuration(a.timeout), a.phaseEffort(ctx, a.effort.Plan)))
-	prompt := planPrompt(question, b) + leads
+	prompt := planPrompt(question, b)
+	if b.Papers && a.searchTools != nil && a.searchTools.SearchesPapers() {
+		prompt += papersAsk
+	}
+	prompt += leads
 	if len(reading) > 0 {
 		prompt += ClarifiedBlock(reading) + readingAsk
 	}

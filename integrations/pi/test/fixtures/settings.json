@@ -30,6 +30,7 @@
           "label": "instant",
           "note": "not fact-checked",
           "implies": {
+            "academic": "off",
             "clarify": "off",
             "concurrency": "1",
             "follow-ups": "off",
@@ -487,6 +488,33 @@
       "start": true,
       "review": false,
       "flag": "effort"
+    },
+    {
+      "key": "academic",
+      "label": "papers",
+      "help": "Search arXiv and PubMed for academic papers beside the web, and read their open full text. Auto does it for the sub-topics the planner marks as answered by papers, and never when the search engine is one you run yourself. On does it for every sub-topic, whatever the engine.",
+      "value": "auto",
+      "default": "auto",
+      "choices": [
+        {
+          "value": "auto",
+          "label": "auto",
+          "arg": "--academic=auto"
+        },
+        {
+          "value": "on",
+          "label": "on",
+          "arg": "--academic=on"
+        },
+        {
+          "value": "off",
+          "label": "off",
+          "arg": "--academic=off"
+        }
+      ],
+      "start": true,
+      "review": false,
+      "flag": "academic"
     }
   ],
   "search_source": "hosted",

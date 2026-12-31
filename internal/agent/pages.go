@@ -30,7 +30,10 @@ func searchDetail(query string, res *tools.SearchResults) *ResearchDetail {
 		Known:    res.Known,
 	}
 	for i, f := range res.Findings {
-		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader, SearchEngine: res.Backend, Links: f.Links, ImageLinks: f.ImageLinks}
+		det.Findings[i] = Finding{Query: query, Title: f.Title, Content: f.Content, URL: f.URL, Confidence: f.Confidence, Reader: f.Reader, SearchEngine: res.Backend, Links: f.Links, ImageLinks: f.ImageLinks, Paper: f.Paper}
+	}
+	if res.EngineErr != nil {
+		det.SearchErr, det.SearchStatus = res.EngineErr, tools.SearchStatus(res.EngineErr)
 	}
 	return det
 }
@@ -86,7 +89,7 @@ func (a *impl) searchOrNamed(ctx context.Context, query string, terms []string) 
 		named.SearchEmpty = len(det.Findings) == 0
 		named.Findings = append(det.Findings, named.Findings...)
 		named.Signals = append(det.Signals, named.Signals...)
-		named.Skipped = det.Skipped
+		named.Skipped = append(det.Skipped, named.Skipped...)
 		named.Known = append(det.Known, named.Known...)
 	}
 	return named, nil
@@ -357,7 +360,7 @@ func (a *impl) urlReader() *tools.SearchTools {
 func readDetail(query string, f *tools.SearchFinding, sig SourceSignal) *ResearchDetail {
 	det := &ResearchDetail{Signals: []SourceSignal{sig}}
 	if f != nil {
-		det.Findings = []Finding{{Query: query, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL, Reader: f.Reader, Links: f.Links, ImageLinks: f.ImageLinks}}
+		det.Findings = []Finding{{Query: query, Title: cmp.Or(f.Title, f.URL), Content: f.Content, URL: f.URL, Reader: f.Reader, Links: f.Links, ImageLinks: f.ImageLinks, Paper: f.Paper}}
 	}
 	return det
 }

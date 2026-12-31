@@ -365,6 +365,13 @@ test("[throttle] each resource's latest limit stays under the tree, model calls 
   await expect(page.locator("#log")).toContainText("model calls: 6 at once, down from 8");
 });
 
+test("[throttle] a paper API's pause is a line of its own", async ({ page }) => {
+  const limit = throttleEvent("papers", 1, 1, "rate-limited", "arxiv requests: 1 at once (rate-limited; pausing 10s)");
+  limit.throttle.engine = "arxiv";
+  await serve(page, factCheck + 1, [limit]);
+  await expect(page.locator("#throttles .throttle")).toHaveText(["⇣ " + limit.detail]);
+});
+
 test("[throttle] after a switch of search engine the limit line names the engine it is about", async ({ page }) => {
   const limit = throttleEvent("search", 3, 2, "rate-limited", "searxng searches: 2 at once, down from 3 (rate-limited; pausing 1m)");
   limit.throttle.engine = "searxng";

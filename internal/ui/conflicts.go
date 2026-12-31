@@ -128,6 +128,7 @@ func (d *Driver) resolveConflicts(ctx context.Context, plan *Plan, a *agent.Anal
 	// Merged with the run's in one pass: merged among themselves first, a page
 	// both searches found kept only one's query, and the other had found none.
 	findings, _ = d.research(ctx, &Plan{Question: plan.Question, MaxSources: conflictSources * len(subs), SubTopics: subs}, findings...)
+	before = followMoved(a, fc, claims, before, findings)
 	dropMovedRefs(a, before, findings)
 	pages = fetchedPages(findings)
 	round.found(findings, d.pagesOf)

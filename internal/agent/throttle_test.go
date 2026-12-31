@@ -620,6 +620,29 @@ func TestKeptCutOffAtMaxCountKeepsEarlierWaste(t *testing.T) {
 	}
 }
 
+// A paper API's 429 is said as the search engine's is, with the API's name.
+func TestPaperThrottleNamesItsAPI(t *testing.T) {
+	a, err := New(Config{OpenAIAPIKey: "k", OpenAIModel: "m", SearXNGURL: "https://search.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	im := a.(*impl)
+	var got []Throttle
+	im.SetThrottle(func(th Throttle) { got = append(got, th) })
+	im.Throttle(Throttling{ModelCeiling: 1, ModelTop: 1, SearchCeiling: 1, SearchTop: 1})
+	if len(im.limits.search) != 4 {
+		t.Errorf("%d limits, want the engine's and three paper APIs'", len(im.limits.search))
+	}
+	slot, err := im.paperLimit(limit.Store{}, "arxiv", "https://arxiv.example").Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot.Done(limit.RateLimited, 10*time.Second)
+	if len(got) != 1 || got[0].Resource != "papers" || got[0].Text() != "arxiv requests: 1 at once (rate-limited; pausing 10s)" {
+		t.Errorf("throttles = %+v", got)
+	}
+}
+
 // Each engine of a run with fallbacks has a limit of its own, and a change of
 // one says whose it is. With one engine there is nothing to tell apart.
 func TestSearchThrottleNamesItsEngine(t *testing.T) {

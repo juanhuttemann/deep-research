@@ -320,7 +320,12 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 		done(contributionLine(0, 1, 0))
 		return nil, 0
 	}
-	read(link, domain)
+	// The row is the page's that was read: a paper's can be a copy elsewhere.
+	row := link
+	if len(det.Findings) > 0 && det.Findings[0].Paper != nil {
+		row, domain = sig.URL, tools.DomainOf(sig.URL)
+	}
+	read(row, domain)
 	if len(det.Findings) == 0 {
 		d.emit(Event{Type: Verify, URL: link, Domain: domain, Status: "dropped", Code: sig.Code, SubID: id, Line: verifyLabel(sig)})
 		done("no sources found")
@@ -328,17 +333,20 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 	}
 	f := det.Findings[0]
 	f.Status = "ok"
+	if f.Paper != nil {
+		f.Status = sig.Status // a paper known by its abstract alone
+	}
 	d.noteEvidence(sub, []agent.Finding{f})
-	d.emit(Event{Type: Verify, URL: link, Domain: domain, Status: "ok", SubID: id,
-		Line: verifyLabel(agent.SourceSignal{Domain: domain, Status: "ok"})})
-	if !d.claimLinked(link, f.URL) {
+	d.emit(Event{Type: Verify, URL: row, Domain: domain, Status: f.Status, Coverage: coverageOf(f.Paper), SubID: id,
+		Line: readLabel(agent.SourceSignal{Domain: domain, Status: f.Status}, f)})
+	if !d.claimLinked(link, f) {
 		d.markRefound(id)
 		d.emit(Event{Type: Verify, URL: f.URL, Domain: tools.DomainOf(f.URL), Status: "duplicate", SubID: id,
 			Line: "= " + tools.DomainOf(f.URL) + " already cited"})
 		done(contributionLine(0, 1, 0))
 		return []agent.Finding{f}, 0
 	}
-	sources, tokens := d.record()
+	sources, tokens := d.record(f.URL)
 	d.emit(Event{Type: Token, Tokens: tokens, Sources: sources})
 	d.emit(Event{Type: Citation, SourceTitle: f.Title, SourceURL: f.URL, URL: f.URL, Detail: f.Title,
 		SubID: id, Sources: sources})
@@ -346,12 +354,15 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 	return []agent.Finding{f}, 1
 }
 
-// claimLinked claims the page read from link, whose text came from at, and
+// claimLinked claims the page read from link, whose text is f's, and
 // reports whether it is a new source. A redirected read makes the two URLs
 // one source, as a revisit's does.
-func (d *Driver) claimLinked(link, at string) bool {
-	fresh := d.claimSource(at)
-	d.noteInFull(at)
+func (d *Driver) claimLinked(link string, f agent.Finding) bool {
+	at := f.URL
+	fresh := d.claimSource(at, paperKeys(f)...)
+	if f.Status == "ok" {
+		d.noteInFull(at, paperKeys(f)...)
+	}
 	if tools.CanonicalURL(link) == tools.CanonicalURL(at) {
 		return fresh
 	}
@@ -360,6 +371,8 @@ func (d *Driver) claimLinked(link, at string) bool {
 	// The alias first: once link is noted, a search may skip it and record
 	// its query under link's key, which only the alias leads to the page.
 	d.aliasURL(link, at)
-	d.noteInFull(link)
+	if f.Status == "ok" {
+		d.noteInFull(link)
+	}
 	return fresh
 }

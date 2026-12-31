@@ -87,6 +87,9 @@ type Plan struct {
 	// ResolveConflicts is the conflict round's setting: "" (auto) runs it by
 	// depth (see Plan.resolvesConflicts), else on or off.
 	ResolveConflicts string `json:"resolve_conflicts,omitempty"`
+	// Academic is the paper search setting: "" (auto) asks the paper indexes
+	// for the sub-topics marked Papers, else on or off.
+	Academic string `json:"academic,omitempty"`
 	// Instant ends the run in one answer call after the search (instant
 	// mode): no analysis, fact-check or report call. A plan written before
 	// it existed runs the whole pipeline, as it did.
@@ -244,18 +247,13 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 	plan.Asked = strings.TrimSpace(p.Asked)
 	plan.NoFollowUps, plan.Instant, plan.ResolveConflicts = p.NoFollowUps, p.Instant, conflicts
 	plan.Concurrency, plan.Effort = p.Concurrency, effort
+	if plan.Academic, err = agent.ParseAcademic(p.Academic); err != nil {
+		return nil, fmt.Errorf("read plan: academic %w", err)
+	}
 	if plan.Cost, err = CheckedCost(p.Cost); err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
-	if p.Instant && p.Before != nil {
-		// Read as any plan is, one level deep: it is input too.
-		inner := *p.Before
-		inner.Before = nil
-		raw, _ := json.Marshal(inner)
-		if before, err := ReadPlan(bytes.NewReader(raw)); err == nil && !before.Instant {
-			plan.Before = before
-		}
-	}
+	plan.Before = readBefore(&p)
 	plan.Scope, plan.Title = p.Scope, OneLine(p.Title)
 	if plan.Report, err = p.Report.Normalized(); err != nil {
 		return nil, fmt.Errorf("read plan: %w", err)
@@ -264,6 +262,22 @@ func ReadPlan(r io.Reader) (*Plan, error) {
 		return nil, fmt.Errorf("read plan: %w", err)
 	}
 	return plan, nil
+}
+
+// readBefore is the plan an instant one was made from, read as any plan is, one
+// level deep: it is input too.
+func readBefore(p *Plan) *Plan {
+	if !p.Instant || p.Before == nil {
+		return nil
+	}
+	inner := *p.Before
+	inner.Before = nil
+	raw, _ := json.Marshal(inner)
+	before, err := ReadPlan(bytes.NewReader(raw))
+	if err != nil || before.Instant {
+		return nil
+	}
+	return before
 }
 
 // CheckedCost is a handed-in plan's, answers' or checkpoint's cost, checked
@@ -332,7 +346,7 @@ func (p *Plan) fromInstant(d DepthMode) *Plan {
 	if p.Before == nil {
 		// Instant's 1 goes with it: the run takes its own setting again.
 		np := p.WithDepth(d)
-		np.Instant, np.Before, np.Concurrency, np.ResolveConflicts = false, nil, 0, ""
+		np.Instant, np.Before, np.Concurrency, np.ResolveConflicts, np.Academic = false, nil, 0, "", ""
 		return np
 	}
 	np := p.Before.clone()
@@ -367,7 +381,7 @@ func (p *Plan) Instantly() *Plan {
 	np.Asked, np.Domains, np.Concurrency, np.Effort = p.Asked, p.Domains, 1, p.Effort
 	np.Questions, np.Clarifications = p.Questions, p.Clarifications
 	np.NoFollowUps, np.Report = true, ReportSpec{Format: "brief", Tables: "none"}
-	np.ResolveConflicts = "off"
+	np.ResolveConflicts, np.Academic = "off", "off"
 	// What the plan took to make was spent whatever depth it runs at.
 	np.Cost = p.Cost
 	return np
@@ -384,6 +398,8 @@ type Planner struct {
 	SubTopics int
 	// Reading is what the reader clarified about the question.
 	Reading []Clarification
+	// Papers has the planner mark the sub-topics that papers answer.
+	Papers bool
 }
 
 func NewPlanner(a agent.Assistant, depth DepthMode) *Planner {
@@ -398,6 +414,7 @@ func (pl *Planner) Plan(ctx context.Context, question string) (*Plan, error) {
 	// frame) fold them with OneLine where they draw it.
 	question = strings.TrimSpace(question)
 	b := pl.Breadth()
+	b.Papers = pl.Papers
 	out, err := pl.Assistant.Plan(ctx, question, b, pl.Reading)
 	if err != nil {
 		return nil, err

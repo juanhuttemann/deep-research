@@ -307,7 +307,7 @@ func TestInstantHoldsEveryOptionAtItsLeast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := RunSettings{Mode: ModeInstant, Sources: 2, SubTopics: 1, NoFollowUps: true, ResolveConflicts: "off", NoClarify: true, Concurrency: 1,
+	want := RunSettings{Mode: ModeInstant, Sources: 2, SubTopics: 1, NoFollowUps: true, ResolveConflicts: "off", Academic: "off", NoClarify: true, Concurrency: 1,
 		Report: ReportSpec{Format: "brief", Tables: "none"}}
 	if got != want {
 		t.Errorf("implied settings = %+v, want %+v", got, want)

@@ -307,7 +307,7 @@ func convertHTML(body string, at *url.URL, prune func(*html.Node)) (*htmlReading
 	if err != nil {
 		return nil, err
 	}
-	page := &ScrapedContent{}
+	page := &ScrapedContent{DOI: metaDOI(root)}
 	if n := firstElement(root, "title"); n != nil {
 		page.Title = strings.Join(strings.Fields(nodeText(n)), " ")
 	}

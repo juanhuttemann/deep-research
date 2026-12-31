@@ -124,6 +124,9 @@ type MetaCitation struct {
 	// SearchEngine is the search engine that found it (agent.Finding), absent
 	// for a run with no search_fallback.
 	SearchEngine string `json:"search_engine,omitempty"`
+	// Paper is set for an academic paper: its identifiers, and how much of it
+	// the run read.
+	Paper *agent.Paper `json:"paper,omitempty"`
 }
 
 // MetaPassage is one quote the fact-check gave as evidence, resolved to the
@@ -264,7 +267,14 @@ func markdownOf(m *Meta, snippets bool) string {
 	writeTitle(&sb, m.Title, m.Question)
 	fmt.Fprintf(&sb, "**Confidence:** %s\n\n", m.Confidence)
 	if snippets {
-		sb.WriteString("**Evidence:** search snippets only; full page context was not read.\n\n")
+		what := "search snippets only; full page context was not read"
+		switch n := abstractsIn(m.Citations); {
+		case n > 0 && n == len(m.Citations):
+			what = "paper abstracts only; no paper was read in full"
+		case n > 0:
+			what = "search snippets and paper abstracts only; full page context was not read"
+		}
+		fmt.Fprintf(&sb, "**Evidence:** %s.\n\n", what)
 	}
 
 	// A report from a few chosen sites reads differently from one off the
@@ -351,7 +361,7 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 		c := MetaCitation{
 			Query: f.Query, Title: f.Title, URL: f.URL,
 			Confidence: f.Confidence, Status: citationStatus(f), Domain: tools.DomainOf(f.URL),
-			SearchEngine: f.SearchEngine,
+			SearchEngine: f.SearchEngine, Paper: f.Paper,
 		}
 		// The status and reader are those of the text saved for the page,
 		// which pages holds: a page found twice could pair one finding's
@@ -361,7 +371,7 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 			s, ok = f, fetched(f)
 		}
 		if ok {
-			c.Status, c.Reader = citationStatus(s), s.Reader
+			c.Status, c.Reader, c.Paper = citationStatus(s), s.Reader, cmp.Or(s.Paper, c.Paper)
 		}
 		cits = append(cits, c)
 	}
@@ -467,7 +477,7 @@ func writeCitations(sb *strings.Builder, cits []MetaCitation) {
 	fmt.Fprintf(sb, "## %s (%d)\n\n", citationsHeading, len(cits))
 	for i, c := range cits {
 		meta := strings.TrimPrefix(c.Domain, "www.")
-		if note := sourceNote(c.Status); note != "" {
+		if note := cmp.Or(coverageWords(coverageOf(c.Paper)), sourceNote(c.Status)); note != "" {
 			meta = strings.TrimPrefix(meta+" · "+note, " · ")
 		}
 		title := shortCitationTitle(c.Title)

@@ -77,7 +77,9 @@ type RunSettings struct {
 	NoFollowUps bool
 	// ResolveConflicts is the conflict round's setting, "" for auto.
 	ResolveConflicts string
-	Report           ReportSpec
+	// Academic is the paper search setting, "" for auto.
+	Academic string
+	Report   ReportSpec
 	// NoClarify asks no clarifying questions before planning.
 	NoClarify bool
 	// Concurrency is how many searches run at once, 0 for MaxConcurrency;
@@ -128,13 +130,14 @@ const (
 	SettingClarify     = "clarify"
 	SettingConcurrency = "concurrency"
 	SettingEffort      = "effort"
+	SettingAcademic    = "academic"
 )
 
 // instantImplies are the values the instant tier gives the other settings:
 // each at its least, so the run is one search of two pages and one call.
 var instantImplies = map[string]string{
 	SettingClarify: "off", SettingTopics: "1", SettingSources: "2", SettingFollowUps: "off", SettingConflicts: "off",
-	SettingFormat: "brief", SettingWords: "0", SettingPages: "0", SettingTables: "none", SettingImages: "off", SettingConcurrency: "1",
+	SettingFormat: "brief", SettingWords: "0", SettingPages: "0", SettingTables: "none", SettingImages: "off", SettingConcurrency: "1", SettingAcademic: "off",
 }
 
 // sourceChoices are the per-sub-agent budgets offered besides auto.
@@ -196,6 +199,8 @@ func settingsAt(rs RunSettings) []Setting {
 			Start: true, Count: true, Min: 1, Max: rs.ceiling()},
 		{Key: SettingEffort, Label: "effort", Help: "Cap how hard each pipeline phase reasons before answering. Auto keeps each phase's configured reasoning_effort.",
 			Value: cmp.Or(rs.Effort, "auto"), Opts: plainOptions(agent.RunEffortChoices), Start: true},
+		{Key: SettingAcademic, Label: "papers", Help: academicHelp,
+			Value: cmp.Or(rs.Academic, "auto"), Opts: plainOptions(agent.AcademicChoices), Start: true},
 	}
 	for i := range out {
 		out[i].Opts = withValue(out[i], out[i].Value)
@@ -255,6 +260,11 @@ func modeHelp() string {
 		" and a report call. At %s a run is one search of %s pages and one answer call, not fact-checked, with the other settings at their least.",
 		JoinList(names, "and"), JoinList(topics, "or"), JoinList(pages, "or"), MaxCheckCalls, ModeInstant, instantImplies[SettingSources])
 }
+
+// academicHelp says what the paper search does and when auto runs it.
+const academicHelp = "Search arXiv and PubMed for academic papers beside the web, and read their open full text." +
+	" Auto does it for the sub-topics the planner marks as answered by papers, and never when the search engine is one you run yourself." +
+	" On does it for every sub-topic, whatever the engine."
 
 // conflictsHelp says what the conflict round does and when auto runs it.
 func conflictsHelp() string {
@@ -432,7 +442,7 @@ func (rs RunSettings) WithImplied() (RunSettings, error) {
 }
 
 // set gives the setting key the value v, as its flag would.
-func (rs *RunSettings) set(key, v string) error {
+func (rs *RunSettings) set(key, v string) (err error) {
 	n, _ := strconv.Atoi(v)
 	switch key {
 	case SettingMode:
@@ -444,9 +454,9 @@ func (rs *RunSettings) set(key, v string) error {
 	case SettingFollowUps:
 		rs.NoFollowUps = v == "off"
 	case SettingConflicts:
-		var err error
 		rs.ResolveConflicts, err = agent.ParseResolveConflicts(v)
-		return err
+	case SettingAcademic:
+		rs.Academic, err = agent.ParseAcademic(v)
 	case SettingFormat:
 		rs.Report.Format = v
 	case SettingWords:
@@ -462,15 +472,11 @@ func (rs *RunSettings) set(key, v string) error {
 	case SettingConcurrency:
 		rs.Concurrency = n
 	case SettingEffort:
-		e, err := agent.ParseRunEffort(v)
-		if err != nil {
-			return err
-		}
-		rs.Effort = e
+		rs.Effort, err = agent.ParseRunEffort(v)
 	default:
 		return fmt.Errorf("unknown setting %q", key)
 	}
-	return nil
+	return err
 }
 
 // SettingFor is the setting named key among settings.

@@ -678,3 +678,40 @@ for (const width of [1200, 390]) {
     await page.locator(".list-tools").screenshot({ path: info.outputPath(`tools-${width}.png`) });
   });
 }
+
+// Papers, by how much of each was read.
+const papers = { ...saved, analysis: { claims: [{ id: "c1", claim: "Barnacles return first.", status: "supported", sources: ["https://pubmed.ncbi.nlm.nih.gov/111/"] }] },
+  citations: [
+    { title: "Shore recovery", url: "https://arxiv.org/pdf/2401.01234", status: "ok", cited: true,
+      paper: { doi: "10.1234/shore", arxiv_id: "2401.01234", published: "2024-01-02", coverage: "full_text" } },
+    { title: "Barnacle settlement", url: "https://pubmed.ncbi.nlm.nih.gov/111/", status: "degraded", cited: true, paper: { pmid: "111", coverage: "abstract_only" } },
+    { title: "Closed study", url: "https://journal.example/doi/10.1234/closed", status: "degraded", cited: false, paper: { doi: "10.1234/closed", coverage: "inaccessible" } },
+    { title: "Tide tables", url: urls.www, status: "ok", cited: true },
+  ],
+  fact_check: { verdicts: [{ id: "c1", status: "supported", reason: "The abstract says so." }] },
+  passages: [{ verdict: 0, quote, page: "https://pubmed.ncbi.nlm.nih.gov/111/", located: true }],
+  pages: { "https://pubmed.ncbi.nlm.nih.gov/111/": quote } };
+
+test("a run that read abstracts alone says so, and blames no scraper", async ({ page }) => {
+  const abstract = papers.citations[1], snippet = { title: "S", url: "https://site.example/s", status: "degraded", cited: true };
+  await openAudit(page, { ...papers, citations: [abstract, { ...abstract, url: "https://pubmed.ncbi.nlm.nih.gov/222/" }] });
+  await expect(page.locator("#src-warn")).toHaveText("No paper was read in full: all 2 sources are abstracts, so each claim was checked against those, not the papers.");
+  await openRun(page, { ...papers, citations: [abstract, snippet] });
+  await expect(page.locator("#src-warn")).toHaveText(/^No page was read in full: of 2 sources, 1 abstract only and 1 search snippets or never fetched.* drsh doctor checks it\.$/);
+  await openRun(page, papers);
+  await expect(page.locator("#src-warn")).toBeHidden();
+});
+
+test("the audit says how much of each paper was read", async ({ page }) => {
+  await openAudit(page, papers);
+  await expect(page.locator("#srcs-papers")).toHaveText("Papers: 1 read in full · 1 abstract only · 1 not accessible");
+  await expect(page.locator("#srcs .row .tag")).toHaveText(["✓ Full text", "~ Abstract only", "✗ Not accessible", "✓ Fetched"]);
+  await expect(page.locator("#srcs .row").first()).toContainText("2024-01-02 · DOI 10.1234/shore · arXiv 2401.01234");
+  await page.locator("#srcs .row").nth(1).click();
+  await expect(page.getByRole("heading", { name: "Saved abstract" })).toBeVisible();
+  await page.locator("#claims .claim-row").first().click();
+  await expect(page.getByText("~ Quote found in abstract")).toBeVisible();
+  // A run with no papers has no total, even after one that did.
+  await openRun(page, saved);
+  await expect(page.locator("#srcs-papers")).toBeHidden();
+});

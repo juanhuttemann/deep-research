@@ -711,6 +711,104 @@ func TestResolveConflictsReachesThePlan(t *testing.T) {
 	}
 }
 
+// --academic reaches the plan, a bad one is refused by name, and a resume runs
+// with the setting its checkpoint was planned with.
+func TestAcademicReachesThePlan(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct{ flag, want string }{{"on", `"academic": "on"`}, {"off", `"academic": "off"`}, {"auto", ""}} {
+		out, err := runCLI(t, dir, stub{}, "-p", "q", "--plan-only", "--reports", dir, "--academic", tc.flag)
+		if err != nil || !strings.Contains(out, tc.want) || (tc.want == "" && strings.Contains(out, "academic")) {
+			t.Errorf("%s: %v\n%s", tc.flag, err, out)
+		}
+	}
+	if _, err := runCLI(t, dir, stub{}, "-p", "q", "--silent", "--reports", dir, "--academic", "maybe"); err == nil || !strings.Contains(err.Error(), "--academic") {
+		t.Errorf("err = %v, want the flag named", err)
+	}
+	cp := filepath.Join(dir, "q.abc.partial.json")
+	b, _ := json.Marshal(replay.Trace{Version: 1, Question: "q", Mode: "quick", Plan: []agent.SubTopic{{ID: "1", Name: "A", Papers: true}}, Academic: "on"})
+	if err := os.WriteFile(cp, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runCLI(t, dir, stub{}, "--resume", cp, "--silent", "--trace", "--reports", dir); err != nil {
+		t.Fatal(err)
+	}
+	traces, _ := filepath.Glob(filepath.Join(dir, "*", "*.trace.json"))
+	if len(traces) != 1 {
+		t.Fatalf("traces = %q", traces)
+	}
+	if tr, err := replay.Load(traces[0]); err != nil || tr.Academic != "on" || !tr.Plan[0].Papers {
+		t.Errorf("resumed with %q, %+v, %v", tr.Academic, tr.Plan, err)
+	}
+}
+
+// recalledPage is a run whose model names a page on arXiv, which is read.
+type recalledPage struct{ stub }
+
+func (recalledPage) ResearchDetail(context.Context, string, []string) (*agent.ResearchDetail, error) {
+	const url = "https://arxiv.org/abs/2401.01234"
+	return &agent.ResearchDetail{Findings: []agent.Finding{{Title: "Moss", URL: url, Content: "Glowmoss glows.", Status: "ok", Reader: "direct/3"}},
+		Signals: []agent.SourceSignal{{URL: url, Domain: "arxiv.org", Status: "ok"}}}, nil
+}
+
+// A page is no paper with web search off, nor on auto with a search engine of
+// the user's own, though the plan, made for another, marks a topic. A replay
+// does as its run did, whatever engine is set now.
+func TestPapersFollowTheEngineAndAReplayItsRun(t *testing.T) {
+	const own, public = "https://search.example", "auto"
+	for _, tc := range []struct {
+		name, engine, url, academic string
+		papers                      bool
+		replayURL                   string
+	}{
+		{"search off", "off", own, "on", false, public},
+		{"own engine, auto", "searxng", own, "", false, public},
+		{"own engine, on", "searxng", own, "on", true, own},
+		{"public engine, auto", "searxng", public, "", true, own},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			run := func(engine, url string, args ...string) {
+				t.Helper()
+				cfg := config.Config{DataFile: filepath.Join(dir, "r.jsonl"), Config: agent.Config{SearchEngine: engine, SearXNGURL: url, ModelCallTimeout: time.Second}}
+				cmd := New(func() (Deps, error) { return Deps{Assistant: always(recalledPage{}), Config: cfg}, nil })
+				cmd.SetOut(io.Discard)
+				cmd.SetErr(io.Discard)
+				cmd.SetArgs(append(args, "--silent", "--reports", dir))
+				if err := cmd.Execute(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			find := func(pattern string) string {
+				t.Helper()
+				files, _ := filepath.Glob(filepath.Join(dir, pattern))
+				files = slices.DeleteFunc(files, func(f string) bool {
+					return strings.Count(filepath.Base(f), ".") > 1 != strings.Contains(pattern, ".trace.")
+				})
+				if len(files) != 1 {
+					t.Fatalf("%s: %q", pattern, files)
+				}
+				return files[0]
+			}
+			b, _ := json.Marshal(ui.Plan{Question: "q", Academic: tc.academic, SubTopics: []ui.SubTopic{{ID: "1", Name: "A", Papers: true}}})
+			plan := filepath.Join(t.TempDir(), "plan.json")
+			if err := os.WriteFile(plan, b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			run(tc.engine, tc.url, "--plan", plan, "--trace")
+			run("searxng", tc.replayURL, "--replay", find("q*/*.trace.json"))
+			for _, pattern := range []string{"q*/*.json", "replay/*.json"} {
+				b, err := os.ReadFile(find(pattern))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.Contains(string(b), `"arxiv_id"`); got != tc.papers {
+					t.Errorf("%s: paper %v", pattern, got)
+				}
+			}
+		})
+	}
+}
+
 // --topics above the bound is refused before any model call, as a
 // misspelt --mode is, rather than quietly cut to the bound.
 func TestTooManyTopicsIsRejected(t *testing.T) {

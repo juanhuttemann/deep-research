@@ -53,6 +53,9 @@ type Config struct {
 	// ResolveConflicts is the conflict round's setting (resolve_conflicts):
 	// "" for auto, else on or off.
 	ResolveConflicts string
+	// Academic is the paper search setting (academic): "" for auto, else on
+	// or off.
+	Academic string
 	// NoClarify asks no clarifying questions before planning (clarify:
 	// off). A negative, as NoFollowUps is.
 	NoClarify bool
@@ -168,6 +171,9 @@ const EnvTemplate = `# Environment overrides for deep-research, for CI and one-o
 # A local Chromium-family browser renders pages only scripts fill in
 # (docs/services.md):
 # DEEP_RESEARCH_BROWSER_PATH=chromium
+# Unpaywall, which finds open copies of paywalled papers, wants an email with
+# each request. It goes to Unpaywall alone; unset, Unpaywall is not asked:
+# UNPAYWALL_EMAIL=
 `
 
 // DefaultModel is the model a fresh checkout uses.
@@ -451,6 +457,7 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.LiteParsePath = pick("liteparse_path", "", "", "LITEPARSE_PATH")
 	cfg.BrowserPath = pick("browser_path", "", "")
 	cfg.RespectRobots = v.GetBool("respect_robots")
+	cfg.UnpaywallEmail = pick("unpaywall_email", "", "", "UNPAYWALL_EMAIL")
 }
 
 // savedFor is the saved selection when it is for transport, else nothing:
@@ -723,6 +730,7 @@ func load(keys storedKeys) (Config, error) {
 	v.SetDefault("sub_topics", 0)
 	v.SetDefault("follow_ups", true)
 	v.SetDefault("resolve_conflicts", "auto")
+	v.SetDefault("academic", "auto")
 	v.SetDefault("report_format", "standard")
 	v.SetDefault("report_words", 0)
 	v.SetDefault("report_pages", 0)
@@ -935,6 +943,11 @@ func runKeys(v *viper.Viper) (Config, error) {
 	if cfg.ResolveConflicts, err = agent.ParseResolveConflicts(raw); err != nil {
 		const want = "want auto, on or off (resolve_conflicts in config.yaml, or DEEP_RESEARCH_RESOLVE_CONFLICTS)"
 		return Config{}, rejectedValue{fmt.Errorf("config: resolve_conflicts %q: %s", raw, want), "config: resolve_conflicts: " + want}
+	}
+	raw = v.GetString("academic")
+	if cfg.Academic, err = agent.ParseAcademic(raw); err != nil {
+		const want = "want auto, on or off (academic in config.yaml, or DEEP_RESEARCH_ACADEMIC)"
+		return Config{}, rejectedValue{fmt.Errorf("config: academic %q: %s", raw, want), "config: academic: " + want}
 	}
 	return cfg, nil
 }
@@ -1387,7 +1400,7 @@ func Fingerprint() string {
 // other tool uses. OPENAI_API_KEY is not one of them, since a project's .env
 // holding it is the project's.
 var strayKeys = []string{
-	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY",
+	"DEEP_RESEARCH_", "SEARXNG_URL", "FIRECRAWL_URL", "FIRECRAWL_API_KEY", "EXA_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "UNPAYWALL_EMAIL",
 	"DEGOOG_URL", "DEGOOG_API_KEY", "degoog_url", "OPENSERP_URL", "openserp_url", "openserp_engines",
 	"sources_per_topic", "searxng_url", "firecrawl_url", "model_call_timeout", "model_fallback", "search_engine", "search_fallback",
 }

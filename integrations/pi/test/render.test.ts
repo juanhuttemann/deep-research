@@ -40,10 +40,11 @@ test("the planning stage, before any run state, has its spinner and clock", () =
 test("each resource's latest limit is a line of the view, model calls first, in drsh's words", () => {
 	const d = running();
 	const limit = (resource: string, detail: string) => ({ type: "throttle", detail, throttle: { resource, from: 3, to: 2, reason: "rate-limited" } });
+	d.state = reduce(d.state!, limit("papers", "arxiv requests: 1 at once (rate-limited; pausing 10s)"));
 	d.state = reduce(d.state!, limit("search", "searches: 2 at once, down from 3 (rate-limited; pausing 2s)"));
 	d.state = reduce(d.state!, limit("model", "model calls: 6 at once, down from 8 (rate-limited; pausing 2s)"));
 	const lines = progressLines(d, plain, 1_000_000).filter((l) => l.includes("⇣"));
-	assert.deepEqual(lines, ["  ⇣ model calls: 6 at once, down from 8 (rate-limited; pausing 2s)", "  ⇣ searches: 2 at once, down from 3 (rate-limited; pausing 2s)"]);
+	assert.deepEqual(lines, ["  ⇣ model calls: 6 at once, down from 8 (rate-limited; pausing 2s)", "  ⇣ searches: 2 at once, down from 3 (rate-limited; pausing 2s)", "  ⇣ arxiv requests: 1 at once (rate-limited; pausing 10s)"]);
 	assert.ok(!progressLines(running(), plain, 1_000_000).some((l) => l.includes("⇣")), "a run with no change shows none");
 });
 

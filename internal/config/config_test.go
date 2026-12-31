@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -644,6 +645,55 @@ func TestResolveConflictsKey(t *testing.T) {
 	t.Setenv("DEEP_RESEARCH_RESOLVE_CONFLICTS", "sometimes")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "resolve_conflicts") {
 		t.Errorf("err = %v, want the key named", err)
+	}
+}
+
+// academic takes all three channels, and a value it does not know is refused
+// rather than read as auto.
+func TestAcademicKey(t *testing.T) {
+	for file, want := range map[string]string{"": "", "academic: auto\n": "", "academic: on\n": "on", "academic: off\n": "off", embeddedConfig("config.yaml"): ""} {
+		if got := loadIn(t, file).Academic; got != want {
+			t.Errorf("config.yaml %.20q = %q, want %q", file, got, want)
+		}
+	}
+	t.Setenv("DEEP_RESEARCH_ACADEMIC", "off")
+	if got := loadIn(t, "academic: on\n").Academic; got != "off" {
+		t.Errorf("env = %q, want off", got)
+	}
+	t.Setenv("DEEP_RESEARCH_ACADEMIC", "sometimes")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "academic") {
+		t.Errorf("err = %v, want the key named", err)
+	}
+}
+
+// unpaywall_email comes through every channel, empty by default, reaches the
+// search options, and is never shown by drsh config.
+func TestUnpaywallEmailKey(t *testing.T) {
+	for _, k := range []string{"UNPAYWALL_EMAIL", "DEEP_RESEARCH_UNPAYWALL_EMAIL"} {
+		t.Setenv(k, "")
+	}
+	for _, file := range []string{"", embeddedConfig("config.yaml")} {
+		if got := loadIn(t, file).SearchOptions().UnpaywallEmail; got != "" {
+			t.Errorf("default = %q, want none", got)
+		}
+	}
+	if got := loadIn(t, "unpaywall_email: file@lab.example\n").SearchOptions().UnpaywallEmail; got != "file@lab.example" {
+		t.Errorf("config.yaml = %q", got)
+	}
+	for _, k := range []string{"UNPAYWALL_EMAIL", "DEEP_RESEARCH_UNPAYWALL_EMAIL"} {
+		t.Run(k, func(t *testing.T) {
+			t.Setenv(k, "env@lab.example")
+			if got := loadIn(t, "unpaywall_email: file@lab.example\n").UnpaywallEmail; got != "env@lab.example" {
+				t.Errorf("got %q, want the environment's", got)
+			}
+			in, err := Inspect()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out, _ := json.Marshal(in); strings.Contains(string(out), "lab.example") || !strings.Contains(string(out), k) {
+				t.Errorf("drsh config names the address, or not its variable:\n%s", out)
+			}
+		})
 	}
 }
 

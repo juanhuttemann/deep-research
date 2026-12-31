@@ -517,6 +517,14 @@ DEEP_RESEARCH_SEARCH_ENGINE=brave
 BRAVE_API_KEY=...
 ```
 
+## Academic papers and your own search engine
+
+drsh can also search arXiv and PubMed
+([Academic papers](configuration.md#academic-papers)). By default it does not
+when the search engine is one you run, so your queries stay on your server.
+`--academic on`, or `academic: on` in `config.yaml`, sends them to arXiv and
+PubMed as well.
+
 ## Using a second engine when the first is refused
 
 A search engine you host can be refused by the sites it asks, often for minutes

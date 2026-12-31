@@ -204,11 +204,15 @@ func configKeys() []configKey {
 			value: func(c Config) any { return positive(c.LiteParseTimeout, tools.DefaultLiteParseTimeout).String() }},
 		{key: "browser_path", kind: kindExact, group: GroupSearch, value: func(c Config) any { return c.BrowserPath }},
 		{key: "respect_robots", group: GroupSearch, read: readBool, value: func(c Config) any { return c.RespectRobots }},
+		// Whether it is set, not the address: this output is pasted in issues.
+		{key: "unpaywall_email", env: []string{"UNPAYWALL_EMAIL"}, kind: kindExact, group: GroupSearch, redact: setOrNot,
+			value: func(c Config) any { return setOrNot(c.UnpaywallEmail) }},
 
 		{key: "sub_topics", group: GroupRun, read: readInt(atLeastZero), value: func(c Config) any { return c.SubTopics }},
 		{key: "sources_per_topic", old: "max_depth", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.SourcesPerTopic }},
 		{key: "follow_ups", group: GroupRun, read: readBool, value: func(c Config) any { return !c.NoFollowUps }},
 		{key: "resolve_conflicts", group: GroupRun, value: func(c Config) any { return cmp.Or(c.ResolveConflicts, "auto") }},
+		{key: "academic", group: GroupRun, value: func(c Config) any { return cmp.Or(c.Academic, "auto") }},
 		{key: "clarify", group: GroupRun, value: func(c Config) any { return onOff(!c.NoClarify, "auto") }},
 		{key: "concurrency", old: "parallelism", group: GroupRun, read: readInt(someConcurrency),
 			value: func(c Config) any { return c.Concurrency }},
@@ -246,6 +250,14 @@ func configKeys() []configKey {
 			value: func(c Config) any { return cmp.Or(*p.field(&c.Effort), "default") }})
 	}
 	return keys
+}
+
+// setOrNot says whether a private value is set, and not what it is.
+func setOrNot(v string) string {
+	if v == "" {
+		return ""
+	}
+	return "set"
 }
 
 func readBool(file *viper.Viper, name string) any { return file.GetBool(name) }

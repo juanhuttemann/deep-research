@@ -58,6 +58,12 @@ follow_ups: true
 # skipped when less than 25% of max_tokens, max_cost_usd or run_timeout is
 # left. --resolve-conflicts sets it for one run.
 resolve_conflicts: auto
+# Academic papers: search arXiv and PubMed beside the web, and read the open
+# full text of the papers that fit. auto does it for the sub-topics the planner
+# marks as answered by papers, and never when search_engine is a server of your
+# own; on does it for every sub-topic, whatever the engine; off never does.
+# --academic sets it for one run.
+academic: auto
 # Clarifying questions: before planning, one call checks what the question
 # leaves open that would change the research (the audience, the jurisdiction,
 # the period, which product) and asks up to three questions, none for a clear
@@ -269,3 +275,9 @@ liteparse_timeout: 60s
 # needs, and some sites disallow every automated reader. Whatever this says,
 # drsh reads at most 2 pages at once from one site.
 respect_robots: false
+
+# An email address for Unpaywall, which finds open copies of papers that are
+# paywalled at their publisher. Unpaywall requires one with each request; it is
+# sent there and nowhere else. Empty, Unpaywall is not asked. Also read from
+# UNPAYWALL_EMAIL.
+unpaywall_email: ""

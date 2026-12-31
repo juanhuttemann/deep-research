@@ -122,11 +122,20 @@ const PROVENANCE = {
   degraded: ["warn", "~ Snippet only", "Only the search-result excerpt was available. The full page was not retrieved, so context beyond the excerpt could not be checked."],
   unverified: ["off", "∅ Never fetched", "The run retrieved no text from this source. Its contents could not be checked."],
 };
+// How much of a paper the run read, shown in place of how its page was
+// fetched (coverageTags, internal/ui/papers.go).
+const COVERAGE = {
+  full_text: ["ok", "✓ Full text", "The run read the paper's text. Quotes can be checked against it."],
+  abstract_only: ["warn", "~ Abstract only", "The run read the paper's abstract, not the paper. What the paper says beyond it could not be checked."],
+  inaccessible: ["bad", "✗ Not accessible", "The run could read neither the paper nor its abstract. Only the search result's excerpt was available."],
+};
 const QUOTE = {
   found: ["ok", "✓ Quote found in page text", "The wording matches the saved page text; this alone does not establish the claim."],
   missing: ["bad", "✗ Quote not found in page text", "The wording could not be matched to the saved text, so it cannot verify the claim."],
   snippetFound: ["warn", "~ Quote found in search snippet", "The wording matches only the saved search-result excerpt. The full page was not retrieved."],
   snippetMissing: ["bad", "✗ Quote not found in search snippet", "The wording could not be matched to the saved excerpt. The full page was not retrieved."],
+  abstractFound: ["warn", "~ Quote found in abstract", "The wording matches the paper's abstract. The paper itself was not read."],
+  abstractMissing: ["bad", "✗ Quote not found in abstract", "The wording could not be matched to the paper's abstract. The paper itself was not read."],
   nopage: ["bad", "∅ No source text to check", "No retrieved source text is available to verify this quote."],
 };
 // How a page chosen from an earlier run went when the run tried to read it
@@ -191,4 +200,19 @@ function showFactCheck(m) {
 }
 function verdictTag(s) { return tag(verdictInfo(s)); }
 function provenanceInfo(s) { return PROVENANCE[s || "unverified"] || ["off", "? Retrieval unknown", "The run did not record a recognised retrieval status for this source."]; }
-function provenanceTag(s) { return tag(provenanceInfo(s)); }
+// sourceInfo is a saved citation's mark: a paper's says how much of it was
+// read.
+function sourceInfo(c) { return COVERAGE[c.paper?.coverage] || provenanceInfo(c.status); }
+// paperTotals is the papers among cits by how much of each was read, "" for
+// none (paperTotals, internal/ui/papers.go).
+function paperTotals(cits) {
+  const count = k => cits.filter(c => c.paper?.coverage === k).length;
+  const parts = [["full_text", "read in full"], ["abstract_only", "abstract only"], ["inaccessible", "not accessible"]]
+    .map(([k, says]) => [count(k), says]).filter(([n]) => n).map(([n, says]) => n + " " + says);
+  return parts.length ? "Papers: " + parts.join(" · ") : "";
+}
+// paperLine is a paper's date and identifiers (paperLine, papers.go).
+function paperLine(p) {
+  return [["", p?.published], ["DOI ", p?.doi], ["arXiv ", p?.arxiv_id], ["PMID ", p?.pmid], ["", p?.pmcid]]
+    .filter(([, v]) => v).map(([k, v]) => k + v).join(" · ");
+}

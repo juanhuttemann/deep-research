@@ -43,10 +43,15 @@ type Options struct {
 	NoFollowUps     bool   // skip the follow-up round
 	// ResolveConflicts is the conflict round's setting, "" for auto.
 	ResolveConflicts string
+	// Academic is the paper search setting, "" for auto.
+	Academic string
 	// RunTimeout is the whole run's deadline as configured, of which the
 	// conflict round needs a share left; 0 takes ctx's from the Driver's start.
-	RunTimeout  time.Duration
-	SearchOff   bool       // no web search: an instant plan is refused
+	RunTimeout time.Duration
+	SearchOff  bool // no web search: an instant plan is refused
+	// NoPapers reports whether the run of a plan treats no page as a paper,
+	// whatever the plan says: where its searches do not. Nil is never.
+	NoPapers    func(*Plan) bool
 	Replay      bool       // a replay of a trace, recorded as one
 	Report      ReportSpec // the report's shape; the zero value for standard
 	Concurrency int        // sub-agents searching concurrently; 0 => 3
@@ -254,6 +259,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	driver.noCheckpoint = o.Replay
 	driver.maxChecks = o.FactCheckMaxCalls
 	driver.runTimeout = o.RunTimeout
+	driver.noPapers = o.NoPapers
 	driver.capturedImages = o.CapturedImages
 	// Only an interactive run has a key reader to take the clicks' reports.
 	renderer.TrackClicks(interactive)
@@ -630,7 +636,7 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 	if instant && o.SubTopics == 1 {
 		plan := InstantPlan(o.Question, depthMode(o.DepthMode), o.SourcesPerTopic)
 		plan.NoFollowUps, plan.Report, plan.Concurrency, plan.Effort = o.NoFollowUps, o.Report, o.ChosenConcurrency, o.Effort
-		plan.ResolveConflicts = o.ResolveConflicts
+		plan.ResolveConflicts, plan.Academic = o.ResolveConflicts, o.Academic
 		plan.Questions, plan.Clarifications = c.Questions, c.Answers
 		return plan, nil
 	}
@@ -638,14 +644,14 @@ func (o Options) buildPlan(ctx context.Context, c Clarified) (*Plan, error) {
 	// the whole of the dead air between launching the CLI and the brief.
 	stopStatus := o.planStatus("Planning research")
 	planner := NewPlanner(o.Assistant, depthMode(o.DepthMode))
-	planner.SubTopics, planner.Reading = o.SubTopics, c.Answers
+	planner.SubTopics, planner.Reading, planner.Papers = o.SubTopics, c.Answers, o.Academic == "" && !instant
 	plan, err := planner.Plan(ctx, o.Question)
 	stopStatus()
 	if err != nil {
 		return nil, planFailed(err)
 	}
 	plan.NoFollowUps, plan.Report, plan.Instant = o.NoFollowUps, o.Report, instant
-	plan.Concurrency, plan.Effort, plan.ResolveConflicts = o.ChosenConcurrency, o.Effort, o.ResolveConflicts
+	plan.Concurrency, plan.Effort, plan.ResolveConflicts, plan.Academic = o.ChosenConcurrency, o.Effort, o.ResolveConflicts, o.Academic
 	plan.Questions, plan.Clarifications = c.Questions, c.Answers
 	if o.SourcesPerTopic <= 0 {
 		return plan, nil
@@ -1224,7 +1230,10 @@ func renameTopic(in Input, r *Renderer, plan *Plan, seed string) {
 	if name = truncate(name, 60); done && name != "" && name != plan.SubTopics[i].Name {
 		// The planner's query and terms were written for the old name; kept,
 		// the branch would search and rank for a facet the reader replaced.
-		plan.SubTopics[i] = SubTopic{ID: plan.SubTopics[i].ID, Name: name, Notes: plan.SubTopics[i].Notes}
+		// Whether papers answer it stands, as on the page: a corrected name
+		// is still the sub-topic the planner marked.
+		old := plan.SubTopics[i]
+		plan.SubTopics[i] = SubTopic{ID: old.ID, Name: name, Notes: old.Notes, Papers: old.Papers}
 	}
 }
 

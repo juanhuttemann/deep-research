@@ -285,7 +285,7 @@ $("thinking").ontoggle = () => { if ($("thinking").open) $("thought-log").scroll
 // checked every claim against a line or two.
 function scraped(e) {
   if (e.status === "ok") reads.full++;
-  else if (e.status === "degraded") reads.snippet++;
+  else if (e.status === "degraded" && !e.coverage) reads.snippet++;
   else return;
   const warn = !reads.full && reads.snippet >= 5 && scraperSet();
   $("scrape-note").hidden = !warn;
@@ -327,7 +327,7 @@ function pushRead(e) {
 function settleRead(e) {
   const a = acts.findLast(a => a.url === e.url && a.sub === (e.sub_id || "") && !a.status);
   if (!a) return false;
-  if (["ok", "degraded", "dropped"].includes(e.status)) a.status = e.status;
+  if (["ok", "degraded", "dropped"].includes(e.status)) { a.status = e.status; a.coverage = e.coverage; }
   else if (e.line) { a.url = ""; a.text = e.line; }
   else acts.splice(acts.indexOf(a), 1);
   touch(a.phase);
@@ -443,7 +443,7 @@ function toggleTopic(id) {
 function actText(a, cls) {
   const s = el("span", "x" + (cls ? " " + cls : ""));
   if (a.url) {
-    const [dot, says] = { ok: ["ok", "read in full"], degraded: ["warn", "search snippet only"], dropped: ["bad", "dropped"] }[a.status] || [];
+    const [dot, says] = { ok: ["ok", "read in full"], degraded: ["warn", { abstract_only: "abstract only", inaccessible: "paper not accessible" }[a.coverage] || "search snippet only"], dropped: ["bad", "dropped"] }[a.status] || [];
     let mark = spin();
     if (dot) { mark = el("span", "dot " + dot, "●"); mark.title = says; mark.setAttribute("aria-label", says); }
     s.append(mark, " ", dot === "ok" || dot === "warn" ? link(a.url, a.text) : a.text);
@@ -613,7 +613,7 @@ function throttle(e) {
   pushAct(e, "", e.detail, { info: true });
 }
 function drawThrottles() {
-  const lines = ["model", "search"].filter(r => throttles.has(r)).map(r => el("div", "throttle", "⇣ " + throttles.get(r)));
+  const lines = ["model", "search", "papers"].filter(r => throttles.has(r)).map(r => el("div", "throttle", "⇣ " + throttles.get(r)));
   if (costCapNote) lines.unshift(el("div", "throttle cost-cap", "! " + costCapNote));
   $("throttles").replaceChildren(...lines);
   $("throttles").hidden = !lines.length;

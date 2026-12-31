@@ -436,6 +436,14 @@ func (r *Renderer) withCursor(text string, cursor int) string {
 	return text[:cursor] + r.T.paint(cInverse, text[cursor:cursor+n]) + text[cursor+n:]
 }
 
+// countSources takes the run's count as e has it, none on an event about usage
+// alone. It can go down (Event.recount); the sink keeps it in order.
+func (r *Renderer) countSources(e Event) {
+	if e.Sources > 0 {
+		r.sources = e.Sources
+	}
+}
+
 // apply folds one event into the live state. It must be called with mu held.
 func (r *Renderer) apply(e Event) {
 	switch e.Type {
@@ -453,7 +461,7 @@ func (r *Renderer) apply(e Event) {
 	case Token:
 		r.tokens = e.Tokens
 		r.cost = max(r.cost, e.CostUSD)
-		r.sources = max(r.sources, e.Sources)
+		r.countSources(e)
 	case SubAgent:
 		r.applySubAgent(e)
 	case Info:
@@ -513,10 +521,10 @@ func (r *Renderer) costLines() []string {
 	return r.costRows(r.costNote)
 }
 
-// throttleLines are the limit lines, model calls first.
+// throttleLines are the limit lines, model calls first and paper APIs last.
 func (r *Renderer) throttleLines() []string {
 	var out []string
-	for _, res := range []string{"model", "search"} {
+	for _, res := range []string{"model", "search", "papers"} {
 		if t := r.throttles[res]; t != "" {
 			out = append(out, "  "+r.T.dim("⇣ "+t))
 		}
@@ -560,7 +568,7 @@ func (r *Renderer) applySourceEvent(e Event) {
 		}
 		r.pushActivity(e.SubID, e.Line)
 	}
-	r.sources = max(r.sources, e.Sources)
+	r.countSources(e)
 }
 
 // pushRead adds the row of a page being read. It names the page, not only its

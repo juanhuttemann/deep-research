@@ -233,6 +233,10 @@ cmd /c "drsh -p ""QUESTION"" --jsonl --reports ""$dir"" > ""$dir\events.jsonl"""
 - `--resolve-conflicts on|off`: when claims are contradicted, up to two more
   searches for what would settle them and one more check, two model requests
   in all. The default `auto` does it in deep runs with follow-ups on.
+- `--academic on|off`: search arXiv and PubMed beside the web and read open
+  full text. The default `auto` does it for the sub-topics the planner marks as
+  answered by papers, unless the user runs the search engine. Use `on` when they ask for
+  scientific papers.
 - `--format brief|detailed|table` shapes the report (default `standard`):
   `brief` for a quick answer (about 300 words), `table` when the user wants
   a comparison laid out, `detailed` when they ask for depth. `--words N`
@@ -276,10 +280,10 @@ before the planner's, two if the model misreads the test image. With
 `report.images` set in the plan instead, the second command makes it.
 
 `--plan` carries its own question, tier, follow-up setting (`no_follow_ups`),
-conflict setting (`resolve_conflicts`), report shape (`report`), sites, pages
+conflict setting (`resolve_conflicts`), paper search (`academic`), report shape (`report`), sites, pages
 to revisit and clarifications, so it takes no `-p` (`--prompt`), `--mode`,
 `--sources`, `--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`,
-`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
+`--academic`, `--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
 `--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan-only`,
 `--replay`, `--resume` or `--resume-latest`.
 
@@ -396,8 +400,8 @@ their count).
 
 The checkpoint carries the confirmed plan and its settings, so `--resume` and
 `--resume-latest` take no `-p` (`--prompt`), `--mode`, `--sources`,
-`--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`, `--format`,
-`--words`, `--pages`, `--tables`, `--images`, `--domains`, `--revisit`,
+`--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`, `--academic`,
+`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`, `--revisit`,
 `--clarify`,
 `--clarify-only`, `--answers`, `--plan`, `--plan-only`, `--refine` or
 `--replay`. Whether the report has images also comes from the checkpoint: a

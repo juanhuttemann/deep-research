@@ -292,6 +292,9 @@ func (d *Driver) readRevisits(ctx context.Context, plan *Plan, todo []int) ([]*a
 	rctx = tools.WithSearchLog(rctx, func(msg string) {
 		d.emit(Event{Type: Info, Phase: "Research", Detail: strings.TrimSpace(msg)})
 	})
+	if d.papers.any {
+		rctx = tools.WithPapers(rctx, tools.PaperScope{Asked: d.papers.asked})
+	}
 	sem := make(chan struct{}, max(d.Concurrency, 1))
 	var wg sync.WaitGroup
 	for _, i := range todo {
@@ -341,17 +344,30 @@ func (d *Driver) settleRevisit(out *RevisitOutcome, v Revisit, det *agent.Resear
 	}
 	f := det.Findings[0]
 	f.Status = "ok"
+	if d.papers.any {
+		f = revisitedPaper(f)
+	}
 	if tools.CanonicalURL(f.URL) != tools.CanonicalURL(out.URL) {
 		out.ReadURL = f.URL
 	}
-	d.emit(Event{Type: Verify, URL: out.URL, Domain: sig.Domain, Status: "ok", Line: verifyLabel(agent.SourceSignal{URL: out.URL, Domain: sig.Domain, Status: "ok"})})
+	d.emit(Event{Type: Verify, URL: out.URL, Domain: sig.Domain, Status: f.Status, Coverage: coverageOf(f.Paper),
+		Line: readLabel(agent.SourceSignal{URL: out.URL, Domain: sig.Domain, Status: f.Status}, f)})
 	fresh := d.claimSource(f.URL)
-	d.noteInFull(f.URL)
+	// The paper's IDs apart: chosen at two addresses, both are read, the better
+	// copy is cited, and it is one source.
+	freshPaper := d.claimSource("", paperKeys(f)...)
+	// A paper's abstract is not the paper: a search that finds it may still
+	// read the text.
+	if f.Status == "ok" {
+		d.noteInFull(f.URL, paperKeys(f)...)
+	}
 	// The page as chosen and as read are one source: a planned search that
 	// finds either has it already, and its query goes on the finding.
 	if out.ReadURL != "" {
 		d.claimSource(out.URL)
-		d.noteInFull(out.URL)
+		if f.Status == "ok" {
+			d.noteInFull(out.URL)
+		}
 		d.aliasURL(out.URL, f.URL)
 	}
 	if !fresh {
@@ -360,10 +376,26 @@ func (d *Driver) settleRevisit(out *RevisitOutcome, v Revisit, det *agent.Resear
 	}
 	out.Outcome = RevisitRead
 	compareText(out, v, f)
-	sources, tokens := d.record()
+	if !freshPaper {
+		return &f
+	}
+	sources, tokens := d.record(f.URL)
 	d.emit(Event{Type: Token, Tokens: tokens, Sources: sources})
 	d.emit(Event{Type: Citation, SourceTitle: f.Title, SourceURL: f.URL, URL: f.URL, Detail: f.Title, Sources: sources})
 	return &f
+}
+
+// revisitedPaper is f with the paper it is a page of, which the read names when
+// the page does and its address may not, degraded when it holds less than the
+// paper's text.
+func revisitedPaper(f agent.Finding) agent.Finding {
+	one := []agent.Finding{f}
+	markPapers(one)
+	f = one[0]
+	if f.Paper != nil && f.Paper.Coverage != tools.CoverageFullText {
+		f.Status = "degraded"
+	}
+	return f
 }
 
 // revisitFailure is the outcome of a page sig says was not read.

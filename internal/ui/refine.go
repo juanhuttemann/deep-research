@@ -80,7 +80,7 @@ func (o Options) refined(ctx context.Context, plan *Plan, text string) (*Plan, e
 	}
 	np := plan.clone()
 	np.Clarifications = append(np.Clarifications, c)
-	out, err := o.Assistant.Plan(ctx, plan.Question, agent.Breadth{Max: MaxSubTopics, Draft: np.SubTopics}, np.Clarifications)
+	out, err := o.Assistant.Plan(ctx, plan.Question, agent.Breadth{Max: MaxSubTopics, Draft: np.SubTopics, Papers: plan.Academic == ""}, np.Clarifications)
 	if err != nil {
 		return nil, err
 	}

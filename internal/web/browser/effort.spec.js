@@ -142,3 +142,22 @@ test("answering again from a reviewed plan keeps the plan's effort without the r
   await expect.poll(() => launched.length).toBe(1);
   expect(launched[0]).toMatchObject({ plan_only: true, question: basePlan.question, settings: { effort: "medium" } });
 });
+
+test("a reviewed plan keeps its paper setting and the topics marked for papers", async ({ page }) => {
+  const launched = [];
+  await serve(page, launched);
+  await page.locator("#q").fill(basePlan.question);
+  await page.locator("#launch button[type=submit]").click();
+  await expect.poll(() => launched.length).toBe(1);
+  await step(page, launched[0], [{ type: "clarify", questions: qs }]);
+  await page.locator('#questions input[name="q-0"]').first().check();
+  await page.locator("#clarify-go").click();
+  await expect.poll(() => launched.length).toBe(2);
+  const [hull, crew] = basePlan.sub_topics;
+  await step(page, launched[1], [{ type: "plan", plan: { ...basePlan, academic: "on", sub_topics: [{ ...hull, papers: true }, crew] } }]);
+  await expect(page.locator("#brief")).toBeVisible();
+  await page.locator("#start").click();
+  await expect.poll(() => launched.length).toBe(3);
+  expect(launched[2].plan.academic).toBe("on");
+  expect(launched[2].plan.sub_topics.map(t => !!t.papers)).toEqual([true, false]);
+});

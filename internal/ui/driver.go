@@ -91,6 +91,13 @@ type Driver struct {
 	// already cited: a branch that kept no new source but found those still
 	// found its evidence, and was reported to the analysis as having none.
 	refoundBy map[string]int
+	// papers is what the plan asks of academic papers.
+	papers paperUse
+	// counted are the pages sources counts, which mergePapers makes one for
+	// each paper.
+	counted map[string]bool
+	// noPapers is Options.NoPapers.
+	noPapers func(*Plan) bool
 	// searchesOK and searchErr tell a run that found nothing apart from a run
 	// whose every search was refused: only the second is a failure.
 	searchesOK int
@@ -216,15 +223,19 @@ func (d *Driver) currentPhase() string {
 	return d.phase
 }
 
-// record counts one more source and re-reads the assistant's provider-reported
+// record counts one more source, the page at url, and re-reads the assistant's provider-reported
 // token total, returning a snapshot of the resulting counters. Sub-agents run
 // in parallel and all call it, so the counters are updated under mu and the
 // caller emits the returned snapshot (captured under the same lock) to keep
 // every field consistent and free of data races.
-func (d *Driver) record() (sources int, tokens int) {
+func (d *Driver) record(url string) (sources int, tokens int) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.sources++
+	if d.counted == nil {
+		d.counted = map[string]bool{}
+	}
+	d.counted[tools.CanonicalURL(url)] = true
 	return d.sources, d.syncUsageLocked()
 }
 
@@ -400,32 +411,40 @@ func scrollFrame(f liveFrame, k Key) {
 
 // claimSource reserves a URL for the caller, reporting false when another
 // sub-agent has already taken it. An empty URL is never deduplicated: there is
-// no identity to compare, so the finding is kept on its content.
-func (d *Driver) claimSource(url string) bool {
-	if strings.TrimSpace(url) == "" {
-		return true
+// no identity to compare, so the finding is kept on its content. names are the
+// other identities of a paper (paperKeys): one taken takes the page.
+func (d *Driver) claimSource(url string, names ...string) bool {
+	if strings.TrimSpace(url) != "" {
+		names = append([]string{url}, names...)
 	}
-	key := tools.CanonicalURL(url)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.citedURLs == nil {
 		d.citedURLs = map[string]bool{}
 	}
-	if d.citedURLs[key] {
-		return false
+	fresh := true
+	for _, n := range names {
+		key := tools.CanonicalURL(n)
+		fresh = fresh && !d.citedURLs[key]
+		d.citedURLs[key] = true
 	}
-	d.citedURLs[key] = true
-	return true
+	return fresh
 }
 
-// noteInFull records a page read in full, for haveInFull.
-func (d *Driver) noteInFull(url string) {
+// noteInFull records a page read in full, for haveInFull, and a paper's under
+// its other names too.
+func (d *Driver) noteInFull(url string, names ...string) {
+	for _, n := range names {
+		d.aliasURL(n, url)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.inFull == nil {
 		d.inFull = map[string]bool{}
 	}
-	d.inFull[tools.CanonicalURL(url)] = true
+	for _, n := range append([]string{url}, names...) {
+		d.inFull[tools.CanonicalURL(n)] = true
+	}
 }
 
 // haveInFull reports whether the run already read url in full. The search
@@ -442,6 +461,7 @@ func (d *Driver) noteKnown(id, query string, known []agent.SkippedSource) int {
 	for _, k := range known {
 		d.emit(Event{Type: Verify, URL: k.URL, Domain: k.Domain, Status: "duplicate", SubID: id,
 			Line: "= " + k.Domain + " already cited"})
+		d.paperKnown(k)
 		d.mu.Lock()
 		if d.foundAgain == nil {
 			d.foundAgain = map[string][]string{}
@@ -475,12 +495,18 @@ func (d *Driver) refound(id string) bool {
 func (d *Driver) withFoundAgain(findings []agent.Finding) []agent.Finding {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	// A paper's page can have moved to a better copy since.
+	again := map[string][]string{}
+	for key, qs := range d.foundAgain {
+		at := d.resolveKeyLocked(key)
+		again[at] = append(again[at], qs...)
+	}
 	for i := range findings {
 		f := &findings[i]
 		// Sorted: sub-agents record these as they finish, in whatever order
 		// that is, and two runs that found the same pages wrote different
 		// also_found_by lists.
-		for _, q := range slices.Sorted(slices.Values(d.foundAgain[tools.CanonicalURL(f.URL)])) {
+		for _, q := range slices.Sorted(slices.Values(again[tools.CanonicalURL(f.URL)])) {
 			if q != f.Query && !slices.Contains(f.AlsoFoundBy, q) {
 				f.AlsoFoundBy = append(f.AlsoFoundBy, q)
 			}
@@ -529,7 +555,10 @@ func (d *Driver) Run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 }
 
 func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, error) {
-	d.startTime = d.now()
+	d.startTime, d.papers = d.now(), papersOf(plan)
+	if d.noPapers != nil && d.noPapers(plan) {
+		d.papers = paperUse{}
+	}
 	// Esc cancels the run, which needs a context the key reader can cancel.
 	// Without deriving one here d.cancel stays nil and the key does nothing.
 	ctx, cancel := context.WithCancel(ctx)
@@ -1455,6 +1484,7 @@ func (d *Driver) research(ctx context.Context, plan *Plan, prior ...agent.Findin
 				return
 			}
 			defer func() { <-sem }()
+			ctx := d.paperContext(ctx, sub)
 			if url := plan.reads[sub.ID]; url != "" {
 				found[i], kept[i] = d.runLinkRead(ctx, sub, url)
 				return
@@ -1473,7 +1503,11 @@ func (d *Driver) research(ctx context.Context, plan *Plan, prior ...agent.Findin
 			uncovered = append(uncovered, sub.Name)
 		}
 	}
-	return d.withFoundAgain(mergeFindings(d.unaliased(all))), uncovered
+	keep := 0
+	if d.conflicts != nil {
+		keep = len(prior) // the analysis is written, on the numbers they have
+	}
+	return d.withFoundAgain(mergeFindings(d.unaliased(d.mergePapers(all, keep)))), uncovered
 }
 
 // MaxFollowUps bounds the follow-up round to the first few open questions,
@@ -1546,7 +1580,7 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	// queries go on those pages, for the passages they were after.
 	// Unaliased first: a linked read that was redirected names the page the
 	// first round may hold a snippet of.
-	findings = d.withFoundAgain(mergeFindings(d.unaliased(append(findings, extra...))))
+	findings = d.withFoundAgain(mergeFindings(d.unaliased(d.mergePapers(append(findings, extra...), 0))))
 	return findings, append(uncovered, unanswered...)
 }
 
@@ -1737,14 +1771,14 @@ func (d *Driver) collectFindings(c collectParams, kept int) (found []agent.Findi
 			zeroOverlap++
 			continue
 		}
-		d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain, Status: signal.Status, Code: signal.Code, SubID: id, Line: verifyLabel(signal)})
+		d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain, Status: signal.Status, Code: signal.Code, Coverage: coverageOf(f.Paper), SubID: id, Line: readLabel(signal, f)})
 		if signal.Status == "dropped" {
 			continue
 		}
 		if f.Status == "ok" {
-			d.noteInFull(f.URL)
+			d.noteInFull(f.URL, paperKeys(f)...)
 		}
-		if !d.claimSource(f.URL) {
+		if !d.claimSource(f.URL, paperKeys(f)...) {
 			duplicates++
 			d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain,
 				Status: "duplicate", SubID: id, Line: "= " + signal.Domain + " already cited"})
@@ -1753,7 +1787,7 @@ func (d *Driver) collectFindings(c collectParams, kept int) (found []agent.Findi
 			continue
 		}
 		added++
-		sources, tokens := d.record()
+		sources, tokens := d.record(f.URL)
 		d.emit(Event{Type: Token, Tokens: tokens, Sources: sources})
 		d.emit(Event{Type: Citation, SourceTitle: f.Title, SourceURL: f.URL, URL: f.URL, Detail: f.Title,
 			SubID: id, Sources: sources})
@@ -1805,6 +1839,11 @@ func (d *Driver) announceReads(ctx context.Context, id string) (_ context.Contex
 	ctx = tools.WithFetchStart(ctx, func(url string) {
 		announced.Store(url, true)
 		emit(url, tools.DomainOf(url))
+	})
+	// A paper is tried at one address after another, and its finding names
+	// the last: the ones before it would spin for good.
+	ctx = tools.WithFetchFailed(ctx, func(s agent.SourceSignal) {
+		d.emit(Event{Type: Verify, URL: s.URL, Domain: s.Domain, Status: s.Status, Code: s.Code, SubID: id, Line: verifyLabel(s)})
 	})
 	return ctx, func(url, domain string) {
 		if _, ok := announced.Load(url); !ok {
@@ -2348,6 +2387,9 @@ func writeFinding(sb *strings.Builder, num int, f agent.Finding, text string) {
 		mark = " " + neverFetched
 	} else if f.Status == "degraded" {
 		mark = " [snippet only: full context not read]"
+		if coverageOf(f.Paper) == tools.CoverageAbstract {
+			mark = " [abstract only: the paper was not read]"
+		}
 	}
 	sb.WriteString(agent.Untrusted(fmt.Sprintf("\n  %d. %s (%s)%s\n    %s\n", num, f.Title, f.URL, mark, text)))
 	sb.WriteString("\n")

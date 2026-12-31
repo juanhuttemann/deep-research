@@ -117,9 +117,9 @@ func overviewWith(m *Meta, note string) string {
 		}
 		sb.WriteString("\n")
 	}
-	sb.WriteString("Sources (fetched = page read in full, snippet only = only the search result's snippet was read):\n")
+	sb.WriteString("Sources (fetched = page read in full, snippet only = only the search result's snippet was read; for a paper, full text, abstract only or not accessible):\n")
 	for i, c := range m.Citations {
-		fmt.Fprintf(&sb, "  %d. %s %s\n", i+1, agent.Untrusted(fmt.Sprintf("%s (%s)", c.Title, c.URL)), pageWords(c.Status))
+		fmt.Fprintf(&sb, "  %d. %s %s\n", i+1, agent.Untrusted(fmt.Sprintf("%s (%s)", c.Title, c.URL)), cmp.Or(coverageWords(coverageOf(c.Paper)), pageWords(c.Status)))
 	}
 	return sb.String()
 }

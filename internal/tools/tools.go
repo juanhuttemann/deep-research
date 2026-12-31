@@ -81,6 +81,9 @@ type ScrapedContent struct {
 	// ImageLinks holds bounded Commons file-page URLs linked from the page,
 	// retained separately from Links so image URLs stay out of follow-up reads.
 	ImageLinks []string
+	// DOI is the page's own as its metadata gives it, "" for a page that names
+	// none and for a reader that does not say.
+	DOI string
 	// fromData marks a built-in reading taken from the page's data because
 	// its markup held no text (see readPageData). A rendering scraper sees
 	// the page a browser shows, so a read that can use one prefers it.
@@ -290,6 +293,7 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 				SourceURL  string `json:"sourceURL"`
 				StatusCode int    `json:"statusCode"`
 				Error      string `json:"error"`
+				pageDOI
 			} `json:"metadata"`
 		} `json:"data"`
 	}
@@ -319,6 +323,7 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 		Title:    title,
 		Content:  truncateUTF8(data.Data.Markdown, c.ContentLimit),
 		Reader:   ReaderFirecrawl,
+		DOI:      data.Data.Metadata.doi(),
 	}, nil
 }
 
@@ -355,6 +360,9 @@ type SearchResult struct {
 	// results held both (see dedupeResults): the page is ranked by the
 	// better of the two and read at the other's URL when its own fails.
 	other *SearchResult
+	// paper is set for an academic paper in a search that looks for them
+	// (see WithPapers); nil for any other page.
+	paper *paperHit
 }
 
 // Searcher is a web search engine: SearXNG, degoog, OpenSERP, Exa, Tavily or Brave.
@@ -403,6 +411,13 @@ type SearchTools struct {
 	// sites and anything the engine returns from elsewhere is dropped. It is
 	// set before the run's searches start and not changed during them.
 	Domains []string
+
+	// Papers finds and reads academic papers for the searches made
+	// WithPapers. Nil is a run without them.
+	Papers *Papers
+	// OwnEngine is set when the search engine is one the user runs: its
+	// queries go to no public index unless the run asks for papers outright.
+	OwnEngine bool
 
 	// env is Options.Env, for the readers made on first use.
 	env *Env
@@ -720,6 +735,8 @@ type SearchResults struct {
 	// Known are relevant results that Skip said the run already has. They
 	// were not fetched, but this query found them, which the run records.
 	Known []SkippedSource
+	// EngineErr is the web search's failure when papers were found without it.
+	EngineErr error
 }
 
 // SkippedSource is a search result rejected before it was fetched.
@@ -728,6 +745,19 @@ type SkippedSource struct {
 	Domain string  `json:"domain"`
 	Title  string  `json:"title,omitempty"`
 	Score  float64 `json:"score"`
+	// Paper is set for a paper, which the run may have under another address.
+	Paper *Paper `json:"paper,omitempty"`
+}
+
+// skippedSource is r as a result that was not fetched.
+func skippedSource(r ScoredResult) SkippedSource {
+	out := SkippedSource{URL: r.URL, Domain: DomainOf(r.URL), Title: r.Title, Score: r.Score}
+	if r.paper != nil {
+		p := r.paper.Paper
+		p.Coverage = ""
+		out.Paper = &p
+	}
+	return out
 }
 
 // SourceSignal is the quality/availability outcome of fetching a single URL.
@@ -754,6 +784,8 @@ type SearchFinding struct {
 	Links []PageLink
 	// ImageLinks holds bounded Commons file-page URLs linked from the page.
 	ImageLinks []string
+	// Paper is set for an academic paper, with how much of it was read.
+	Paper *Paper
 }
 
 // readable drops the results whose own URL no reader may fetch
@@ -881,8 +913,13 @@ func bareHost(raw string) bool {
 func (s *SearchTools) Search(ctx context.Context, query string, terms []string) (*SearchResults, error) {
 	// Returned as it is: every caller says "search failed" itself, and the
 	// prefix here printed it twice in every error line.
+	if _, on := s.paperScope(ctx); on {
+		ctx, _ = s.withTerms(ctx, terms)
+	}
+	papers := s.findPapers(ctx, query, terms)
 	searchResults, engine, err := s.engineSearch(ctx, query, s.Domains)
-	if err != nil {
+	found := <-papers
+	if err != nil && (len(found) == 0 || errors.Is(err, ErrSearchConfig) || ctx.Err() != nil) {
 		return nil, err
 	}
 
@@ -894,13 +931,8 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 	// spent every slot on whatever they ranked first, which on a long
 	// technical question is routinely unrelated to it; the pages that answer
 	// the question are usually present but buried below them.
-	inScope := s.inScope(ctx, dedupeResults(readable(searchResults)))
-	var ranked, offTopic []ScoredResult
-	if anyTermMatch(ctx) {
-		ranked, offTopic = rankByRelevanceAny(inScope, terms)
-	} else {
-		ranked, offTopic = rankByRelevance(inScope, terms)
-	}
+	inScope := s.withPapers(ctx, s.inScope(ctx, dedupeResults(readable(searchResults))), found)
+	ranked, offTopic := s.rank(ctx, inScope, terms)
 	ranked, known := s.splitKnown(ranked)
 	// Results past the budget were not rejected, only not reached, so they
 	// are not reported as off-topic.
@@ -911,12 +943,13 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 	}
 	var skipped []SkippedSource
 	for _, r := range offTopic {
-		skipped = append(skipped, SkippedSource{
-			URL: r.URL, Domain: DomainOf(r.URL), Title: r.Title, Score: r.Score,
-		})
+		skipped = append(skipped, skippedSource(r))
+	}
+	if err != nil {
+		return s.papersAlone(ctx, query, err, candidates, skipped, known), nil
 	}
 	s.logResults(ctx, engine, searchResults)
-	if len(candidates) == 0 && len(known) == 0 && len(offTopic) > 0 {
+	if len(searchResults) > 0 && len(candidates) == 0 && len(known) == 0 && len(offTopic) > 0 {
 		// Nothing a page could answer from: an instance that does this was
 		// seen answering every query with results for its first word alone.
 		if r, ok := engine.(offTopicRester); ok {
@@ -930,6 +963,18 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 		backend = engine.Name()
 	}
 	return &SearchResults{Query: query, Engine: engine.Name(), Backend: backend, Findings: fs, URLsFound: us, Signals: sg, Skipped: skipped, Known: known}, nil
+}
+
+// rank orders results by relevance to terms and splits off those that are off
+// the subject.
+func (s *SearchTools) rank(ctx context.Context, in []SearchResult, terms []string) (kept, offTopic []ScoredResult) {
+	if _, on := s.paperScope(ctx); on {
+		return s.rankPapers(ctx, in, terms)
+	}
+	if anyTermMatch(ctx) {
+		return rankByRelevanceAny(in, terms)
+	}
+	return rankByRelevance(in, terms)
 }
 
 // fetchAll reads each candidate's page. Scraping dominates a search's
@@ -1000,6 +1045,7 @@ func (s *SearchTools) Read(ctx context.Context, query string, named []SearchResu
 	for _, r := range s.inScope(ctx, dedupeResults(readable(named))) {
 		pages = append(pages, SearchResult{Title: r.Title, URL: r.URL, Engine: EngineModel, other: r.other})
 	}
+	pages, skipped := s.namedPapers(ctx, pages)
 	scored := make([]ScoredResult, len(pages))
 	for i, r := range pages {
 		scored[i] = ScoredResult{SearchResult: r, Score: 1}
@@ -1016,7 +1062,7 @@ func (s *SearchTools) Read(ctx context.Context, query string, named []SearchResu
 	}
 	s.logIn(ctx, fmt.Sprintf("  %-9s suggested %d %s", EngineModel, len(candidates), unit))
 	fs, sg, us := s.fetchAll(ctx, candidates)
-	return &SearchResults{Query: query, Engine: EngineModel, Findings: fs, URLsFound: us, Signals: sg, Known: known}
+	return &SearchResults{Query: query, Engine: EngineModel, Findings: fs, URLsFound: us, Signals: sg, Skipped: skipped, Known: known}
 }
 
 // EngineRevisit labels a page the reader chose to read again (--revisit):
@@ -1064,6 +1110,9 @@ func (s *SearchTools) ReadLinked(ctx context.Context, url string) (*SearchFindin
 	if s.Skip != nil && s.Skip(url) {
 		return nil, SourceSignal{URL: url, Domain: DomainOf(url), Status: "duplicate"}
 	}
+	if f, sig, ok := s.readLinkedPaper(ctx, url); ok {
+		return f, sig
+	}
 	return s.directRead(ctx, url, EngineFollowUp, false)
 }
 
@@ -1101,7 +1150,15 @@ func (s *SearchTools) directRead(ctx context.Context, url, engine string, fresh 
 	}
 	sig.Status = "ok"
 	final := cmp.Or(strings.TrimSpace(page.FinalURL), url)
-	return &SearchFinding{Title: page.Title, Content: page.Content, URL: final, Engine: engine, Reader: page.Reader, Links: pageLinks(final, page), ImageLinks: pageImageLinks(final, page)}, sig
+	if engine == EngineFollowUp {
+		if f, sig, ok := s.pagePaper(ctx, SearchResult{URL: final, Engine: engine}, page, url); ok {
+			if sig.Status == "dropped" {
+				return nil, sig
+			}
+			return &f, sig
+		}
+	}
+	return &SearchFinding{Title: page.Title, Content: page.Content, URL: final, Engine: engine, Reader: page.Reader, Links: pageLinks(final, page), ImageLinks: pageImageLinks(final, page), Paper: s.paperOn(ctx, page, final)}, sig
 }
 
 // revisitRead is directRead's fetch. It always tries the built-in direct reader
@@ -1318,11 +1375,11 @@ func (s *SearchTools) splitKnown(ranked []ScoredResult) (fresh []ScoredResult, k
 		return ranked, nil
 	}
 	for _, r := range ranked {
-		if !s.Skip(r.URL) {
+		if !s.Skip(r.URL) && !slices.ContainsFunc(r.paperKeys(), s.Skip) {
 			fresh = append(fresh, r)
 			continue
 		}
-		known = append(known, SkippedSource{URL: r.URL, Domain: DomainOf(r.URL), Title: r.Title, Score: r.Score})
+		known = append(known, skippedSource(r))
 	}
 	return fresh, known
 }
@@ -1489,6 +1546,9 @@ func stoppedErr(err error) bool {
 
 // fetch scrapes one search result and labels how its content was obtained.
 func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding, SourceSignal) {
+	if r.paper != nil {
+		return s.fetchPaper(ctx, r)
+	}
 	// A URL that may not be fetched is no source, whatever its snippet says.
 	// Only the result's own URL is judged: a public page the reader refuses
 	// on the way (its name resolves to a private address behind a proxy or a
@@ -1510,6 +1570,11 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	// away the snippet and labelled a blank source a clean 200.
 	if err == nil && strings.TrimSpace(scraped.Content) == "" {
 		err = errEmptyScrape
+	}
+	if err == nil {
+		if f, sig, ok := s.pagePaper(ctx, r, scraped, r.URL); ok {
+			return f, sig
+		}
 	}
 	switch {
 	case err == nil:

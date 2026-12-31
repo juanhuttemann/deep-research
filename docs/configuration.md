@@ -172,6 +172,60 @@ the pages a [local browser](#script-built-pages-a-local-browser) opens (not
 the scripts and data they load) and `drsh verify --live`. Firecrawl, Exa and
 Tavily fetch pages themselves, under their own rules.
 
+### Academic papers
+
+| Key | Default | Env override | Meaning |
+| --- | ------- | ------------ | ------- |
+| `academic` | `auto` | `DEEP_RESEARCH_ACADEMIC` | search arXiv and PubMed too: `auto`, `on` or `off`; `--academic` for one run |
+| `unpaywall_email` | empty | `UNPAYWALL_EMAIL`, `DEEP_RESEARCH_UNPAYWALL_EMAIL` | the address Unpaywall requires with each request; empty skips Unpaywall |
+
+With papers on, a sub-topic's search also asks arXiv and PubMed, and a paper
+found on the web is recognized by its address.
+
+- `auto` does this for the sub-topics the planner marks as answered by papers,
+  in the planning call every run makes, and for the searches that follow up on
+  them. It stays off when the search engine is one you run yourself (SearXNG,
+  degoog or OpenSERP at an address you set), so that queries go only where you
+  sent them.
+- `on` does it for every sub-topic, whatever the engine. Queries then go to
+  arXiv and PubMed even with a search engine of your own.
+- `off` never does. Neither do instant answers, nor runs with web search off.
+
+Papers share the sub-topic's page budget with the web pages. The more relevant
+goes first; at a tie, the one whose full text is free to read, then one with a
+known ID, then the newer. A paper whose title and abstract mention none of the
+sub-topic's terms is listed as off-topic and not fetched; a follow-up search
+has no terms, so the words of its query stand in. A page whose address names no
+paper is still taken for one when its metadata, or the DOI printed on it, says
+which.
+
+drsh reads the first of these that gives the paper's text: PubMed Central,
+arXiv, an open copy Unpaywall knows, the page the web search found. If none
+does, the abstract is kept. Each source that is a paper has a `paper` object in
+the `.json`: `doi`, `arxiv_id`, `pmid`, `pmcid`, `published`, `first_author`
+and `coverage`:
+
+| `coverage` | Meaning |
+| ---------- | ------- |
+| `full_text` | the paper's text was read |
+| `abstract_only` | only the abstract was; the source's `status` is `degraded` |
+| `inaccessible` | neither was, for instance when the publisher's page shows only a citation and what access costs; the search result's excerpt is kept |
+
+Papers that share a DOI, arXiv ID, PMID or PMCID are one source, and so are two
+with the same title, first author and year. A preprint and its journal version
+are therefore cited once, at the copy drsh read.
+
+**Unpaywall** is asked for papers that have a DOI and no copy on arXiv or PubMed
+Central, only when `unpaywall_email` is set. The address goes to Unpaywall and
+nowhere else, and `drsh config` says only whether it is set.
+
+With `--domains`, arXiv is asked only when `arxiv.org` is listed and PubMed only
+when `pubmed.ncbi.nlm.nih.gov` or `pmc.ncbi.nlm.nih.gov` is (or a domain above
+them), and an open copy is read only on a listed site.
+
+None of the three needs a key. drsh asks arXiv once every 3 seconds and PubMed
+at most 3 times a second, so a run with papers on takes a little longer.
+
 ### PDFs: built-in fallback and LiteParse
 
 | Key | Default | Env override | Meaning |
@@ -515,6 +569,8 @@ variables that replace its values.
 | `sub_topics` | `0` | sub-topics per plan: `0` lets the planner choose up to the tier's count (3, 4, 6); 1–8 fixes it |
 | `follow_ups` | `true` | run the follow-up round |
 | `resolve_conflicts` | `auto` | search once more for what would settle contradicted claims: `auto` (deep, with follow-ups on), `on` (every checked depth) or `off` ([below](#searches-that-settle-contradictions)) |
+| `academic` | `auto` | [search arXiv and PubMed for papers](#academic-papers): `auto` (the sub-topics papers answer, unless you run the search engine), `on` or `off` |
+| `unpaywall_email` | empty | [the address sent to Unpaywall](#academic-papers), to find open copies of papers |
 | `report_format` | `standard` | `standard`, `brief`, `detailed` or `table` |
 | `report_words` | `0` | target words, at most 6000; `0` leaves it to the format |
 | `report_pages` | `0` | target PDF pages including citations, 1–20; `0` leaves it to the format or `report_words`. Setting both `report_words` and `report_pages` refuses to load ([Report length in pages](usage.md#report-length-in-pages)) |
@@ -618,7 +674,9 @@ Each change is shown (`model calls: 6 at once, down from 8 (rate-limited;
 pausing 2s)`) and sent as a `throttle` event ([usage](usage.md#events)). With
 `search_fallback` each engine has its own limit, and the line names it
 (`searxng searches: 2 at once, …`). So has each [phase model](#a-model-for-one-phase)
-(`nvidia:z-ai/glm-5.3-flash calls: 2 at once, …`). A
+(`nvidia:z-ai/glm-5.3-flash calls: 2 at once, …`). arXiv, PubMed and Unpaywall
+are each asked one request at a time, a fixed interval apart, so a 429 from one
+only pauses it (`arxiv requests: 1 at once (rate-limited; pausing 10s)`). A
 lowered limit is saved for the next run in `limits.json` in the user cache
 directory (`~/.cache/deep-research/` on Linux, honouring `$XDG_CACHE_HOME`;
 `~/Library/Caches/deep-research/` on macOS;

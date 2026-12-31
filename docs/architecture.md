@@ -74,6 +74,18 @@ address found first. A trailing slash, a fragment, or `http` for `https` with no
 port of its own makes no other page. Once a page is
 cited with its full text, later searches skip it and read something else.
 
+A sub-topic the planner marked `papers`, or every one with `academic: on`, also
+asks arXiv and PubMed (`tools/papersearch.go`, `tools/paperapis.go`). The
+Driver says which through the search's context (`tools.WithPapers`); without it
+nothing treats a page as a paper. The results of the engine and the indexes are
+joined by paper (`Paper.Keys`), then ranked and read as one list within the
+same budget. A paper found at two addresses by two sub-topics is one source too:
+`ui.mergePapers` cites the copy that was read best and makes the other address
+an alias of it. Requests to the three services are paced for the whole process
+(`apiGate`), one at a time to each, and go through the run's own limiter
+(`Papers.SetLimiters`), which holds them after a 429. An Unpaywall error never carries its address, which
+holds the user's email.
+
 Prompts carry excerpts, not whole pages. An excerpt is the set of passages
 that match the queries, each with the heading above it, because the opening of
 a page is mostly navigation (`tools.ExcerptFor`). When no passage matches, the

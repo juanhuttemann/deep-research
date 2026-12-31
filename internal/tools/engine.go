@@ -66,6 +66,9 @@ type Options struct {
 	BrowserPath string
 	// RespectRobots has the built-in reader keep to each site's robots.txt.
 	RespectRobots bool
+	// UnpaywallEmail is sent to Unpaywall with each lookup, as it requires;
+	// "" leaves Unpaywall out.
+	UnpaywallEmail string
 	// Env is the environment lit runs in, and whose proxies and trusted
 	// certificates the search and page clients use; nil for this process's.
 	Env *Env
@@ -242,7 +245,22 @@ func NewSearchToolsFrom(o Options, timeout time.Duration) (*SearchTools, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &SearchTools{env: o.Env, Engine: engine, chain: newEngineChain(engine, fallbacks), Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), PDFs: pdfDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+	return &SearchTools{env: o.Env, Papers: NewPapers(o.Env, o.UnpaywallEmail), OwnEngine: OwnEngine(o), Engine: engine, chain: newEngineChain(engine, fallbacks), Scraper: scraper, Named: namedDirect(o, scraper), Direct: revisitDirect(o), PDFs: pdfDirect(o, scraper), MaxURLsPerQuery: 3, ScrapeParallelism: 4}, nil
+}
+
+// OwnEngine reports whether o's search engine is one at an address the user
+// gave, rather than a public pool or a hosted service.
+func OwnEngine(o Options) bool {
+	own := func(address string) bool { return !strings.EqualFold(strings.TrimSpace(address), "auto") }
+	switch strings.ToLower(strings.TrimSpace(o.Engine)) {
+	case "", EngineSearXNG:
+		return own(o.SearXNGURL)
+	case EngineDegoog:
+		return own(o.DegoogURL)
+	case EngineOpenSERP:
+		return true
+	}
+	return false
 }
 
 // NewReader builds the tools that fetch the URLs a model suggests with web

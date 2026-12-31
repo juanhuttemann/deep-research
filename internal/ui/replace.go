@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
@@ -62,11 +63,17 @@ func (d *Driver) readNew(det *agent.ResearchDetail) int {
 	defer d.mu.Unlock()
 	n := 0
 	for i, s := range det.Signals {
-		if i < len(det.Findings) && (s.Status == "ok" || s.Status == "degraded") && !d.citedURLs[tools.CanonicalURL(det.Findings[i].URL)] {
+		if i < len(det.Findings) && (s.Status == "ok" || s.Status == "degraded") && !d.citedLocked(det.Findings[i]) {
 			n++
 		}
 	}
 	return n
+}
+
+// citedLocked reports whether the run cites f's page, a paper's under any of
+// its names. mu is held.
+func (d *Driver) citedLocked(f agent.Finding) bool {
+	return slices.ContainsFunc(append([]string{f.URL}, paperKeys(f)...), func(n string) bool { return d.citedURLs[tools.CanonicalURL(n)] })
 }
 
 // fetchedCount is how many pages were fetched for det, however each went. An
@@ -152,7 +159,7 @@ func (d *Driver) settleSpare(det *agent.ResearchDetail, from int, id string, rea
 		if s.Status != "unverified" || s.Code != "" {
 			read(f.URL, s.Domain)
 		}
-		line := verifyLabel(s)
+		line := readLabel(s, f)
 		if s.Status != "dropped" {
 			s.Status, line = "unused", line+" · not used: budget full"
 		}

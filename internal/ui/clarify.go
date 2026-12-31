@@ -324,13 +324,13 @@ func (o Options) reclarify(ctx context.Context, in Input, r *Renderer, plan *Pla
 // The sub-topics are the planner's: they were the old reading's.
 func (o Options) replan(ctx context.Context, plan *Plan, answers []Clarification) (*Plan, error) {
 	planner := NewPlanner(o.Assistant, plan.Depth)
-	planner.SubTopics, planner.Reading = o.SubTopics, answers
+	planner.SubTopics, planner.Reading, planner.Papers = o.SubTopics, answers, plan.Academic == ""
 	np, err := planner.Plan(ctx, o.Question)
 	if err != nil {
 		return nil, err
 	}
 	np.NoFollowUps, np.Report, np.Domains = plan.NoFollowUps, plan.Report, plan.Domains
-	np.Concurrency, np.Effort, np.ResolveConflicts = plan.Concurrency, plan.Effort, plan.ResolveConflicts
+	np.Concurrency, np.Effort, np.ResolveConflicts, np.Academic = plan.Concurrency, plan.Effort, plan.ResolveConflicts, plan.Academic
 	np.Questions, np.Clarifications = plan.Questions, answers
 	// The pages to revisit were chosen for the question, not the reading.
 	np.Revisit = slices.Clone(plan.Revisit)

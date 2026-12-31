@@ -68,7 +68,7 @@ func readPageData(body string) *ScrapedContent {
 	if err != nil {
 		return nil
 	}
-	page := &ScrapedContent{fromData: true}
+	page := &ScrapedContent{fromData: true, DOI: metaDOI(root)}
 	if n := firstElement(root, "title"); n != nil {
 		page.Title = strings.Join(strings.Fields(nodeText(n)), " ")
 	}

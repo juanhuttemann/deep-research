@@ -21,6 +21,8 @@ import (
 	"github.com/microsoft/agent-framework-go/message"
 	"github.com/microsoft/agent-framework-go/tool"
 	"github.com/microsoft/agent-framework-go/tool/functool"
+
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 func TestNew(t *testing.T) {
@@ -1194,6 +1196,39 @@ func TestPlanPromptAsksForATitle(t *testing.T) {
 	for _, b := range []Breadth{{Max: 3}, {Max: 3, Exact: true}} {
 		if p := planPrompt("q", b); !strings.Contains(p, `"title"`) {
 			t.Errorf("planPrompt(%+v) does not ask for a title: %q", b, p)
+		}
+	}
+}
+
+// Only a run that leaves the choice to the planner, on a search that may ask
+// the paper indexes, has it mark the sub-topics papers answer.
+func TestPlannerMarksPaperTopics(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		search *tools.SearchTools
+		papers bool
+		want   bool
+	}{
+		{"auto", &tools.SearchTools{Engine: refusingEngine{}, Papers: &tools.Papers{}}, true, true},
+		{"on or off", &tools.SearchTools{Engine: refusingEngine{}, Papers: &tools.Papers{}}, false, false},
+		{"own engine", &tools.SearchTools{Engine: refusingEngine{}, Papers: &tools.Papers{}, OwnEngine: true}, true, false},
+		{"search off", nil, true, false},
+	} {
+		var sent string
+		a := &impl{searchTools: tc.search, plan: func(_ context.Context, p string) (string, error) {
+			sent = p
+			return `{"subtopics":[{"name":"Trials","papers":true},{"name":"Prices"}]}`, nil
+		}}
+		// A draft needs no search for leads.
+		out, err := a.Plan(context.Background(), "q", Breadth{Max: 3, Papers: tc.papers, Draft: []SubTopic{{ID: "1", Name: "Trials"}}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(sent, `"papers": true`); got != tc.want {
+			t.Errorf("%s: asked for the marks = %v, want %v", tc.name, got, tc.want)
+		}
+		if !out.SubTopics[0].Papers {
+			t.Errorf("%s: the planner's mark was lost: %+v", tc.name, out.SubTopics)
 		}
 	}
 }

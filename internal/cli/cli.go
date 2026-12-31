@@ -99,6 +99,8 @@ func New(load func() (Deps, error)) *cobra.Command {
 	root.Flags().Bool("no-follow-ups", false, "skip the follow-up round: analyse what the planned searches found")
 	conflicts, _ := ui.SettingFor(ui.Settings(ui.RunSettings{}), ui.SettingConflicts)
 	root.Flags().String("resolve-conflicts", "auto", conflicts.Help+" auto | on | off")
+	academic, _ := ui.SettingFor(ui.Settings(ui.RunSettings{}), ui.SettingAcademic)
+	root.Flags().String("academic", "auto", academic.Help+" auto | on | off")
 	root.Flags().String("format", "standard", "report format: standard | brief | detailed | table")
 	root.Flags().Int("words", 0, "the report's explanation in about this many words (0 = the --format's); sets --pages to auto")
 	root.Flags().Int("pages", 0, fmt.Sprintf("the PDF in about this many pages, citations included, 1-%d (0 = auto); a target the"+
@@ -135,7 +137,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A plan carries its own question, depth and budget. Taking them from
 	// flags as well would leave two answers to each, and a replay carries
 	// its recorded plan.
-	for _, other := range []string{"prompt", "replay", "mode", "sources", "depth", "plan-only", "topics", "no-follow-ups", "resolve-conflicts",
+	for _, other := range []string{"prompt", "replay", "mode", "sources", "depth", "plan-only", "topics", "no-follow-ups", "resolve-conflicts", "academic",
 		"format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("plan", other)
 	}
@@ -149,7 +151,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// live, and the recorded evidence can be written up in another shape.
 	// A replay runs its sub-agents one at a time whatever is asked, so two
 	// replays of one trace see the same evidence.
-	for _, other := range []string{"topics", "no-follow-ups", "resolve-conflicts", "clarify", "answers", "concurrency"} {
+	for _, other := range []string{"topics", "no-follow-ups", "resolve-conflicts", "academic", "clarify", "answers", "concurrency"} {
 		root.MarkFlagsMutuallyExclusive("replay", other)
 	}
 	root.Flags().StringSlice("domains", nil, "research only these sites (comma-separated); each is checked before planning")
@@ -164,7 +166,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A checkpoint carries the question, the confirmed plan, its tier and
 	// budget, and the searches already made.
 	for _, other := range []string{"prompt", "replay", "plan", "plan-only", "mode", "sources", "depth", "domains",
-		"topics", "no-follow-ups", "resolve-conflicts", "format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
+		"topics", "no-follow-ups", "resolve-conflicts", "academic", "format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
 		root.MarkFlagsMutuallyExclusive("resume-latest", other)
 	}
@@ -1059,6 +1061,20 @@ func resolveConflicts(cmd *cobra.Command, d Deps) (string, error) {
 	return c, nil
 }
 
+// academicPapers is the run's paper search setting, read as resolveConflicts
+// reads its own.
+func academicPapers(cmd *cobra.Command, d Deps) (string, error) {
+	if !cmd.Flags().Changed("academic") {
+		return d.Config.Academic, nil
+	}
+	v, _ := cmd.Flags().GetString("academic")
+	c, err := agent.ParseAcademic(v)
+	if err != nil {
+		return "", fmt.Errorf("--academic: %w", err)
+	}
+	return c, nil
+}
+
 // reportSpec is the run's report shape: base (the config's, or a trace's)
 // with each report flag given over its own field, so a replay asked for
 // --words keeps the format it recorded.
@@ -1108,7 +1124,8 @@ func runSettings(cmd *cobra.Command, d Deps) ui.RunSettings {
 	p, _ := cmd.Flags().GetInt("concurrency")
 	effort, _ := runEffort(cmd)
 	conflicts, _ := resolveConflicts(cmd, d) // checkRun refuses one that does not parse
-	rs := ui.RunSettings{ResolveConflicts: conflicts, Mode: mode, SubTopics: subTopics(cmd, d), Sources: sourceBudget(cmd, d), NoFollowUps: noFollowUps(cmd, d),
+	academic, _ := academicPapers(cmd, d)
+	rs := ui.RunSettings{ResolveConflicts: conflicts, Academic: academic, Mode: mode, SubTopics: subTopics(cmd, d), Sources: sourceBudget(cmd, d), NoFollowUps: noFollowUps(cmd, d),
 		Report: report, NoClarify: noClarify(cmd, d), Concurrency: max(p, 0), MaxConcurrency: d.Config.Concurrency, Effort: effort}
 	// The instant tier is every option at its least, over the config's
 	// values and the flags alike (warnInstantIgnores names the flags).
@@ -1171,8 +1188,8 @@ func readAnswersFile(cmd *cobra.Command, path string) ([]byte, error) {
 // the ones the serve page opens on.
 func defaultSettings(c config.Config) ui.RunSettings {
 	return ui.RunSettings{Mode: "standard", SubTopics: c.SubTopics, Sources: c.SourcesPerTopic, NoFollowUps: c.NoFollowUps,
-		ResolveConflicts: c.ResolveConflicts,
-		Report:           c.Report, NoClarify: c.NoClarify, MaxConcurrency: c.Concurrency}
+		ResolveConflicts: c.ResolveConflicts, Academic: c.Academic,
+		Report: c.Report, NoClarify: c.NoClarify, MaxConcurrency: c.Concurrency}
 }
 
 // setSetting sets a setting chosen on the start screen as its flag, so every
@@ -1280,6 +1297,9 @@ func checkRun(cmd *cobra.Command, d Deps, question string) error {
 		return fmt.Errorf("--effort %w", err)
 	}
 	if _, err := resolveConflicts(cmd, d); err != nil {
+		return err
+	}
+	if _, err := academicPapers(cmd, d); err != nil {
 		return err
 	}
 	_, err := reportSpec(cmd, d.Config.Report)
@@ -1424,6 +1444,19 @@ func warnInstantIgnores(cmd *cobra.Command, d Deps, st start) {
 // from. A replay has its recorded searches.
 func searchOff(d Deps, st start) bool { return !d.Config.SearchEnabled() && !st.replay }
 
+// noPapers reports whether the run of a plan treats no page as a paper: with no
+// web search, which papers are part of, or on auto with a search engine of the
+// user's own, as its searches do (tools.SearchTools.OwnEngine). The plan can be
+// one made for another engine. A replay does as the recorded run did.
+func noPapers(d Deps, st start) func(*ui.Plan) bool {
+	return func(p *ui.Plan) bool {
+		if st.replay {
+			return st.trace.NoPapers
+		}
+		return !d.Config.SearchEnabled() || p.Academic != "on" && d.Config.OwnEngine()
+	}
+}
+
 func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult, err error) {
 	st, err := runStart(cmd, d, question)
 	if err != nil {
@@ -1498,8 +1531,10 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		SubTopics:        rs.SubTopics,
 		NoFollowUps:      rs.NoFollowUps,
 		ResolveConflicts: rs.ResolveConflicts,
+		Academic:         rs.Academic,
 		RunTimeout:       runDeadline(d),
 		SearchOff:        searchOff(d, st),
+		NoPapers:         noPapers(d, st),
 		Report:           rs.Report,
 		Replay:           st.replay,
 		CapturedImages:   replayImages(st),
@@ -1523,7 +1558,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 		Plan:        st.plan,
 		PlanOnly:    planOnly,
 		Refine:      refine,
-		OnPlan:      recordPlan(rec),
+		OnPlan:      recordPlan(rec, noPapers(d, st)),
 		Domains:     domains,
 		Clarify:     !rs.NoClarify,
 		ClarifyOnly: clarifyOnly,
@@ -1966,6 +2001,9 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		if plan.ResolveConflicts, err = agent.ParseResolveConflicts(tr.ResolveConflicts); err != nil {
 			return nil, "", fmt.Errorf("trace: resolve_conflicts %w", err)
 		}
+		if plan.Academic, err = agent.ParseAcademic(tr.Academic); err != nil {
+			return nil, "", fmt.Errorf("trace: academic %w", err)
+		}
 		plan.Questions, plan.Clarifications, plan.Revisit = tr.Questions, tr.Clarifications, tr.Revisit
 		// A resumed run keeps the concurrency and effort its run chose; a
 		// replay runs its sub-agents one at a time and uses current effort
@@ -2113,13 +2151,15 @@ func checkpointPath(cmd *cobra.Command, st start) string {
 }
 
 // recordPlan saves the confirmed plan into the recorder: the plan a resumed
-// run runs again, with its tier and pinned budget.
-func recordPlan(rec *replay.Recorder) func(*ui.Plan) {
+// run runs again, with its tier and pinned budget. noPapers is recorded for a
+// replay, whose pages are this run's.
+func recordPlan(rec *replay.Recorder, noPapers func(*ui.Plan) bool) func(*ui.Plan) {
 	if rec == nil {
 		return nil
 	}
 	return func(p *ui.Plan) {
 		rec.SetDomains(p.Domains)
+		rec.SetNoPapers(noPapers(p))
 		rec.SetPlan(p.SubTopics, tracedSettings(p))
 	}
 }
@@ -2127,8 +2167,8 @@ func recordPlan(rec *replay.Recorder) func(*ui.Plan) {
 // tracedSettings are what the trace records of plan beside its sub-topics.
 func tracedSettings(p *ui.Plan) replay.PlanSettings {
 	return replay.PlanSettings{Mode: p.Depth.Key, Sources: p.PinnedPerTopic, NoFollowUps: p.NoFollowUps, Instant: p.Instant,
-		ResolveConflicts: p.ResolveConflicts,
-		Scope:            p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit,
+		ResolveConflicts: p.ResolveConflicts, Academic: p.Academic,
+		Scope: p.Scope, Title: p.Title, Report: p.Report, Questions: p.Questions, Answers: p.Clarifications, Revisit: p.Revisit,
 		Concurrency: p.Concurrency, Effort: p.Effort, Cost: p.Cost}
 }
 

@@ -102,6 +102,7 @@ func written(t, d SubTopic) []SubTopic {
 // over is the draft's sub-topic d with what t, given under its id, changes:
 // nothing when it is the id alone.
 func over(d, t SubTopic) SubTopic {
+	d.Papers = d.Papers || t.Papers
 	d.Query, d.Notes = cmp.Or(strings.TrimSpace(t.Query), d.Query), cmp.Or(strings.TrimSpace(t.Notes), d.Notes)
 	if terms := cleanTerms(t.Terms); len(terms) > 0 {
 		d.Terms = terms

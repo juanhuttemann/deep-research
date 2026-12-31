@@ -110,6 +110,9 @@ type Event struct {
 	// (PlanGrown).
 	Status string `json:"status,omitempty"`
 	Code   string `json:"code,omitempty"`
+	// Coverage is how much of a paper was read (Verify only), as
+	// agent.Paper's.
+	Coverage string `json:"coverage,omitempty"`
 
 	// Token / Citation running totals.
 	Tokens  int `json:"tokens,omitempty"`
@@ -158,6 +161,9 @@ type Event struct {
 	Check *agent.DomainCheck `json:"check,omitempty"`
 	// Throttle is the limit's change (Throttle only).
 	Throttle *agent.Throttle `json:"throttle,omitempty"`
+	// recount marks a Sources that may be lower than the one before: two
+	// sources were found to be one. Every other lower count is a late one.
+	recount bool
 }
 
 func (e Event) withTime() Event {
@@ -184,6 +190,8 @@ type MultiSink struct {
 	// tokens and cost are the highest totals sent so far.
 	tokens int
 	cost   float64
+	// sources is the latest count of sources sent.
+	sources int
 }
 
 func (m *MultiSink) Emit(e Event) {
@@ -195,6 +203,13 @@ func (m *MultiSink) Emit(e Event) {
 	if e.Tokens > 0 {
 		m.tokens = max(m.tokens, e.Tokens)
 		e.Tokens = m.tokens
+	}
+	// So does the count of sources, but for a merge that made two of them one.
+	if e.Sources > 0 {
+		if !e.recount {
+			e.Sources = max(m.sources, e.Sources)
+		}
+		m.sources = e.Sources
 	}
 	if e.CostUSD > 0 {
 		m.cost = max(m.cost, e.CostUSD)

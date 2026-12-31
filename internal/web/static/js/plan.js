@@ -346,6 +346,7 @@ async function applyPlanEdit(key, value) {
     brief.concurrency = p.concurrency || 0;
     brief.effort = p.effort || "";
     brief.resolve_conflicts = p.resolve_conflicts || "";
+    brief.academic = p.academic || "";
     // The image check's probe is planning the run pays for: its cost comes
     // back on the plan, and the run counts it once.
     setReviewCost(p.cost || null);
@@ -472,6 +473,7 @@ function editedPlan() {
     // The run's chosen reasoning effort cap goes on with the plan too.
     effort: brief.effort || "",
     resolve_conflicts: brief.resolve_conflicts || "",
+    academic: brief.academic || "",
     scope: brief.scope || "",
     domains: brief.domains || [],
     // The round's setting is the plan's, as in the CLI brief's f key; left
@@ -489,12 +491,14 @@ function editedPlan() {
     cost: brief.cost || null,
     sub_topics: brief.sub_topics.filter(t => t.name.trim()).map(t => {
       const name = t.name.trim(), query = (t.query || "").trim(), notes = t.notes || "";
+      // A topic keeps the planner's mark for papers however it is reworded.
+      const papers = t.papers ? { papers: true } : {};
       // The planner's terms judge results for the planner's query, so they
       // go only with it, under its name.
-      if (t.planned !== undefined && name === t.planned && query === t.plannedQuery) return { name, notes, query, terms: t.terms };
+      if (t.planned !== undefined && name === t.planned && query === t.plannedQuery) return { name, notes, query, terms: t.terms, ...papers };
       // No query searches the question with the name, as the run does for
       // any sub-topic without one.
-      return query ? { name, notes, query } : { name, notes };
+      return query ? { name, notes, query, ...papers } : { name, notes, ...papers };
     }),
   };
 }
@@ -730,6 +734,7 @@ function showRunReading(cs) {
 function reviewAsked() {
   const req = planAsked || { question: brief.asked || brief.question, settings: {} };
   const settings = { ...(req.settings || {}), ...(brief.effort ? { effort: brief.effort } : {}),
-    ...(brief.resolve_conflicts ? { "resolve-conflicts": brief.resolve_conflicts } : {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
+    ...(brief.resolve_conflicts ? { "resolve-conflicts": brief.resolve_conflicts } : {}),
+    ...(brief.academic ? { academic: brief.academic } : {}), ...reviewValues, sources: String(brief.pinned_per_topic || 0) };
   return { question: req.question, settings, domains: brief.domains || [], revisit: (brief.revisit || []).map(r => r.id), ...reviewCaps };
 }

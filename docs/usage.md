@@ -23,7 +23,7 @@ and token counts. When the run ends, the report prints where the brief was.
 
 - `a` shows the activity tail, grouped by topic. Press a topic's number
   (`1`–`9`) or click its header to open it. Each page is one row ending in a
-  green (full text), yellow (snippet only) or red (dropped) dot (`✓`, `!`,
+  green (full text), yellow (snippet or abstract only) or red (dropped) dot (`✓`, `!`,
   `✗` with `--no-color` or `NO_COLOR`), linked to the page with OSC 8.
 - Click a phase on the strip to see everything it did: the plan, every
   research row, each phase's log and streamed reasoning. `Esc` goes back.
@@ -77,13 +77,13 @@ each lists its choices:
 | Command | Sets |
 | ------- | ---- |
 | `/mode` | depth (`/mode deep`); `/mode instant` locks what [instant](#instant-answers) sets until another depth |
-| `/topics`, `/sources`, `/follow-ups`, `/resolve-conflicts`, `/format`, `/words`, `/pages`, `/tables`, `/images`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
+| `/topics`, `/sources`, `/follow-ups`, `/resolve-conflicts`, `/academic`, `/format`, `/words`, `/pages`, `/tables`, `/images`, `/clarify` | as the flag of the same name (`/topics 2`, `/follow-ups off`) |
 | `/concurrency` | 1 up to the configured `concurrency` |
 | `/effort` | `auto`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
 Flags given with a bare `drsh` (`--mode`, `--topics`, `--sources`,
-`--no-follow-ups`, `--resolve-conflicts`, `--format`, `--words`, `--pages`,
-`--tables`, `--images`, `--clarify`, `--concurrency`, `--effort`, `--domains`,
+`--no-follow-ups`, `--resolve-conflicts`, `--academic`, `--format`, `--words`,
+`--pages`, `--tables`, `--images`, `--clarify`, `--concurrency`, `--effort`, `--domains`,
 `--max-tokens`, `--max-cost-usd`, `--reports`, `-o`, `--trace`) apply to every
 run it starts. Typing `/` opens a menu of commands. The others:
 
@@ -139,6 +139,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--topics N` | `0` | exactly N sub-topics (1–8); `0` lets the planner choose up to the tier's count (3, 4, 6) |
 | `--no-follow-ups` | off | skip the follow-up round |
 | `--resolve-conflicts auto\|on\|off` | `auto` | when claims are contradicted, search for what would settle them and judge them again: in deep with follow-ups on, at every checked depth, or never ([details](configuration.md#searches-that-settle-contradictions)) |
+| `--academic auto\|on\|off` | `auto` | search arXiv and PubMed for papers beside the web: for the sub-topics the planner marks (never when the search engine is your own), for every sub-topic, or never ([details](configuration.md#academic-papers)) |
 | `--format standard\|brief\|detailed\|table` | `standard` | report shape: `brief` ~300 words, `detailed` ~1500, `table` mostly tables |
 | `--words N` | `0` | target words for the explanation, at most 6000; `0` leaves it to `--format` or `--pages` |
 | `--pages N` | `0` | target PDF pages including citations, 1–20; `0` leaves it to `--format` or `--words` ([Report length in pages](#report-length-in-pages)) |
@@ -169,7 +170,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--depth N` | — | **deprecated** alias for `--sources`; refused beside it |
 
 A plan carries its settings, so `--plan` refuses `-p`, `--mode`, `--sources`
-(and `--depth`), `--topics`, `--no-follow-ups`, `--resolve-conflicts`,
+(and `--depth`), `--topics`, `--no-follow-ups`, `--resolve-conflicts`, `--academic`,
 `--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
 `--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan-only`,
 `--replay` and `--resume` or `--resume-latest`. `--clarify-only` refuses
@@ -354,8 +355,8 @@ and a failed check stops the command before planning
 ([Report images](#report-images)).
 
 A plan holds the question, `sub_topics`, the tier (`depth.key`),
-`pinned_per_topic`, `no_follow_ups`, `resolve_conflicts` (`on` or `off`,
-absent for auto), `report` (`{"format": "brief",
+`pinned_per_topic`, `no_follow_ups`, `resolve_conflicts` and `academic`
+(`on` or `off`, absent for auto), `report` (`{"format": "brief",
 "words": 300, "tables": "none"}`), `concurrency`, `effort`, `domains`,
 `revisit`, the clarifying `questions` and `clarifications`, and `cost`
 (what planning took). Before running, drsh checks the tier, requires one to
@@ -513,8 +514,8 @@ configuration. Use either `--resume-latest` or `--resume CHECKPOINT`.
 A resume reuses the plan and finished searches, searches the rest live, and
 reruns every model phase with a fresh `run_timeout`. It refuses `-p`, `--mode`,
 `--sources` (and `--depth`), `--topics`, `--no-follow-ups`,
-`--resolve-conflicts`, `--format`, `--words`, `--pages`, `--tables`,
-`--images`, `--domains`, `--revisit`, `--clarify`, `--clarify-only`,
+`--resolve-conflicts`, `--academic`, `--format`, `--words`, `--pages`,
+`--tables`, `--images`, `--domains`, `--revisit`, `--clarify`, `--clarify-only`,
 `--answers`, `--plan`, `--plan-only`, `--refine` and `--replay`;
 `--concurrency` and `--effort` override the checkpoint's. A running run locks
 its checkpoint (`.<name>.<id>.partial.json.lock`). After rate limits, wait a
@@ -543,7 +544,8 @@ contradicted claims, and fails any search that wasn't recorded. It writes to
 `<reports>/replay/` (`-2` for the next), not the history. Sub-agents run one at
 a time, so replays of one trace match each other but may differ from the live
 run by a page. It refuses `-p`, `--topics`, `--no-follow-ups`,
-`--resolve-conflicts`, `--domains`, `--revisit`, `--clarify`, `--clarify-only`,
+`--resolve-conflicts`, `--academic`, `--domains`, `--revisit`, `--clarify`,
+`--clarify-only`,
 `--answers`, `--plan`, `--plan-only`, `--refine`, `--resume`, `--resume-latest`
 and `--concurrency`.
 
@@ -607,7 +609,8 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   `attempts`, `judged`, `asked` and `seconds`.
 - `throttle`: a concurrency limit changed: `resource`, `from`, `to`,
   `reason` (`rate-limited`, `recovered`, `saved`), `retry_after_ms`,
-  `since_s`, and with `search_fallback` the `engine` whose search limit it is
+  `since_s`, and with `search_fallback` the `engine` whose search limit it is,
+  or for the resource `papers` the API's name
   ([Rate limits](configuration.md#rate-limits)), or the `model` when it is a
   phase model's.
 - `token`: the run's total `tokens` after each call, and `cost_usd` when
@@ -862,8 +865,8 @@ VS Code's `.vscode/mcp.json` calls the outer key `servers`, and Zed's
 | `kb_show` | `id` | `drsh kb show --json` |
 
 The run settings are those of the [flags](#flags): `mode`, `topics`,
-`sources`, `follow_ups` (`on` or `off`), `resolve_conflicts` (`auto`, `on` or
-`off`), `format`, `words`, `pages`, `tables`,
+`sources`, `follow_ups` (`on` or `off`), `resolve_conflicts` and `academic`
+(`auto`, `on` or `off`), `format`, `words`, `pages`, `tables`,
 `images`, `concurrency` and `effort`. No clarifying questions are asked, and
 the plan is not reviewed.
 

@@ -206,8 +206,9 @@ func (w *auditWriter) fetched() int {
 	return n
 }
 
-// snippetWarning is the page's: with no page read in full, every claim was
-// checked against a line or two of a search result.
+// snippetWarning is the page's (sourceWarning, audit.js): with no page read in
+// full, every claim was checked against a line or two of a search result, or
+// against papers' abstracts.
 func (w *auditWriter) snippetWarning() string {
 	n := len(w.m.Citations)
 	if n == 0 || w.fetched() > 0 {
@@ -216,6 +217,15 @@ func (w *auditWriter) snippetWarning() string {
 	which := "all " + strconv.Itoa(n) + " sources are"
 	if n == 1 {
 		which = "the source is"
+	}
+	switch abstracts := abstractsIn(w.m.Citations); {
+	case abstracts == n && n == 1:
+		return "No paper was read in full: the source is an abstract, so each claim was checked against it, not the paper."
+	case abstracts == n:
+		return "No paper was read in full: " + which + " abstracts, so each claim was checked against those, not the papers."
+	case abstracts > 0:
+		return fmt.Sprintf("No page was read in full: of %d sources, %d abstract only and %d search snippets or never fetched, so each claim was checked against an abstract or a line or two, not the page.",
+			n, abstracts, n-abstracts)
 	}
 	return "No page was read in full: " + which + " search snippets or never fetched, so each claim was checked against a line or two, not the page."
 }

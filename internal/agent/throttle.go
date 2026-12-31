@@ -33,10 +33,11 @@ type Throttling struct {
 
 // Throttle is one change of a run's limit, as the run reports it.
 type Throttle struct {
-	// Resource is "model" or "search".
+	// Resource is "model", "search" or "papers".
 	Resource string `json:"resource"`
 	// Engine is the search engine whose limit it is, in a run with
-	// search_fallback: each engine has its own.
+	// search_fallback: each engine has its own. For papers it is the API's
+	// name.
 	Engine string `json:"engine,omitempty"`
 	// Model is the phase model (models.<phase>) whose limit it is, which has
 	// one of its own; empty for the main model's.
@@ -59,7 +60,7 @@ func throttleOf(c limit.Change) Throttle {
 // Text is the throttle as both surfaces say it, the terminal and the page
 // alike: the page shows this text rather than composing its own.
 func (t Throttle) Text() string {
-	what := map[string]string{"model": "model calls", "search": "searches"}[t.Resource]
+	what := map[string]string{"model": "model calls", "search": "searches", "papers": "requests"}[t.Resource]
 	what = cmp.Or(what, t.Resource)
 	if t.Model != "" {
 		what = t.Model + " calls"
@@ -102,7 +103,8 @@ type throttles struct {
 	model *limit.Remembered
 	// phases are the phase models' limits (throttlePhases).
 	phases map[string]*limit.Remembered
-	// search has one limit for each engine: the run's and its fallbacks'.
+	// search has one limit for each engine, the run's and its fallbacks', and
+	// one for each paper API.
 	search []*limit.Remembered
 
 	mu sync.Mutex
@@ -146,6 +148,22 @@ func (a *impl) Throttle(t Throttling) {
 		a.limits.search = append(a.limits.search, l)
 		return l.Limiter
 	})
+	if st.Papers != nil {
+		st.Papers.SetLimiters(func(api, url string) *limit.Limiter { return a.paperLimit(t.Store, api, url) })
+	}
+}
+
+// paperLimit is the run's limit on a paper API. One request at once is all
+// their terms allow, so a 429 pauses it and lowers nothing.
+func (a *impl) paperLimit(store limit.Store, api, url string) *limit.Limiter {
+	notify := func(c limit.Change) {
+		th := throttleOf(c)
+		th.Engine = api
+		a.throttled(th)
+	}
+	l := limit.Open(store, limit.Key("papers", api, url), 1, limit.Options{Name: "papers", Ceiling: 1, OnChange: notify}, notify)
+	a.limits.search = append(a.limits.search, l)
+	return l.Limiter
 }
 
 // LowerLimits brings the run's limits down to model and search calls at
