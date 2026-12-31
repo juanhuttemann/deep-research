@@ -396,7 +396,9 @@ export function outcomeLines(d: ResearchDetails, expanded: boolean, t: Theme): s
 	if (g?.revisits?.length) {
 		for (const line of revisitCount(o)) lines.push(t.fg("muted", line));
 		if (expanded) {
-			for (const line of revisitLines(g.revisits)) lines.push(t.fg("muted", oneLine(line, 400)));
+			// Whole, for the terminal to wrap: the outcome follows the address,
+			// and two addresses may differ only at their end.
+			for (const line of revisitLines(g.revisits)) lines.push(t.fg("muted", oneLine(line, Infinity)));
 		}
 	}
 	if (o.checkpoint) {

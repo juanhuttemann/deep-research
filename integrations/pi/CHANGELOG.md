@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Fixed
+
+- The expanded result card shows how each revisited page went even when its address is very long.
+
 ## [0.37.0] - 2026-12-31
 
 ### Added

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { initialState, reduce } from "../src/events.ts";
+import { Text } from "@earendil-works/pi-tui";
 import { clock, costText, count, filesLines, outcomeLines, progressLines, type ResearchDetails, sourcesLine, statusLabel, tickMs } from "../src/render.ts";
 import { digest } from "../src/result.ts";
 import { plain } from "./helpers.ts";
@@ -294,4 +295,30 @@ test("the card says the PDF's pages whether or not the run was fact-checked", ()
 		const card: ResearchDetails = { question: "q", stage: "done", outcome: { status: "complete", artifacts: [], digest: g } };
 		assert.ok(outcomeLines(card, false, plain).includes(want), `${g.depth}: no "${want}"`);
 	}
+});
+
+// Each row was cut at 400 characters with the outcome after the address, so
+// a long address left no room for how the page went.
+test("the expanded card shows how each revisited page went, however long its address", () => {
+	const prefix = `https://ice.example/archive?path=${"glacier/".repeat(60)}`;
+	const g = digest({ depth: "quick", revisits: [
+		{ url: `${prefix}north`, outcome: "gone", code: "http_404" },
+		{ url: `${prefix}south`, outcome: "read", read_url: `${prefix}moved` },
+		{ url: "https://ice.example/fjord", outcome: "read" },
+	] });
+	const card: ResearchDetails = { question: "q", stage: "done", outcome: { status: "complete", artifacts: [], digest: g } };
+	const full = outcomeLines(card, true, plain);
+	const at = full.indexOf("Revisit: 3 pages approved, 2 read.");
+	assert.deepEqual(full.slice(at + 1, at + 4), [
+		`- ${prefix}north: gone (http_404)`,
+		`- ${prefix}south: read, now at ${prefix}moved`,
+		"- https://ice.example/fjord: read",
+	]);
+	// Drawn as the card draws it: wrapped to the terminal, nothing lost.
+	const drawn = new Text(full.join("\n"), 0, 0).render(80).map((l) => l.trimEnd()).join("").replace(/\s/g, "");
+	for (const row of full.slice(at + 1, at + 4)) assert.ok(drawn.includes(row.replace(/\s/g, "")), row.slice(-40));
+
+	const short = outcomeLines(card, false, plain);
+	assert.ok(short.includes("Revisit: 3 pages approved, 2 read."));
+	assert.ok(!short.some((l) => l.includes("ice.example")), "the collapsed card lists no pages");
 });
