@@ -128,7 +128,7 @@ This skill needs version 0.13.0 or newer: older releases lack flags it uses
 binary in place; no key or config needed), then check the version again.
 `update` refuses a binary built from source (`dev` or a `git describe`
 version); say so and leave that build alone. It also refuses one that
-Homebrew, dpkg, rpm or pacman installed, and prints the command that upgrades
+Homebrew, dpkg or rpm installed, and prints the command that upgrades
 it; offer that command.
 
 Then check the model, key, search and scraper (no model tokens spent; the

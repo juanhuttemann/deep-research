@@ -29,7 +29,7 @@ nfpms:
     file_name_template: "{{ .PackageName }}_{{ .Os }}_{{ .Arch }}"
     formats: [deb, rpm]
     homepage: https://drsh.app/
-    maintainer: &maintainer Juan Huttemann <juanhuttemann@users.noreply.github.com>
+    maintainer: Juan Huttemann <juanhuttemann@users.noreply.github.com>
     description: &description Deep research agent that fact-checks its reports against the pages it read
     license: MIT
     section: utils
@@ -45,9 +45,9 @@ nfpms:
         type: license
         file_info: {mode: 0644}
         packager: rpm
-# The cask and the PKGBUILD are only written to dist/ here. The release is a
-# draft at this point, so their download URLs do not work yet:
-# .github/workflows/packages.yml pushes them once it is published.
+# The cask is only written to dist/ here. The release is a draft at this point,
+# so its download URLs do not work yet: .github/workflows/packages.yml pushes
+# it once the release is published.
 homebrew_casks:
   - name: drsh
     binaries: [drsh]
@@ -70,24 +70,6 @@ homebrew_casks:
       trash:
         - "~/Library/Caches/deep-research"
         - "~/.cache/deep-research"
-aurs:
-  - name: drsh-bin
-    homepage: https://drsh.app/
-    description: *description
-    maintainers: [*maintainer]
-    license: MIT
-    provides: [drsh]
-    conflicts: [drsh]
-    depends: [ca-certificates]
-    git_url: ssh://aur@aur.archlinux.org/drsh-bin.git
-    skip_upload: true
-    # The archive holds the binary alone, so the license Arch asks for is
-    # written from the text here. Not a heredoc: GoReleaser indents every line
-    # of this, the closing word too, so it would never end.
-    package: |-
-      install -Dm755 "./drsh" "${pkgdir}/usr/bin/drsh"
-      printf '%s\n' '{{ readFile "LICENSE" }}' | sed 's/^  //' |
-        install -Dm644 /dev/stdin "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 # Stable name so the installers can verify against releases/latest without
 # knowing the version.
 checksum:

@@ -186,7 +186,7 @@ func TestUpdateAcceptsNoColor(t *testing.T) {
 	}
 }
 
-// update would overwrite a file Homebrew, dpkg, rpm or pacman keeps a record
+// update would overwrite a file Homebrew, dpkg or rpm keeps a record
 // of. It refuses before any request, and names the command that works.
 func TestUpdateLeavesAPackagedBinaryToItsManager(t *testing.T) {
 	stubManager(t, update.Manager{Name: "Homebrew", Upgrade: "brew upgrade drsh"})

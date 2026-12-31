@@ -66,7 +66,6 @@ With a package manager:
 
 ```sh
 brew install juanhuttemann/tap/drsh        # Homebrew, macOS and Linux
-yay -S drsh-bin                            # Arch Linux (AUR), or any AUR helper
 # Debian, Ubuntu (arm64: drsh_linux_arm64.deb)
 curl -fLO https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.deb && sudo dpkg -i drsh_linux_amd64.deb
 # Fedora, RHEL (arm64: drsh_linux_arm64.rpm)

@@ -105,7 +105,6 @@ jobs:
         run: |
           rpm -qip dist/drsh_linux_amd64.rpm dist/drsh_linux_arm64.rpm
           ruby -c dist/homebrew/Casks/drsh.rb
-          bash -n dist/aur/drsh-bin.pkgbuild
           dpkg-deb --info dist/drsh_linux_arm64.deb
           sudo dpkg -i dist/drsh_linux_amd64.deb
           drsh --version
@@ -235,14 +234,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Published from here once the draft is (packages.yml).
-      - name: Keep the Homebrew and AUR files
+      - name: Keep the Homebrew cask
         uses: actions/upload-artifact@v7
         with:
           name: packages
-          path: |
-            dist/homebrew/Casks/drsh.rb
-            dist/aur/drsh-bin.pkgbuild
-            dist/aur/drsh-bin.srcinfo
+          path: dist/homebrew/Casks/drsh.rb
           if-no-files-found: error
           overwrite: true
           retention-days: 90

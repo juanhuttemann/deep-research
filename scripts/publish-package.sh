@@ -12,16 +12,14 @@ shift 3
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# GitHub's and the AUR's published host keys: what is pushed here is code
-# people install, so an unknown host is refused, not trusted on first use.
+# GitHub's published host key: what is pushed here is code people install, so
+# an unknown host is refused, not trusted on first use.
 cat >"$tmp/known_hosts" <<'KEYS'
 github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
-aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN
 KEYS
 (umask 077 && printf '%s\n' "${DEPLOY_KEY:-}" >"$tmp/key")
 export GIT_SSH_COMMAND="ssh -F /dev/null -i $tmp/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$tmp/known_hosts"
 
-# An empty repository, as a new AUR package is, clones with a warning.
 git clone --quiet "$url" "$tmp/repo"
 for pair in "$@"; do
   mkdir -p "$(dirname "$tmp/repo/${pair#*=}")"

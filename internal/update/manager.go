@@ -58,9 +58,6 @@ func managerOf(exe string, h host) Manager {
 	if _, ok := h.query("rpm", "-qf", exe); ok {
 		return Manager{Name: "rpm", Upgrade: rpmUpgrade(latest+packageFile(h.arch, "rpm"), h.has)}
 	}
-	if pkg, ok := h.query("pacman", "-Qqo", exe); ok && pkg != "" {
-		return Manager{Name: "pacman", Upgrade: aurUpgrade(pkg, h.has)}
-	}
 	return Manager{}
 }
 
@@ -80,19 +77,6 @@ func rpmUpgrade(url string, has func(string) bool) string {
 	default:
 		return "sudo rpm -U " + url
 	}
-}
-
-// aurUpgrade uses the AUR helper that is installed, and otherwise the way
-// that needs none: pacman alone cannot upgrade a package from the AUR. That
-// way clones into a new folder each time, as git refuses to clone over the
-// checkout an earlier install left behind.
-func aurUpgrade(pkg string, has func(string) bool) string {
-	for _, helper := range []string{"paru", "yay"} {
-		if has(helper) {
-			return helper + " -S " + pkg
-		}
-	}
-	return `cd "$(mktemp -d)" && git clone https://aur.archlinux.org/` + pkg + ".git . && makepkg -si"
 }
 
 func runQuery(name string, args ...string) (string, bool) {

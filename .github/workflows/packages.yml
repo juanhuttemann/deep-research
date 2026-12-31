@@ -1,8 +1,8 @@
 name: Packages
 
-# Publishes the Homebrew cask and the AUR package once a person has published
-# the drafted release: until then the files they download are not public. The
-# release job of ci.yml generated both files, from the archives it attached.
+# Publishes the Homebrew cask once a person has published the drafted release:
+# until then the files it downloads are not public. The release job of ci.yml
+# generated the cask, from the archives it attached.
 # The .deb and .rpm are release assets and need nothing here.
 on:
   release:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Latest release's tag (vX.Y.Z), to publish its packages again
+        description: Latest release's tag (vX.Y.Z), to publish its cask again
         required: true
 
 permissions:
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   publish:
-    name: Homebrew and AUR
+    name: Homebrew
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -40,9 +40,9 @@ jobs:
           if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$TAG" == "$latest" ]]; then
             echo "publish=true" >>"$GITHUB_OUTPUT"
           else
-            echo "::warning::$TAG is a pre-release or not the latest release ($latest): no package published."
+            echo "::warning::$TAG is a pre-release or not the latest release ($latest): no cask published."
           fi
-      - name: Get the files the release job generated
+      - name: Get the cask the release job generated
         id: files
         if: steps.release.outputs.publish == 'true'
         run: |
@@ -53,17 +53,17 @@ jobs:
             exit 1
           fi
           gh run download "$run" --name packages --dir packages
-          # Each checksum they hold must be a published file's, or every
+          # An artifact of one file holds it at its root, without its folders.
+          cask=packages/drsh.rb
+          # Each checksum it holds must be a published file's, or every
           # install would fail on a mismatch.
           gh release download "$TAG" --pattern deep-research_checksums.txt
-          for f in packages/homebrew/Casks/drsh.rb packages/aur/drsh-bin.pkgbuild packages/aur/drsh-bin.srcinfo; do
-            sums=$(grep -oE '\b[0-9a-f]{64}\b' "$f")
-            for sum in $sums; do
-              grep -q "^$sum " deep-research_checksums.txt || {
-                echo "::error::$f names a checksum that release $TAG does not have: $sum"
-                exit 1
-              }
-            done
+          sums=$(grep -oE '\b[0-9a-f]{64}\b' "$cask")
+          for sum in $sums; do
+            grep -q "^$sum " deep-research_checksums.txt || {
+              echo "::error::$cask names a checksum that release $TAG does not have: $sum"
+              exit 1
+            }
           done
       - name: Publish the Homebrew cask
         if: steps.files.outcome == 'success'
@@ -75,16 +75,4 @@ jobs:
             exit 0
           fi
           scripts/publish-package.sh git@github.com:juanhuttemann/homebrew-tap.git main "drsh $TAG" \
-            packages/homebrew/Casks/drsh.rb=Casks/drsh.rb
-      # Whatever became of the cask: one channel down must not hold the other.
-      - name: Publish the AUR package
-        if: ${{ !cancelled() && steps.files.outcome == 'success' }}
-        env:
-          DEPLOY_KEY: ${{ secrets.AUR_KEY }}
-        run: |
-          if [ -z "$DEPLOY_KEY" ]; then
-            echo "::warning::No AUR_KEY secret: AUR skipped (see RELEASING.md)."
-            exit 0
-          fi
-          scripts/publish-package.sh ssh://aur@aur.archlinux.org/drsh-bin.git master "drsh-bin $TAG" \
-            packages/aur/drsh-bin.pkgbuild=PKGBUILD packages/aur/drsh-bin.srcinfo=.SRCINFO
+            packages/drsh.rb=Casks/drsh.rb

@@ -1845,7 +1845,7 @@ Windows the old binary is left as `drsh.exe.old-*` until the next update.
 
 ### Installed with a package manager
 
-`drsh update` never replaces a binary that Homebrew, dpkg, rpm or pacman
+`drsh update` never replaces a binary that Homebrew, dpkg or rpm
 installed: it changes nothing, exits non-zero and prints the command that
 upgrades it. `--check` works as usual, and its status line names that command.
 
@@ -1855,10 +1855,6 @@ upgrades it. `--check` works as usual, and its status line names that command.
 | `.deb` (Debian, Ubuntu) | `curl -fLO https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.deb && sudo dpkg -i drsh_linux_amd64.deb` |
 | `.rpm` (Fedora, RHEL) | `sudo dnf install https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.rpm` |
 | `.rpm` (openSUSE) | `sudo zypper install --allow-unsigned-rpm https://github.com/juanhuttemann/deep-research/releases/latest/download/drsh_linux_amd64.rpm` |
-| AUR (Arch Linux) | `yay -S drsh-bin`, or without an AUR helper `cd "$(mktemp -d)" && git clone https://aur.archlinux.org/drsh-bin.git . && makepkg -si` |
-
-If you keep a checkout of the AUR package, upgrade from inside it instead:
-`git pull && makepkg -si`.
 
 On arm64 the files are `drsh_linux_arm64.deb` and `drsh_linux_arm64.rpm`.
 There is no apt or yum repository, so `apt upgrade` and `dnf upgrade` do not
