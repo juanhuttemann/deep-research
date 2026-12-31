@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-31
+
 - Simplified both README flow diagrams (`docs/images/pipeline.svg` and `docs/images/pi-cover.png`) to four stages with a focal fact-check gate, updated interfaces (`MCP`), and a non-crossing knowledge base loop.
 - Added a dedicated [Deep research in Pi](https://drsh.app/docs/pi/) guide on `drsh.app` and a **Pi** install tab on the landing page.
 - `drsh verify <run.json>` checks a finished run's fact-check quotes and cited sources again, offline against the page text the run saved, or with `--live` against the pages as they read now. It asks no model and never changes the run.

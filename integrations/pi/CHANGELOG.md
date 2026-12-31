@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-31
+
 ### Added
 
 - With a `drsh` that has the setting, the settings screen offers "papers", which searches arXiv and PubMed beside the web.
