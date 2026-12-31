@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- Simplified the README cover diagram (`pi-cover.png`) to four stages with a focal fact-check gate and a cleaner knowledge base loop.
+
 ## [0.36.1] - 2026-12-31
 
 ### Changed

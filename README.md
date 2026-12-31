@@ -32,7 +32,7 @@ On Windows, use the [PowerShell installer](#quick-install).
 
 [Website](https://drsh.app/) · [Install](#quick-install) · [See a run](#what-a-run-looks-like) · [20-run fact-check test](https://drsh.app/examples/fact-check-test/) · [10-run default trial](https://drsh.app/examples/default-setup-trial/) · [Example report](https://drsh.app/examples/moe/) · [Use it from an agent](#use-it-from-an-agent) · [Documentation](#documentation)
 
-![How a run works: the question is planned into sub-topics, which you can refine, each a thread of pages read in parallel, with optional follow-up searches; the pages become claims, the fact-check marks each supported, partial or contradicted, and only supported claims back the Answer section of the cited report. Saved runs form a knowledge base: drsh kb check and kb search look through them, and --revisit has a new run try the pages you pick again, live](docs/images/pipeline.svg)
+![How a drsh deep research run works across terminal, browser, Pi, MCP and skill: four stages — Plan splits the question into 1–6 sub-topics you can clarify and refine, Research reads pages in parallel with up to 3 follow-ups and analyzes them to extract claims, a focal Fact-check gate marks claims supported, partial or contradicted so only supported claims back the cited Markdown, PDF and JSON Report, and saved runs loop back through drsh kb search offline and --revisit live page rereads](docs/images/pipeline.svg)
 
 - **Free by default.** It uses OpenRouter's free models and public web search
   out of the box, so a free OpenRouter key is all it needs.

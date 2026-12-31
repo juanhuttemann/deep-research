@@ -7,8 +7,8 @@ import (
 )
 
 // subTopicRange is the planner's sub-topic counts across the depth tiers,
-// "1–6" for a deepest tier of 6: the planner chooses as few as the question
-// needs, down to one.
+// "1–6 sub-topics" for a deepest tier of 6: the planner chooses as few as the
+// question needs, down to one.
 func subTopicRange() string {
 	hi := 0
 	for _, m := range ui.DepthModes {
@@ -17,163 +17,146 @@ func subTopicRange() string {
 	return fmt.Sprintf("1–%d sub-topics", hi)
 }
 
-// runPhases are the phases as the live frame names them, with the model
-// calls each makes before retries: Plan's optional one is the clarifying
-// call, Research's the one that names the follow-up searches.
-var runPhases = []struct {
-	x           int
-	name, calls string
-	hue         hue
-}{
-	{32, "Plan", "1–2 calls", cyan},
-	{232, "Research", "0–1 call", blue},
-	{480, "Analyze", "1 call", magenta},
-	{632, "Fact-Check", fmt.Sprintf("up to %d calls", ui.MaxCheckCalls), yellow},
-	{828, "Summarize", "1 call", green},
+var runThreads = []thread{
+	{254, cyan, 3},
+	{330, blue, 3},
+	{406, teal, 2},
 }
 
-var (
-	runThreads = []thread{
-		{158, cyan, 3},
-		{206, magenta, 2},
-		{254, teal, 3},
-		{302, blue, 2},
-	}
-	runNames  = []string{"sub-topic 1", "sub-topic 2", "sub-topic 3", "sub-topic n"}
-	runClaims = []int{170, 222, 274, 326}
-	// What each claim rests on, {thread, claim}; the pictures share it.
-	rests = [][2]int{{0, 0}, {1, 0}, {1, 1}, {2, 1}, {2, 2}, {3, 3}}
-	// What the fact-check made of each claim.
-	verdicts = []verdict{supported, partial, supported, contradicted}
-)
-
 const (
-	runQuestionY = 252
-	runGateX     = 712
-	runKBY       = 456
+	runGateX = 700
+	runKBY   = 552
 )
-
-var small = style{size: 11.5, hue: dim}
-
-// in is st in another hue, semibold.
-func (st style) in(h hue) style { st.hue, st.weight = h, 600; return st }
 
 // at is st anchored at a.
 func (st style) at(a string) style { st.anchor = a; return st }
 
 func drawRun() (string, error) {
-	c := &canvas{w: 1000, h: 548}
-	c.text(32, 38, "DEEP RESEARCH", style{size: 17, weight: 700, hue: cyan})
-	c.text(968, 38, "terminal · browser · Pi · agent skill", style{size: 12.5, hue: dim, anchor: "end"})
-	c.line(0, 60, c.w, 60, rule, 1)
-	for _, p := range runPhases {
-		c.text(p.x, 94, p.name, style{size: 17, weight: 700, hue: p.hue})
-		c.text(p.x, 113, p.calls, small)
-	}
+	c := &canvas{w: 1200, h: 675}
+	c.runHeader()
+	c.runPlanCard()
 	c.runResearch()
-	c.runKB()
 	c.runCheck()
 	c.runReport()
-	c.runKey()
-	return c.svg("drsh-run", "How a deep-research run works",
-		"A question is split into sub-topics, each a thread of pages read in parallel; the threads become claims, "+
-			"the fact-check judges them against the pages, and only supported claims back the Answer section of the cited report. "+
-			"Saved runs form a knowledge base whose pages a later run can read again.")
+	c.runKB()
+	c.text(56, 652, "instant depth: 1 search, 1 answer, marked unchecked", style{size: 13, hue: dim})
+	c.text(1144, 652, "blocked statements get 1 rewrite", style{size: 13, hue: dim, anchor: "end"})
+	return c.svg("drsh-run", "How a drsh deep research run works",
+		"Four stages: plan splits the question into sub-topics you can refine, parallel research reads pages with follow-ups and extracts claims, "+
+			"a focal fact-check gate judges claims against read pages so only supported claims back the cited Markdown, PDF and JSON report, "+
+			"and saved runs form an offline knowledge base whose pages can be revisited live.")
+}
+
+func (c *canvas) runHeader() {
+	title := style{size: 34, weight: 700, hue: cyan}
+	c.text(56, 60, "drsh", title)
+	title.hue = fg
+	c.text(156, 60, "deep research", title)
+	c.text(1144, 58, "terminal · browser · Pi · MCP · skill", style{size: 15.5, hue: dim, anchor: "end"})
+	c.line(0, 92, c.w, 92, rule, 1.5)
+
+	for _, p := range []struct {
+		x            int
+		name, detail string
+		hue          hue
+	}{
+		{162, "Plan", subTopicRange() + " · 1–2 calls", cyan},
+		{468, "Research", fmt.Sprintf("parallel reads · +%d follow-ups", ui.MaxFollowUps), blue},
+		{764, "Fact-check", fmt.Sprintf("claims vs. pages · up to %d calls", ui.MaxCheckCalls), yellow},
+		{1044, "Report", "cited answer · 1 call", green},
+	} {
+		c.text(p.x, 144, p.name, style{size: 21, weight: 700, hue: p.hue, anchor: "middle"})
+		c.text(p.x, 169, p.detail, style{size: 13.5, hue: dim, anchor: "middle"})
+	}
+}
+
+func (c *canvas) runPlanCard() {
+	c.printf(`<rect x="56" y="220" width="212" height="220" rx="10" fill="%s" stroke="%s" stroke-width="1.8"/>`+"\n",
+		ink(cyan, 0.12), ink(cyan, lineInk))
+	c.printf(`<rect x="72" y="238" width="180" height="52" rx="6" fill="%s" stroke="%s" stroke-width="1.2"/>`+"\n",
+		palette[bg], ink(cyan, 0.4))
+	c.text(84, 260, "$ drsh -p", style{size: 14.5, weight: 600, hue: fg})
+	c.text(84, 280, `"question"`, style{size: 14.5, weight: 600, hue: cyan})
+
+	for _, r := range []struct {
+		y, w int
+		h    hue
+	}{
+		{318, 122, cyan},
+		{342, 104, blue},
+		{366, 114, teal},
+	} {
+		c.printf(`<rect x="80" y="%d" width="10" height="10" rx="3" fill="%s"/>`+"\n", r.y-6, ink(r.h, 0.75))
+		c.fill(98, r.y-5, r.w, 8, 3, rule)
+	}
+	c.printf(`<line x1="72" y1="390" x2="252" y2="390" stroke="%s" stroke-width="1"/>`+"\n", ink(cyan, 0.3))
+	c.text(162, 417, "clarify · refine plan", style{size: 13.5, weight: 600, hue: cyan, anchor: "middle"})
 }
 
 func (c *canvas) runResearch() {
-	for i, th := range runThreads {
-		c.curve(150, runQuestionY, 236, th.y, th.hue, 3, "")
-		c.line(236, th.y, 450, th.y, th.hue, 3)
-		c.text(240, th.y-11, runNames[i], style{size: 12, weight: 600, hue: th.hue})
-		c.pages(444, th.y-7, th.pages, 14, th.hue)
-	}
-	c.text(240, 354, fmt.Sprintf("follow-ups: up to %d more", ui.MaxFollowUps), style{size: 12, weight: 600, hue: blue})
-	for _, r := range rests {
-		th := runThreads[r[0]]
-		c.curve(450, th.y, 548, runClaims[r[1]], th.hue, 3, "")
-	}
-	c.path("M418,304 C440,306 420,350 448,350", blue, 3, "5 4")
-	c.curve(448, 350, 548, runClaims[3], blue, 3, "5 4")
+	// Focal subtle band behind Fact-check.
+	c.printf(`<rect x="650" y="196" width="228" height="272" rx="12" fill="%s" stroke="%s" stroke-width="1.2"/>`+"\n",
+		rgba(yellow, 0.05), ink(yellow, 0.28))
 
-	c.box(32, runQuestionY-32, 118, 64, 6, cyan, 1.5)
-	prompt := style{size: 12.5, weight: 600, hue: fg}
-	c.text(44, runQuestionY-8, "$ drsh -p", prompt)
-	c.text(44, runQuestionY+13, `"question"`, prompt)
-	for i, s := range []string{"asks what it", "leaves open,", "then splits into"} {
-		c.text(32, runQuestionY+56+16*i, s, small)
+	for _, th := range runThreads {
+		c.curve(268, 330, 344, th.y, th.hue, 3.8, "")
+		c.line(344, th.y, 584, th.y, th.hue, 3.8)
+		c.pages(556, th.y-10, th.pages, 22, th.hue)
+		c.printf(`<line x1="584" y1="%d" x2="682" y2="%d" stroke="%s" stroke-width="2.2"/>`+"\n", th.y, th.y, ink(dim, 0.45))
 	}
-	c.text(32, runQuestionY+104, subTopicRange(), small.in(cyan))
-	c.text(32, runQuestionY+120, "you can refine it", small)
-}
-
-// runKB is the knowledge base's line: from the report, under the run, and
-// back into the research as pages read again.
-func (c *canvas) runKB() {
-	const revisitY = 392
-	c.path(fmt.Sprintf("M910,298 V%d M828,%d H300", runKBY-15, runKBY), pink, 2.5, "")
-	c.path(fmt.Sprintf("M300,%d H60", runKBY), pink, 3, "2 6")
-	c.path(fmt.Sprintf("M300,%d C300,%d 310,%d 340,%d H450 C500,%d 490,%d 548,%d",
-		runKBY, revisitY+20, revisitY, revisitY, revisitY, runClaims[2], runClaims[2]), pink, 2.5, "7 5")
-	c.pages(444, revisitY-7, 2, 14, pink)
-	for _, s := range []struct {
-		x, w         int
-		name, detail string
-	}{
-		{106, 148, "drsh kb check", "researched before?"},
-		{400, 148, "you pick pages", "--revisit reads them live"},
-		{640, 148, "drsh kb search", "offline"},
-		{888, 120, "saved runs", "your knowledge base"},
-	} {
-		c.stop(s.x, runKBY, s.w, 30, s.name, s.detail, style{size: 13, weight: 600, hue: fg}, pink, small)
-	}
+	c.text(468, 452, "analyze (1 call) → extract claims", style{size: 13, hue: dim, anchor: "middle"})
 }
 
 func (c *canvas) runCheck() {
-	for _, y := range runClaims {
-		c.line(548, y, runGateX, y, dim, 2)
-		c.box(541, y-8, 16, 16, 3, magenta, 1.5)
-		c.text(566, y-9, "claim", small)
-	}
-	c.line(runGateX, 140, runGateX, 356, yellow, 2)
-	c.text(runGateX, 134, "code keeps what passed", small.at("middle"))
-	for i, y := range runClaims {
-		if verdicts[i] == supported {
-			c.curve(runGateX+12, y, 852, 213+9*i, green, 3, "")
-		}
-		c.gate(runGateX, y, 13, verdicts[i].hue(), verdicts[i])
-	}
-	c.text(runGateX+24, runClaims[0]-8, "supported", small.in(green))
-	c.text(runGateX+24, runClaims[1]+14, "partial", small.in(yellow))
-	c.text(runGateX+24, runClaims[3]+1, "contradicted", small.in(red))
+	c.line(runGateX, 218, runGateX, 442, yellow, 2.8)
 
-	// The repair pass: back from the gate to what goes into it.
-	const x, y = 634, 378
-	c.path(fmt.Sprintf("M%d,356 V%d Q%d,%d %d,%d H%d Q%d,%d %d,%d V%d",
-		runGateX, y-10, runGateX, y, runGateX-10, y, x+10, x, y, x, y-10, runClaims[3]+16), yellow, 2, "5 4")
-	c.printf(`<path d="M%d,%d l6,12 h-12 z" fill="%s"/>`+"\n", x, runClaims[3]+5, ink(yellow, lineInk))
-	c.text(runGateX-4, 398, "a blocked statement gets", small.at("middle"))
-	c.text(runGateX-4, 413, "one rewrite, 0–2 calls", small.at("middle"))
+	rows := []struct {
+		y      int
+		v      verdict
+		label  string
+		weight int
+	}{
+		{254, supported, "supported", 700},
+		{330, partial, "partial", 600},
+		{406, contradicted, "contradicted", 600},
+	}
+	for _, r := range rows {
+		c.gate(runGateX, r.y, 18, r.v.hue(), r.v)
+		c.text(runGateX+30, r.y+6, r.label, style{size: 15.5, weight: r.weight, hue: r.v.hue()})
+	}
+
+	// Only supported claims flow out of the gate into the cited report.
+	c.printf(`<path d="M834,254 C886,254 886,302 938,302" fill="none" stroke="%s" stroke-width="4" stroke-linecap="round"/>`+"\n",
+		ink(green, 0.68))
+	c.printf(`<path d="M931,297 L938,302 L931,307" fill="none" stroke="%s" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`+"\n",
+		ink(green, 0.88))
 }
 
 func (c *canvas) runReport() {
-	c.box(852, 166, 116, 132, 6, green, 1.5)
-	for i, w := range []int{62, 48, 58} {
-		y := 192 + i*24
-		c.fill(866, y-4, w, 7, 2, rule)
-		c.text(954, y+4, fmt.Sprintf("[%d]", i+1), small.in(green).at("end"))
+	c.printf(`<rect x="944" y="220" width="200" height="220" rx="10" fill="%s" stroke="%s" stroke-width="1.8"/>`+"\n",
+		ink(green, 0.14), ink(green, lineInk))
+	for i, w := range []int{96, 74, 88} {
+		y := 262 + i*40
+		c.fill(966, y-6, w, 10, 3, rule)
+		c.text(1122, y+4, fmt.Sprintf("[%d]", i+1), style{size: 16, weight: 700, hue: green, anchor: "end"})
 	}
-	c.text(866, 272, "cited report", small.in(fg))
-	c.text(866, 288, ".md .pdf .json", style{size: 10.5, hue: dim})
+	c.printf(`<line x1="966" y1="378" x2="1122" y2="378" stroke="%s" stroke-width="1"/>`+"\n", ink(green, 0.3))
+	c.text(1044, 406, ".md · .pdf · .json", style{size: 14, hue: dim, anchor: "middle"})
 }
 
-func (c *canvas) runKey() {
-	y := c.h - 14
-	key := style{size: 11, hue: dim}
-	c.pages(41, y+1, 1, 12, dim)
-	c.text(48, y, "page read", key)
-	c.box(124, y-8, 8, 8, 2, dim, 1.5)
-	c.text(139, y, "claim", key)
-	c.text(190, y, "calls = usual model calls", key)
-	c.text(968, y, "instant depth: one search, one answer, marked unchecked", key.at("end"))
+func (c *canvas) runKB() {
+	c.path(fmt.Sprintf("M1044,440 V%d Q1044,%d 1024,%d H182 Q162,%d 162,%d V448",
+		runKBY-20, runKBY, runKBY, runKBY, runKBY-20), pink, 3.2, "")
+	c.printf(`<path d="M157,455 L162,448 L167,455" fill="none" stroke="%s" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`+"\n",
+		ink(pink, 0.78))
+
+	for _, s := range []struct {
+		x            int
+		name, detail string
+	}{
+		{468, "--revisit", "reread saved pages live"},
+		{764, "drsh kb search", "offline knowledge base · kb check"},
+	} {
+		c.stop(s.x, runKBY, 228, 44, s.name, s.detail, style{size: 16.5, weight: 600, hue: fg}, pink, style{size: 13.5, hue: dim})
+	}
 }

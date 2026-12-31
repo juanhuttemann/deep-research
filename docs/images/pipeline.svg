@@ -1,120 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 548" width="1000" height="548" role="img" aria-labelledby="drsh-run-title drsh-run-desc" font-family="&quot;JetBrains Mono&quot;,&quot;Cascadia Mono&quot;,&quot;SF Mono&quot;,Menlo,Consolas,&quot;DejaVu Sans Mono&quot;,&quot;Liberation Mono&quot;,monospace">
-<title id="drsh-run-title">How a deep-research run works</title>
-<desc id="drsh-run-desc">A question is split into sub-topics, each a thread of pages read in parallel; the threads become claims, the fact-check judges them against the pages, and only supported claims back the Answer section of the cited report. Saved runs form a knowledge base whose pages a later run can read again.</desc>
-<rect width="1000" height="548" fill="#1f2228"/>
-<text x="32" y="38" fill="#6fc0ca" font-size="17" font-weight="700" text-anchor="start">DEEP RESEARCH</text>
-<text x="968" y="38" fill="#9ba2ad" font-size="12.5" font-weight="400" text-anchor="end">terminal · browser · Pi · agent skill</text>
-<path d="M0,60 L1000,60" fill="none" stroke="#2e333a" stroke-width="1"/>
-<text x="32" y="94" fill="#6fc0ca" font-size="17" font-weight="700" text-anchor="start">Plan</text>
-<text x="32" y="113" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">1–2 calls</text>
-<text x="232" y="94" fill="#93b2ee" font-size="17" font-weight="700" text-anchor="start">Research</text>
-<text x="232" y="113" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">0–1 call</text>
-<text x="480" y="94" fill="#c99ade" font-size="17" font-weight="700" text-anchor="start">Analyze</text>
-<text x="480" y="113" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">1 call</text>
-<text x="632" y="94" fill="#d9bb7f" font-size="17" font-weight="700" text-anchor="start">Fact-Check</text>
-<text x="632" y="113" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">up to 8 calls</text>
-<text x="828" y="94" fill="#a3c585" font-size="17" font-weight="700" text-anchor="start">Summarize</text>
-<text x="828" y="113" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">1 call</text>
-<path d="M150,252 C193,252 193,158 236,158" fill="none" stroke="#4b7981" stroke-width="3"/>
-<path d="M236,158 L450,158" fill="none" stroke="#4b7981" stroke-width="3"/>
-<text x="240" y="147" fill="#6fc0ca" font-size="12" font-weight="600" text-anchor="start">sub-topic 1</text>
-<path d="M406,137 h6 l4,4 v10 h-10 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
-<path d="M420,137 h6 l4,4 v10 h-10 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
-<path d="M434,137 h6 l4,4 v10 h-10 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
-<path d="M150,252 C193,252 193,206 236,206" fill="none" stroke="#7d648c" stroke-width="3"/>
-<path d="M236,206 L450,206" fill="none" stroke="#7d648c" stroke-width="3"/>
-<text x="240" y="195" fill="#c99ade" font-size="12" font-weight="600" text-anchor="start">sub-topic 2</text>
-<path d="M420,185 h6 l4,4 v10 h-10 z" fill="#3a3545" stroke="#a782ba" stroke-width="1.2"/>
-<path d="M434,185 h6 l4,4 v10 h-10 z" fill="#3a3545" stroke="#a782ba" stroke-width="1.2"/>
-<path d="M150,252 C193,252 193,254 236,254" fill="none" stroke="#447571" stroke-width="3"/>
-<path d="M236,254 L450,254" fill="none" stroke="#447571" stroke-width="3"/>
-<text x="240" y="243" fill="#63b8ac" font-size="12" font-weight="600" text-anchor="start">sub-topic 3</text>
-<path d="M406,233 h6 l4,4 v10 h-10 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
-<path d="M420,233 h6 l4,4 v10 h-10 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
-<path d="M434,233 h6 l4,4 v10 h-10 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
-<path d="M150,252 C193,252 193,302 236,302" fill="none" stroke="#5f7195" stroke-width="3"/>
-<path d="M236,302 L450,302" fill="none" stroke="#5f7195" stroke-width="3"/>
-<text x="240" y="291" fill="#93b2ee" font-size="12" font-weight="600" text-anchor="start">sub-topic n</text>
-<path d="M420,281 h6 l4,4 v10 h-10 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
-<path d="M434,281 h6 l4,4 v10 h-10 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
-<text x="240" y="354" fill="#93b2ee" font-size="12" font-weight="600" text-anchor="start">follow-ups: up to 3 more</text>
-<path d="M450,158 C499,158 499,170 548,170" fill="none" stroke="#4b7981" stroke-width="3"/>
-<path d="M450,206 C499,206 499,170 548,170" fill="none" stroke="#7d648c" stroke-width="3"/>
-<path d="M450,206 C499,206 499,222 548,222" fill="none" stroke="#7d648c" stroke-width="3"/>
-<path d="M450,254 C499,254 499,222 548,222" fill="none" stroke="#447571" stroke-width="3"/>
-<path d="M450,254 C499,254 499,274 548,274" fill="none" stroke="#447571" stroke-width="3"/>
-<path d="M450,302 C499,302 499,326 548,326" fill="none" stroke="#5f7195" stroke-width="3"/>
-<path d="M418,304 C440,306 420,350 448,350" fill="none" stroke="#5f7195" stroke-width="3" stroke-dasharray="5 4"/>
-<path d="M448,350 C498,350 498,326 548,326" fill="none" stroke="#5f7195" stroke-width="3" stroke-dasharray="5 4"/>
-<rect x="32" y="220" width="118" height="64" rx="6" fill="#2c3b42" stroke="#4b7981" stroke-width="1.5"/>
-<text x="44" y="244" fill="#c8ccd4" font-size="12.5" font-weight="600" text-anchor="start">$ drsh -p</text>
-<text x="44" y="265" fill="#c8ccd4" font-size="12.5" font-weight="600" text-anchor="start">&#34;question&#34;</text>
-<text x="32" y="308" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">asks what it</text>
-<text x="32" y="324" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">leaves open,</text>
-<text x="32" y="340" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">then splits into</text>
-<text x="32" y="356" fill="#6fc0ca" font-size="11.5" font-weight="600" text-anchor="start">1–6 sub-topics</text>
-<text x="32" y="372" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">you can refine it</text>
-<path d="M910,298 V441 M828,456 H300" fill="none" stroke="#8c6481" stroke-width="2.5"/>
-<path d="M300,456 H60" fill="none" stroke="#8c6481" stroke-width="3" stroke-dasharray="2 6"/>
-<path d="M300,456 C300,412 310,392 340,392 H450 C500,392 490,274 548,274" fill="none" stroke="#8c6481" stroke-width="2.5" stroke-dasharray="7 5"/>
-<path d="M420,371 h6 l4,4 v10 h-10 z" fill="#3f3542" stroke="#bd82a9" stroke-width="1.2"/>
-<path d="M434,371 h6 l4,4 v10 h-10 z" fill="#3f3542" stroke="#bd82a9" stroke-width="1.2"/>
-<rect x="32" y="441" width="148" height="30" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
-<text x="106" y="460" fill="#c8ccd4" font-size="13" font-weight="600" text-anchor="middle">drsh kb check</text>
-<text x="106" y="488" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="middle">researched before?</text>
-<rect x="326" y="441" width="148" height="30" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
-<text x="400" y="460" fill="#c8ccd4" font-size="13" font-weight="600" text-anchor="middle">you pick pages</text>
-<text x="400" y="488" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="middle">--revisit reads them live</text>
-<rect x="566" y="441" width="148" height="30" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
-<text x="640" y="460" fill="#c8ccd4" font-size="13" font-weight="600" text-anchor="middle">drsh kb search</text>
-<text x="640" y="488" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="middle">offline</text>
-<rect x="828" y="441" width="120" height="30" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
-<text x="888" y="460" fill="#c8ccd4" font-size="13" font-weight="600" text-anchor="middle">saved runs</text>
-<text x="888" y="488" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="middle">your knowledge base</text>
-<path d="M548,170 L712,170" fill="none" stroke="#636871" stroke-width="2"/>
-<rect x="541" y="162" width="16" height="16" rx="3" fill="#3a3545" stroke="#7d648c" stroke-width="1.5"/>
-<text x="566" y="161" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">claim</text>
-<path d="M548,222 L712,222" fill="none" stroke="#636871" stroke-width="2"/>
-<rect x="541" y="214" width="16" height="16" rx="3" fill="#3a3545" stroke="#7d648c" stroke-width="1.5"/>
-<text x="566" y="213" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">claim</text>
-<path d="M548,274 L712,274" fill="none" stroke="#636871" stroke-width="2"/>
-<rect x="541" y="266" width="16" height="16" rx="3" fill="#3a3545" stroke="#7d648c" stroke-width="1.5"/>
-<text x="566" y="265" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">claim</text>
-<path d="M548,326 L712,326" fill="none" stroke="#636871" stroke-width="2"/>
-<rect x="541" y="318" width="16" height="16" rx="3" fill="#3a3545" stroke="#7d648c" stroke-width="1.5"/>
-<text x="566" y="317" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="start">claim</text>
-<path d="M712,140 L712,356" fill="none" stroke="#857658" stroke-width="2"/>
-<text x="712" y="134" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="middle">code keeps what passed</text>
-<path d="M724,170 C788,170 788,213 852,213" fill="none" stroke="#687c5b" stroke-width="3"/>
-<rect x="699" y="157" width="26" height="26" rx="6" fill="#343c37" stroke="#687c5b" stroke-width="1.5"/>
-<path d="M707,170 l4,4 l7,-8" fill="none" stroke="#a3c585" stroke-width="2.2"/>
-<rect x="699" y="209" width="26" height="26" rx="6" fill="#3d3a36" stroke="#857658" stroke-width="1.5"/>
-<path d="M706,224 q3,-6 6,-2 t6,-2" fill="none" stroke="#d9bb7f" stroke-width="2.2"/>
-<path d="M724,274 C788,274 788,231 852,231" fill="none" stroke="#687c5b" stroke-width="3"/>
-<rect x="699" y="261" width="26" height="26" rx="6" fill="#343c37" stroke="#687c5b" stroke-width="1.5"/>
-<path d="M707,274 l4,4 l7,-8" fill="none" stroke="#a3c585" stroke-width="2.2"/>
-<rect x="699" y="313" width="26" height="26" rx="6" fill="#3f343a" stroke="#8e6067" stroke-width="1.5"/>
-<path d="M707,321 l10,10 M717,321 l-10,10" fill="none" stroke="#e8939a" stroke-width="2.2"/>
-<text x="736" y="162" fill="#a3c585" font-size="11.5" font-weight="600" text-anchor="start">supported</text>
-<text x="736" y="236" fill="#d9bb7f" font-size="11.5" font-weight="600" text-anchor="start">partial</text>
-<text x="736" y="327" fill="#e8939a" font-size="11.5" font-weight="600" text-anchor="start">contradicted</text>
-<path d="M712,356 V368 Q712,378 702,378 H644 Q634,378 634,368 V342" fill="none" stroke="#857658" stroke-width="2" stroke-dasharray="5 4"/>
-<path d="M634,331 l6,12 h-12 z" fill="#857658"/>
-<text x="708" y="398" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="middle">a blocked statement gets</text>
-<text x="708" y="413" fill="#9ba2ad" font-size="11.5" font-weight="400" text-anchor="middle">one rewrite, 0–2 calls</text>
-<rect x="852" y="166" width="116" height="132" rx="6" fill="#343c37" stroke="#687c5b" stroke-width="1.5"/>
-<rect x="866" y="188" width="62" height="7" rx="2" fill="#3b4049"/>
-<text x="954" y="196" fill="#a3c585" font-size="11.5" font-weight="600" text-anchor="end">[1]</text>
-<rect x="866" y="212" width="48" height="7" rx="2" fill="#3b4049"/>
-<text x="954" y="220" fill="#a3c585" font-size="11.5" font-weight="600" text-anchor="end">[2]</text>
-<rect x="866" y="236" width="58" height="7" rx="2" fill="#3b4049"/>
-<text x="954" y="244" fill="#a3c585" font-size="11.5" font-weight="600" text-anchor="end">[3]</text>
-<text x="866" y="272" fill="#c8ccd4" font-size="11.5" font-weight="600" text-anchor="start">cited report</text>
-<text x="866" y="288" fill="#9ba2ad" font-size="10.5" font-weight="400" text-anchor="start">.md .pdf .json</text>
-<path d="M32,523 h5 l4,4 v8 h-9 z" fill="#33363d" stroke="#828892" stroke-width="1.2"/>
-<text x="48" y="534" fill="#9ba2ad" font-size="11" font-weight="400" text-anchor="start">page read</text>
-<rect x="124" y="526" width="8" height="8" rx="2" fill="#33363d" stroke="#636871" stroke-width="1.5"/>
-<text x="139" y="534" fill="#9ba2ad" font-size="11" font-weight="400" text-anchor="start">claim</text>
-<text x="190" y="534" fill="#9ba2ad" font-size="11" font-weight="400" text-anchor="start">calls = usual model calls</text>
-<text x="968" y="534" fill="#9ba2ad" font-size="11" font-weight="400" text-anchor="end">instant depth: one search, one answer, marked unchecked</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-labelledby="drsh-run-title drsh-run-desc" font-family="&quot;JetBrains Mono&quot;,&quot;Cascadia Mono&quot;,&quot;SF Mono&quot;,Menlo,Consolas,&quot;DejaVu Sans Mono&quot;,&quot;Liberation Mono&quot;,monospace">
+<title id="drsh-run-title">How a drsh deep research run works</title>
+<desc id="drsh-run-desc">Four stages: plan splits the question into sub-topics you can refine, parallel research reads pages with follow-ups and extracts claims, a focal fact-check gate judges claims against read pages so only supported claims back the cited Markdown, PDF and JSON report, and saved runs form an offline knowledge base whose pages can be revisited live.</desc>
+<rect width="1200" height="675" fill="#1f2228"/>
+<text x="56" y="60" fill="#6fc0ca" font-size="34" font-weight="700" text-anchor="start">drsh</text>
+<text x="156" y="60" fill="#c8ccd4" font-size="34" font-weight="700" text-anchor="start">deep research</text>
+<text x="1144" y="58" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="end">terminal · browser · Pi · MCP · skill</text>
+<path d="M0,92 L1200,92" fill="none" stroke="#2e333a" stroke-width="1.5"/>
+<text x="162" y="144" fill="#6fc0ca" font-size="21" font-weight="700" text-anchor="middle">Plan</text>
+<text x="162" y="169" fill="#9ba2ad" font-size="13.5" font-weight="400" text-anchor="middle">1–6 sub-topics · 1–2 calls</text>
+<text x="468" y="144" fill="#93b2ee" font-size="21" font-weight="700" text-anchor="middle">Research</text>
+<text x="468" y="169" fill="#9ba2ad" font-size="13.5" font-weight="400" text-anchor="middle">parallel reads · +3 follow-ups</text>
+<text x="764" y="144" fill="#d9bb7f" font-size="21" font-weight="700" text-anchor="middle">Fact-check</text>
+<text x="764" y="169" fill="#9ba2ad" font-size="13.5" font-weight="400" text-anchor="middle">claims vs. pages · up to 8 calls</text>
+<text x="1044" y="144" fill="#a3c585" font-size="21" font-weight="700" text-anchor="middle">Report</text>
+<text x="1044" y="169" fill="#9ba2ad" font-size="13.5" font-weight="400" text-anchor="middle">cited answer · 1 call</text>
+<rect x="56" y="220" width="212" height="220" rx="10" fill="#29353b" stroke="#4b7981" stroke-width="1.8"/>
+<rect x="72" y="238" width="180" height="52" rx="6" fill="#1f2228" stroke="#3f6169" stroke-width="1.2"/>
+<text x="84" y="260" fill="#c8ccd4" font-size="14.5" font-weight="600" text-anchor="start">$ drsh -p</text>
+<text x="84" y="280" fill="#6fc0ca" font-size="14.5" font-weight="600" text-anchor="start">&#34;question&#34;</text>
+<rect x="80" y="312" width="10" height="10" rx="3" fill="#5b99a2"/>
+<rect x="98" y="313" width="122" height="8" rx="3" fill="#3b4049"/>
+<rect x="80" y="336" width="10" height="10" rx="3" fill="#768ebd"/>
+<rect x="98" y="337" width="104" height="8" rx="3" fill="#3b4049"/>
+<rect x="80" y="360" width="10" height="10" rx="3" fill="#52938b"/>
+<rect x="98" y="361" width="114" height="8" rx="3" fill="#3b4049"/>
+<line x1="72" y1="390" x2="252" y2="390" stroke="#375159" stroke-width="1"/>
+<text x="162" y="417" fill="#6fc0ca" font-size="13.5" font-weight="600" text-anchor="middle">clarify · refine plan</text>
+<rect x="650" y="196" width="228" height="272" rx="12" fill="rgba(217,187,127,0.05)" stroke="#534d40" stroke-width="1.2"/>
+<path d="M268,330 C306,330 306,254 344,254" fill="none" stroke="#4b7981" stroke-width="3.8"/>
+<path d="M344,254 L584,254" fill="none" stroke="#4b7981" stroke-width="3.8"/>
+<path d="M494,222 h9 l7,7 v15 h-16 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
+<path d="M517,222 h9 l7,7 v15 h-16 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
+<path d="M540,222 h9 l7,7 v15 h-16 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
+<line x1="584" y1="254" x2="682" y2="254" stroke="#575c64" stroke-width="2.2"/>
+<path d="M268,330 C306,330 306,330 344,330" fill="none" stroke="#5f7195" stroke-width="3.8"/>
+<path d="M344,330 L584,330" fill="none" stroke="#5f7195" stroke-width="3.8"/>
+<path d="M494,298 h9 l7,7 v15 h-16 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
+<path d="M517,298 h9 l7,7 v15 h-16 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
+<path d="M540,298 h9 l7,7 v15 h-16 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
+<line x1="584" y1="330" x2="682" y2="330" stroke="#575c64" stroke-width="2.2"/>
+<path d="M268,330 C306,330 306,406 344,406" fill="none" stroke="#447571" stroke-width="3.8"/>
+<path d="M344,406 L584,406" fill="none" stroke="#447571" stroke-width="3.8"/>
+<path d="M517,374 h9 l7,7 v15 h-16 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
+<path d="M540,374 h9 l7,7 v15 h-16 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
+<line x1="584" y1="406" x2="682" y2="406" stroke="#575c64" stroke-width="2.2"/>
+<text x="468" y="452" fill="#9ba2ad" font-size="13" font-weight="400" text-anchor="middle">analyze (1 call) → extract claims</text>
+<path d="M700,218 L700,442" fill="none" stroke="#857658" stroke-width="2.8"/>
+<rect x="682" y="236" width="36" height="36" rx="9" fill="#343c37" stroke="#687c5b" stroke-width="1.5"/>
+<path d="M695,254 l4,4 l7,-8" fill="none" stroke="#a3c585" stroke-width="2.2"/>
+<text x="730" y="260" fill="#a3c585" font-size="15.5" font-weight="700" text-anchor="start">supported</text>
+<rect x="682" y="312" width="36" height="36" rx="9" fill="#3d3a36" stroke="#857658" stroke-width="1.5"/>
+<path d="M694,332 q3,-6 6,-2 t6,-2" fill="none" stroke="#d9bb7f" stroke-width="2.2"/>
+<text x="730" y="336" fill="#d9bb7f" font-size="15.5" font-weight="600" text-anchor="start">partial</text>
+<rect x="682" y="388" width="36" height="36" rx="9" fill="#3f343a" stroke="#8e6067" stroke-width="1.5"/>
+<path d="M695,401 l10,10 M705,401 l-10,10" fill="none" stroke="#e8939a" stroke-width="2.2"/>
+<text x="730" y="412" fill="#e8939a" font-size="15.5" font-weight="600" text-anchor="start">contradicted</text>
+<path d="M834,254 C886,254 886,302 938,302" fill="none" stroke="#799167" stroke-width="4" stroke-linecap="round"/>
+<path d="M931,297 L938,302 L931,307" fill="none" stroke="#93b17a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="944" y="220" width="200" height="220" rx="10" fill="#313935" stroke="#687c5b" stroke-width="1.8"/>
+<rect x="966" y="256" width="96" height="10" rx="3" fill="#3b4049"/>
+<text x="1122" y="266" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[1]</text>
+<rect x="966" y="296" width="74" height="10" rx="3" fill="#3b4049"/>
+<text x="1122" y="306" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[2]</text>
+<rect x="966" y="336" width="88" height="10" rx="3" fill="#3b4049"/>
+<text x="1122" y="346" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[3]</text>
+<line x1="966" y1="378" x2="1122" y2="378" stroke="#475344" stroke-width="1"/>
+<text x="1044" y="406" fill="#9ba2ad" font-size="14" font-weight="400" text-anchor="middle">.md · .pdf · .json</text>
+<path d="M1044,440 V532 Q1044,552 1024,552 H182 Q162,552 162,532 V448" fill="none" stroke="#8c6481" stroke-width="3.2"/>
+<path d="M157,455 L162,448 L167,455" fill="none" stroke="#b980a6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="354" y="530" width="228" height="44" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
+<text x="468" y="557" fill="#c8ccd4" font-size="16.5" font-weight="600" text-anchor="middle">--revisit</text>
+<text x="468" y="594" fill="#9ba2ad" font-size="13.5" font-weight="400" text-anchor="middle">reread saved pages live</text>
+<rect x="650" y="530" width="228" height="44" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
+<text x="764" y="557" fill="#c8ccd4" font-size="16.5" font-weight="600" text-anchor="middle">drsh kb search</text>
+<text x="764" y="594" fill="#9ba2ad" font-size="13.5" font-weight="400" text-anchor="middle">offline knowledge base · kb check</text>
+<text x="56" y="652" fill="#9ba2ad" font-size="13" font-weight="400" text-anchor="start">instant depth: 1 search, 1 answer, marked unchecked</text>
+<text x="1144" y="652" fill="#9ba2ad" font-size="13" font-weight="400" text-anchor="end">blocked statements get 1 rewrite</text>
 </svg>

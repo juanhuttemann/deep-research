@@ -1,102 +1,77 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-labelledby="pi-cover-title pi-cover-desc" font-family="&quot;JetBrains Mono&quot;,&quot;Cascadia Mono&quot;,&quot;SF Mono&quot;,Menlo,Consolas,&quot;DejaVu Sans Mono&quot;,&quot;Liberation Mono&quot;,monospace">
 <title id="pi-cover-title">deep research for Pi</title>
-<desc id="pi-cover-desc">In Pi you approve the settings, the plan, which you can refine in words, and any saved pages to reread; sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations.</desc>
+<desc id="pi-cover-desc">Four stages on Pi&#39;s own model by default: ask and approve or refine the plan in words, sub-agents search and read pages in parallel, the fact-check judges claims against read pages so only supported claims back the cited Markdown, PDF and JSON report, and saved runs feed an offline knowledge base (research_kb) whose pages can be revisited live.</desc>
 <rect width="1200" height="675" fill="#1f2228"/>
-<text x="48" y="68" fill="#c8ccd4" font-size="40" font-weight="700" text-anchor="start">deep research</text>
-<text x="384" y="68" fill="#6fc0ca" font-size="40" font-weight="700" text-anchor="start">for Pi</text>
-<text x="1152" y="66" fill="#c99ade" font-size="18" font-weight="600" text-anchor="end">Pi’s own model and sign-in, by default</text>
-<path d="M0,104 L1200,104" fill="none" stroke="#2e333a" stroke-width="1.5"/>
-<text x="119" y="158" fill="#6fc0ca" font-size="21" font-weight="700" text-anchor="middle">You ask</text>
-<text x="119" y="183" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">in the prompt</text>
-<text x="330" y="158" fill="#6fc0ca" font-size="21" font-weight="700" text-anchor="middle">You approve</text>
-<text x="330" y="183" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">settings · plan</text>
-<text x="510" y="158" fill="#93b2ee" font-size="21" font-weight="700" text-anchor="middle">Sub-agents</text>
-<text x="510" y="183" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">search · read</text>
-<text x="690" y="158" fill="#c99ade" font-size="21" font-weight="700" text-anchor="middle">Claims</text>
-<text x="690" y="183" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">with sources</text>
-<text x="850" y="158" fill="#d9bb7f" font-size="21" font-weight="700" text-anchor="middle">Fact-check</text>
-<text x="850" y="183" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">vs. the pages</text>
-<text x="1076" y="158" fill="#a3c585" font-size="21" font-weight="700" text-anchor="middle">Pi answers</text>
-<text x="1076" y="183" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">with citations</text>
-<text x="330" y="204" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">refine in words</text>
-<path d="M190,336 C251,336 251,246 313,246" fill="none" stroke="#4b7981" stroke-width="4.5"/>
-<path d="M330,246 L590,246" fill="none" stroke="#4b7981" stroke-width="4.5"/>
-<path d="M190,336 C251,336 251,306 313,306" fill="none" stroke="#7d648c" stroke-width="4.5"/>
-<path d="M330,306 L590,306" fill="none" stroke="#7d648c" stroke-width="4.5"/>
-<path d="M190,336 C251,336 251,366 313,366" fill="none" stroke="#447571" stroke-width="4.5"/>
-<path d="M330,366 L590,366" fill="none" stroke="#447571" stroke-width="4.5"/>
-<path d="M190,336 C251,336 251,426 313,426" fill="none" stroke="#5f7195" stroke-width="4.5"/>
-<path d="M330,426 L590,426" fill="none" stroke="#5f7195" stroke-width="4.5"/>
-<path d="M590,246 C640,246 640,262 690,262" fill="none" stroke="#4b7981" stroke-width="4"/>
-<path d="M590,306 C640,306 640,262 690,262" fill="none" stroke="#7d648c" stroke-width="4"/>
-<path d="M590,306 C640,306 640,328 690,328" fill="none" stroke="#7d648c" stroke-width="4"/>
-<path d="M590,366 C640,366 640,328 690,328" fill="none" stroke="#447571" stroke-width="4"/>
-<path d="M590,366 C640,366 640,394 690,394" fill="none" stroke="#447571" stroke-width="4"/>
-<path d="M590,426 C640,426 640,460 690,460" fill="none" stroke="#5f7195" stroke-width="4"/>
-<path d="M1076,422 V556 Q1076,578 1054,578 H262 Q240,578 240,556 V508 Q240,486 262,486 H313" fill="none" stroke="#8c6481" stroke-width="4"/>
-<path d="M330,486 H590" fill="none" stroke="#8c6481" stroke-width="3.5" stroke-dasharray="10 7"/>
-<path d="M590,486 C640,486 640,394 690,394" fill="none" stroke="#8c6481" stroke-width="4" stroke-dasharray="10 7"/>
-<path d="M690,262 L850,262" fill="none" stroke="#636871" stroke-width="2.5"/>
-<rect x="678" y="250" width="24" height="24" rx="4" fill="#3a3545" stroke="#7d648c" stroke-width="2"/>
-<path d="M690,328 L850,328" fill="none" stroke="#636871" stroke-width="2.5"/>
-<rect x="678" y="316" width="24" height="24" rx="4" fill="#3a3545" stroke="#7d648c" stroke-width="2"/>
-<path d="M690,394 L850,394" fill="none" stroke="#636871" stroke-width="2.5"/>
-<rect x="678" y="382" width="24" height="24" rx="4" fill="#3a3545" stroke="#7d648c" stroke-width="2"/>
-<path d="M690,460 L850,460" fill="none" stroke="#636871" stroke-width="2.5"/>
-<rect x="678" y="448" width="24" height="24" rx="4" fill="#3a3545" stroke="#7d648c" stroke-width="2"/>
-<path d="M330,216 L330,516" fill="none" stroke="#4b7981" stroke-width="3"/>
-<rect x="313" y="229" width="34" height="34" rx="8" fill="#2c3b42" stroke="#4b7981" stroke-width="1.5"/>
-<path d="M325,246 l4,4 l7,-8" fill="none" stroke="#6fc0ca" stroke-width="2.2"/>
-<path d="M523,217 h9 l6,6 v14 h-15 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
-<path d="M544,217 h9 l6,6 v14 h-15 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
-<path d="M565,217 h9 l6,6 v14 h-15 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
-<rect x="313" y="289" width="34" height="34" rx="8" fill="#2c3b42" stroke="#4b7981" stroke-width="1.5"/>
-<path d="M325,306 l4,4 l7,-8" fill="none" stroke="#6fc0ca" stroke-width="2.2"/>
-<path d="M544,277 h9 l6,6 v14 h-15 z" fill="#3a3545" stroke="#a782ba" stroke-width="1.2"/>
-<path d="M565,277 h9 l6,6 v14 h-15 z" fill="#3a3545" stroke="#a782ba" stroke-width="1.2"/>
-<rect x="313" y="349" width="34" height="34" rx="8" fill="#2c3b42" stroke="#4b7981" stroke-width="1.5"/>
-<path d="M325,366 l4,4 l7,-8" fill="none" stroke="#6fc0ca" stroke-width="2.2"/>
-<path d="M523,337 h9 l6,6 v14 h-15 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
-<path d="M544,337 h9 l6,6 v14 h-15 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
-<path d="M565,337 h9 l6,6 v14 h-15 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
-<rect x="313" y="409" width="34" height="34" rx="8" fill="#2c3b42" stroke="#4b7981" stroke-width="1.5"/>
-<path d="M325,426 l4,4 l7,-8" fill="none" stroke="#6fc0ca" stroke-width="2.2"/>
-<path d="M544,397 h9 l6,6 v14 h-15 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
-<path d="M565,397 h9 l6,6 v14 h-15 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
-<rect x="313" y="469" width="34" height="34" rx="8" fill="#2c3b42" stroke="#4b7981" stroke-width="1.5"/>
-<path d="M325,486 l4,4 l7,-8" fill="none" stroke="#6fc0ca" stroke-width="2.2"/>
-<path d="M544,457 h9 l6,6 v14 h-15 z" fill="#3f3542" stroke="#bd82a9" stroke-width="1.2"/>
-<path d="M565,457 h9 l6,6 v14 h-15 z" fill="#3f3542" stroke="#bd82a9" stroke-width="1.2"/>
-<path d="M850,222 L850,500" fill="none" stroke="#857658" stroke-width="3"/>
-<path d="M868,262 C934,262 934,324 1000,324" fill="none" stroke="#687c5b" stroke-width="4.5"/>
-<rect x="832" y="244" width="36" height="36" rx="9" fill="#343c37" stroke="#687c5b" stroke-width="1.5"/>
-<path d="M845,262 l4,4 l7,-8" fill="none" stroke="#a3c585" stroke-width="2.2"/>
-<rect x="832" y="310" width="36" height="36" rx="9" fill="#3d3a36" stroke="#857658" stroke-width="1.5"/>
-<path d="M844,330 q3,-6 6,-2 t6,-2" fill="none" stroke="#d9bb7f" stroke-width="2.2"/>
-<path d="M868,394 C934,394 934,360 1000,360" fill="none" stroke="#687c5b" stroke-width="4.5"/>
-<rect x="832" y="376" width="36" height="36" rx="9" fill="#343c37" stroke="#687c5b" stroke-width="1.5"/>
-<path d="M845,394 l4,4 l7,-8" fill="none" stroke="#a3c585" stroke-width="2.2"/>
-<rect x="832" y="442" width="36" height="36" rx="9" fill="#3f343a" stroke="#8e6067" stroke-width="1.5"/>
-<path d="M845,455 l10,10 M855,455 l-10,10" fill="none" stroke="#e8939a" stroke-width="2.2"/>
-<text x="880" y="326" fill="#d9bb7f" font-size="15.5" font-weight="600" text-anchor="start">partial</text>
-<text x="880" y="465" fill="#e8939a" font-size="15.5" font-weight="600" text-anchor="start">contradicted</text>
-<rect x="48" y="300" width="142" height="72" rx="8" fill="#2c3b42" stroke="#4b7981" stroke-width="2"/>
-<text x="64" y="343" fill="#c8ccd4" font-size="17" font-weight="600" text-anchor="start">› question</text>
-<rect x="1000" y="258" width="152" height="164" rx="8" fill="#343c37" stroke="#687c5b" stroke-width="2"/>
-<rect x="1018" y="292" width="74" height="10" rx="3" fill="#3b4049"/>
-<text x="1136" y="303" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[1]</text>
-<rect x="1018" y="328" width="56" height="10" rx="3" fill="#3b4049"/>
-<text x="1136" y="339" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[2]</text>
-<rect x="1018" y="364" width="68" height="10" rx="3" fill="#3b4049"/>
-<text x="1136" y="375" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[3]</text>
-<text x="1018" y="406" fill="#9ba2ad" font-size="13.5" font-weight="400" text-anchor="start">.md .pdf .json</text>
-<rect x="282" y="557" width="196" height="42" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
-<text x="380" y="583" fill="#c8ccd4" font-size="17" font-weight="600" text-anchor="middle">pages to reread</text>
-<text x="380" y="622" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">you tick them</text>
-<rect x="592" y="557" width="196" height="42" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
-<text x="690" y="583" fill="#c8ccd4" font-size="17" font-weight="600" text-anchor="middle">research_kb</text>
-<text x="690" y="622" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">finds r1 · r2 · r3</text>
-<rect x="942" y="557" width="196" height="42" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
-<text x="1040" y="583" fill="#c8ccd4" font-size="17" font-weight="600" text-anchor="middle">saved runs</text>
-<text x="1040" y="622" fill="#9ba2ad" font-size="15.5" font-weight="400" text-anchor="middle">your knowledge base</text>
+<text x="56" y="60" fill="#c8ccd4" font-size="34" font-weight="700" text-anchor="start">deep research</text>
+<text x="340" y="60" fill="#6fc0ca" font-size="34" font-weight="700" text-anchor="start">for Pi</text>
+<text x="1144" y="58" fill="#c99ade" font-size="17" font-weight="600" text-anchor="end">Pi’s own model, by default</text>
+<path d="M0,92 L1200,92" fill="none" stroke="#2e333a" stroke-width="1.5"/>
+<text x="162" y="146" fill="#6fc0ca" font-size="21" font-weight="700" text-anchor="middle">Ask &amp; plan</text>
+<text x="162" y="171" fill="#9ba2ad" font-size="14.5" font-weight="400" text-anchor="middle">approve · refine in words</text>
+<text x="468" y="146" fill="#93b2ee" font-size="21" font-weight="700" text-anchor="middle">Sub-agents</text>
+<text x="468" y="171" fill="#9ba2ad" font-size="14.5" font-weight="400" text-anchor="middle">search &amp; read in parallel</text>
+<text x="764" y="146" fill="#d9bb7f" font-size="21" font-weight="700" text-anchor="middle">Fact-check</text>
+<text x="764" y="171" fill="#9ba2ad" font-size="14.5" font-weight="400" text-anchor="middle">claims vs. read pages</text>
+<text x="1044" y="146" fill="#a3c585" font-size="21" font-weight="700" text-anchor="middle">Pi answers</text>
+<text x="1044" y="171" fill="#9ba2ad" font-size="14.5" font-weight="400" text-anchor="middle">cited report</text>
+<rect x="56" y="224" width="212" height="220" rx="10" fill="#29353b" stroke="#4b7981" stroke-width="1.8"/>
+<rect x="72" y="242" width="180" height="38" rx="6" fill="#1f2228" stroke="#3f6169" stroke-width="1.2"/>
+<text x="86" y="267" fill="#c8ccd4" font-size="15" font-weight="600" text-anchor="start">› /research ...</text>
+<rect x="80" y="304" width="10" height="10" rx="3" fill="#5b99a2"/>
+<rect x="98" y="305" width="122" height="8" rx="3" fill="#3b4049"/>
+<rect x="80" y="328" width="10" height="10" rx="3" fill="#768ebd"/>
+<rect x="98" y="329" width="104" height="8" rx="3" fill="#3b4049"/>
+<rect x="80" y="352" width="10" height="10" rx="3" fill="#52938b"/>
+<rect x="98" y="353" width="114" height="8" rx="3" fill="#3b4049"/>
+<line x1="72" y1="384" x2="252" y2="384" stroke="#375159" stroke-width="1"/>
+<rect x="82" y="398" width="22" height="22" rx="5" fill="#31454c" stroke="#5b99a2" stroke-width="1.5"/>
+<path d="M88,409 l3.5,3.5 l6.5,-7.5" fill="none" stroke="#6fc0ca" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="114" y="415" fill="#6fc0ca" font-size="14.5" font-weight="600" text-anchor="start">approve plan</text>
+<rect x="650" y="198" width="228" height="272" rx="12" fill="rgba(217,187,127,0.05)" stroke="#534d40" stroke-width="1.2"/>
+<path d="M268,334 C306,334 306,258 344,258" fill="none" stroke="#4b7981" stroke-width="3.8"/>
+<path d="M344,258 L584,258" fill="none" stroke="#4b7981" stroke-width="3.8"/>
+<path d="M494,226 h9 l7,7 v15 h-16 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
+<path d="M517,226 h9 l7,7 v15 h-16 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
+<path d="M540,226 h9 l7,7 v15 h-16 z" fill="#2c3b42" stroke="#5fa0aa" stroke-width="1.2"/>
+<line x1="584" y1="258" x2="682" y2="258" stroke="#575c64" stroke-width="2.2"/>
+<path d="M268,334 C306,334 306,334 344,334" fill="none" stroke="#5f7195" stroke-width="3.8"/>
+<path d="M344,334 L584,334" fill="none" stroke="#5f7195" stroke-width="3.8"/>
+<path d="M494,302 h9 l7,7 v15 h-16 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
+<path d="M517,302 h9 l7,7 v15 h-16 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
+<path d="M540,302 h9 l7,7 v15 h-16 z" fill="#323948" stroke="#7c95c6" stroke-width="1.2"/>
+<line x1="584" y1="334" x2="682" y2="334" stroke="#575c64" stroke-width="2.2"/>
+<path d="M268,334 C306,334 306,410 344,410" fill="none" stroke="#447571" stroke-width="3.8"/>
+<path d="M344,410 L584,410" fill="none" stroke="#447571" stroke-width="3.8"/>
+<path d="M517,378 h9 l7,7 v15 h-16 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
+<path d="M540,378 h9 l7,7 v15 h-16 z" fill="#2a3a3d" stroke="#559a92" stroke-width="1.2"/>
+<line x1="584" y1="410" x2="682" y2="410" stroke="#575c64" stroke-width="2.2"/>
+<path d="M700,222 L700,446" fill="none" stroke="#857658" stroke-width="2.8"/>
+<rect x="682" y="240" width="36" height="36" rx="9" fill="#343c37" stroke="#687c5b" stroke-width="1.5"/>
+<path d="M695,258 l4,4 l7,-8" fill="none" stroke="#a3c585" stroke-width="2.2"/>
+<text x="730" y="264" fill="#a3c585" font-size="15.5" font-weight="700" text-anchor="start">supported</text>
+<rect x="682" y="316" width="36" height="36" rx="9" fill="#3d3a36" stroke="#857658" stroke-width="1.5"/>
+<path d="M694,336 q3,-6 6,-2 t6,-2" fill="none" stroke="#d9bb7f" stroke-width="2.2"/>
+<text x="730" y="340" fill="#d9bb7f" font-size="15.5" font-weight="600" text-anchor="start">partial</text>
+<rect x="682" y="392" width="36" height="36" rx="9" fill="#3f343a" stroke="#8e6067" stroke-width="1.5"/>
+<path d="M695,405 l10,10 M705,405 l-10,10" fill="none" stroke="#e8939a" stroke-width="2.2"/>
+<text x="730" y="416" fill="#e8939a" font-size="15.5" font-weight="600" text-anchor="start">contradicted</text>
+<path d="M834,258 C886,258 886,306 938,306" fill="none" stroke="#799167" stroke-width="4" stroke-linecap="round"/>
+<path d="M931,301 L938,306 L931,311" fill="none" stroke="#93b17a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="944" y="224" width="200" height="220" rx="10" fill="#313935" stroke="#687c5b" stroke-width="1.8"/>
+<rect x="966" y="260" width="96" height="10" rx="3" fill="#3b4049"/>
+<text x="1122" y="270" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[1]</text>
+<rect x="966" y="300" width="74" height="10" rx="3" fill="#3b4049"/>
+<text x="1122" y="310" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[2]</text>
+<rect x="966" y="340" width="88" height="10" rx="3" fill="#3b4049"/>
+<text x="1122" y="350" fill="#a3c585" font-size="16" font-weight="700" text-anchor="end">[3]</text>
+<line x1="966" y1="382" x2="1122" y2="382" stroke="#475344" stroke-width="1"/>
+<text x="1044" y="410" fill="#9ba2ad" font-size="14" font-weight="400" text-anchor="middle">.md · .pdf · .json</text>
+<path d="M1044,444 V544 Q1044,564 1024,564 H182 Q162,564 162,544 V452" fill="none" stroke="#8c6481" stroke-width="3.2"/>
+<path d="M157,459 L162,452 L167,459" fill="none" stroke="#b980a6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="354" y="542" width="228" height="44" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
+<text x="468" y="569" fill="#c8ccd4" font-size="16.5" font-weight="600" text-anchor="middle">revisit pages</text>
+<text x="468" y="607" fill="#9ba2ad" font-size="14" font-weight="400" text-anchor="middle">check saved sources live</text>
+<rect x="650" y="542" width="228" height="44" rx="6" fill="#3f3542" stroke="#8c6481" stroke-width="1.5"/>
+<text x="764" y="569" fill="#c8ccd4" font-size="16.5" font-weight="600" text-anchor="middle">research_kb</text>
+<text x="764" y="607" fill="#9ba2ad" font-size="14" font-weight="400" text-anchor="middle">offline search of saved runs</text>
 </svg>

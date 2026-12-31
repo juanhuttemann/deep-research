@@ -5,7 +5,7 @@ a free, open-source deep research CLI. It uses Pi's own model by default to
 plan sub-topics, read the web in parallel, check claims against the pages it
 read, and save a cited Markdown, PDF and JSON report.
 
-![Deep research for Pi: you ask, you approve the settings and the plan, or refine it in words, sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations, on Pi’s own model by default. Saved runs form a knowledge base that research_kb searches; a new run tries the pages you tick again, live](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
+![Deep research for Pi, on Pi’s own model by default: four stages — ask and approve or refine the plan in words, parallel sub-agents search and read pages, a focal fact-check gate marks claims supported, partial or contradicted so only supported claims back the cited Markdown, PDF and JSON report, and saved runs loop back through research_kb offline search and live page revisits](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
 
 - **Uses Pi's model by default:** no separate model API key needed, and usage
   counts in Pi's session totals.
