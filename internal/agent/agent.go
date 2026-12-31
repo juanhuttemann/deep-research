@@ -259,11 +259,17 @@ type Finding struct {
 	AlsoFoundBy []string `json:"-"`
 	// Paper is set for an academic paper, in a run that looks for them.
 	Paper *Paper `json:"paper,omitempty"`
+	// PageDates are when the page says it was published and last modified
+	// (a paper's, when its index says), absent when neither is known.
+	PageDates
 }
 
 // Paper is a source's identity as an academic paper, and how much of it was
 // read.
 type Paper = tools.Paper
+
+// PageDates are a source's publication and modification dates.
+type PageDates = tools.PageDates
 
 // Analysis is the analyzer's structured output.
 type Analysis struct {
@@ -392,6 +398,41 @@ type Claim struct {
 	Value     string `json:"value,omitempty"`
 	Unit      string `json:"unit,omitempty"`
 	Computed  string `json:"computed,omitempty"`
+	// AssertionStrength is how firmly the claim's sources assert it, one of
+	// the Strength values, "" when unknown. The analyzer proposes it, and the
+	// program settles it against the fact-check's reading of the quotes.
+	AssertionStrength string `json:"assertion_strength,omitempty"`
+	// Proposed is the strength the analyzer gave, nil until the program
+	// settles it: settling it again starts from this one.
+	Proposed *string `json:"-"`
+}
+
+// Assertion strengths, from the firmest.
+const (
+	StrengthEstablished = "established"
+	StrengthReported    = "reported"
+	StrengthTentative   = "tentative"
+	StrengthSpeculative = "speculative"
+)
+
+var strengths = []string{StrengthEstablished, StrengthReported, StrengthTentative, StrengthSpeculative}
+
+// strength is v as one of the Strength values, "" for anything else.
+func strength(v any) string {
+	s := strings.ToLower(strings.TrimSpace(scalar(v)))
+	if !slices.Contains(strengths, s) {
+		return ""
+	}
+	return s
+}
+
+// WeakerStrength is the less firm of two strengths; one that is unknown leaves
+// the other.
+func WeakerStrength(a, b string) string {
+	if slices.Index(strengths, a) > slices.Index(strengths, b) {
+		return a
+	}
+	return b
 }
 
 // Recommendation is a conditional answer: choose an option when a condition
@@ -481,6 +522,12 @@ type Verdict struct {
 	Status   string     `json:"status"`
 	Reason   string     `json:"reason,omitempty"`
 	Evidence []Evidence `json:"evidence,omitempty"`
+	// AssertionStrength is how firmly the quotes assert the claim, "" when the
+	// checker did not say.
+	AssertionStrength string `json:"assertion_strength,omitempty"`
+	// SweepNote says why a contradiction another page was said to hold was
+	// set aside, for the audit; "" when there was none.
+	SweepNote string `json:"sweep_note,omitempty"`
 }
 
 // Evidence is one contiguous passage quoted from one source.
@@ -3871,7 +3918,8 @@ func parseClaims(v any) []Claim {
 	for i, m := range objects(v) {
 		c := Claim{ID: scalar(m["id"]), Text: getString(m, "claim", ""), Option: getString(m, "option", ""),
 			Criterion: getString(m, "criterion", ""), Scope: getString(m, "scope", ""), Sources: scalars(m["sources"]),
-			Refs: scalars(m["refs"]), Value: scalar(m["value"]), Unit: getString(m, "unit", ""), Computed: scalar(m["computed"]), Qualifier: scalar(m["qualifier"])}
+			Refs: scalars(m["refs"]), Value: scalar(m["value"]), Unit: getString(m, "unit", ""), Computed: scalar(m["computed"]), Qualifier: scalar(m["qualifier"]),
+			AssertionStrength: strength(m["assertion_strength"])}
 		if c.Text == "" {
 			continue
 		}
@@ -4088,7 +4136,8 @@ func parseVerdicts(v any) []Verdict {
 	var out []Verdict
 	for _, m := range objects(v) {
 		vd := Verdict{ID: scalar(m["id"]), Claim: getString(m, "claim", ""),
-			Status: strings.ToLower(scalar(m["status"])), Reason: getString(m, "reason", "")}
+			Status: strings.ToLower(scalar(m["status"])), Reason: getString(m, "reason", ""),
+			AssertionStrength: strength(m["assertion_strength"])}
 		for _, e := range objects(m["evidence"]) {
 			vd.Evidence = append(vd.Evidence, Evidence{Source: scalar(e["source"]), Quote: getString(e, "quote", "")})
 		}

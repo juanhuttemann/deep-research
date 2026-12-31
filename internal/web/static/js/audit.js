@@ -50,6 +50,23 @@ function clusterLine(kind, id) {
   const keys = n.clusters;
   return el("p", "page-note clusters", "Sources: " + (keys.length === 1 ? "all from " + keys[0] : keys.length + " distinct sites or owners"));
 }
+// strengthLine rates the evidence behind a claim or an approved statement, with
+// why (auditWriter.evidenceStrength); null for a run saved without a score.
+function strengthLine(kind, id) {
+  const all = (meta.evidence_strength || {})[kind];
+  const s = (Array.isArray(all) ? all : []).find(x => x && x.id === id);
+  if (!s) return null;
+  const p = el("p", "page-note strength");
+  p.append("Evidence strength: " + s.score + "/100, " + s.band);
+  if ((s.reasons || []).length) p.append(" (", auditText(s.reasons.join("; ")), ")");
+  return p;
+}
+// staleLines name, for a claim in a conflict, the side whose source is much
+// older (auditWriter.staleness).
+function staleLines(id) {
+  return (Array.isArray(meta.staleness) ? meta.staleness : []).filter(s => (s.claims || []).includes(id)).map(s =>
+    el("p", "page-note stale", "May be outdated: " + domain(s.older.url) + " (published " + s.older.published + ") conflicts with " + domain(s.newer.url) + " (published " + s.newer.published + ")."));
+}
 function supportingClaims(u, byId) {
   const d = el("details", "basis"), ids = u.claims || [], bad = new Set(u.failed || []);
   const summary = el("summary", "", "Based on " + ids.length + (ids.length === 1 ? " claim" : " claims"));
@@ -158,6 +175,8 @@ function renderAudit(watched) {
     }
     const from = u.blocked ? null : clusterLine("units", id);
     if (from) c.append(from);
+    const rated = u.blocked ? null : strengthLine("units", id);
+    if (rated) c.append(rated);
     if ((u.claims || []).length) c.append(supportingClaims(u, byId));
     if (u.blocked) { blocked.append(c); failed++; } else { answer.append(c); passed++; }
   }
@@ -179,6 +198,7 @@ function renderAudit(watched) {
     const b = el("button", "row"); b.dataset.page = c.url; b.title = c.url;
     const txt = el("span", "txt"); txt.append(c.title || c.url, el("span", "sub addr", [sourceAddress(c.url), c.cited ? "" : "not cited in the report"].filter(Boolean).join(" · ")));
     if (paperLine(c.paper)) txt.append(el("span", "sub addr", paperLine(c.paper)));
+    if (citationDates(c)) txt.append(el("span", "sub addr", citationDates(c)));
     b.append(tag(sourceInfo(c)), txt);
     b.onclick = () => showPage(c.url, null, false, b, searchedWords("srcs"));
     const li = el("li"); li.append(b); srcs.append(li);
@@ -484,11 +504,14 @@ function showClaim(id, origin = document.activeElement) {
   // governance overrode the verdict (a quote not found, two verdicts).
   if (c.note && !verdicts.some(([, x]) => x.reason === c.note)) { const note = el("p", "page-note"); note.append(auditText(c.note)); v.append(note); }
   const kv = el("dl", "kv");
-  for (const k of ["option", "criterion", "scope"]) if (c[k]) kv.append(el("dt", "", k), el("dd", "", c[k]));
+  for (const k of ["option", "criterion", "scope", "assertion_strength"]) if (c[k]) kv.append(el("dt", "", k.replace("_", " ")), el("dd", "", c[k]));
   if (kv.childElementCount) v.append(kv);
   if ((c.sources || []).length) { v.append(el("h3", "", "Cited sources")); for (const s of c.sources) v.append(sourceLine(s)); }
   const from = clusterLine("claims", id);
   if (from) v.append(from);
+  const rated = strengthLine("claims", id);
+  if (rated) v.append(rated);
+  v.append(...staleLines(id));
   v.append(el("h3", "", "Checker’s assessment"));
   if (!verdicts.length) v.append(el("p", "muted", "The fact-check returned no verdict for this claim."));
   for (const [i, x] of verdicts) {
@@ -496,6 +519,7 @@ function showClaim(id, origin = document.activeElement) {
     box.append(verdictTag(x.status));
     if (x.status !== c.status) box.append(el("p", "", "The final result above supersedes this checker assessment. " + verdictInfo(x.status)[2]));
     if (x.reason) { const reason = el("p"); reason.append(auditText(x.reason)); box.append(reason); }
+    if (x.sweep_note) box.append(el("p", "page-note", x.sweep_note));
     v.append(box);
     for (const ps of (meta.passages || []).filter(p => p.verdict === i)) {
       v.append(el("blockquote", "", ps.quote));

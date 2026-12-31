@@ -2392,3 +2392,30 @@ test("[search-chip] the search chip names every engine without its host, and is 
     await expect(text).toHaveCSS("white-space", "nowrap");
   }
 });
+
+test("[evidence-strength] the Audit rates the evidence behind each claim and approved statement, and why", async ({ page }) => {
+  await openSaved(page, {
+    analysis: {
+      claims: [{ id: "c1", claim: "Ice is less dense than water.", status: "supported" }, { id: "c2", claim: "Lakes freeze from the top.", status: "supported" }],
+      conclusions: [{ statement: "Ice floats.", claims: ["c1", "c2"] }, { statement: "Ice sinks.", claims: ["c2"], blocked: "it does not follow" }],
+    },
+    evidence_strength: {
+      claims: [{ id: "c1", score: 75, band: "strong", reasons: ["2 distinct sites or owners"] }, { id: "c2", score: 35, band: "weak", reasons: ["1 distinct site or owner", "only search snippets read"] }],
+      units: [{ id: "k1", score: 35, band: "weak", reasons: ["set by c2, its weakest claim"] }],
+    },
+  });
+  await page.locator("label[for=v-audit]").click();
+  await expect(page.locator("#unit-k1 .strength")).toHaveText("Evidence strength: 35/100, weak (set by claim #2, its weakest claim)");
+  await expect(page.locator("#unit-k2 .strength")).toHaveCount(0);
+  await page.locator("#claims .claim-row").nth(1).click();
+  await expect(page.locator("#inspector .strength")).toHaveText("Evidence strength: 35/100, weak (1 distinct site or owner; only search snippets read)");
+  await expect(page.locator("#report")).not.toContainText("Evidence strength");
+});
+
+test("[evidence-strength] a run saved without scores shows none", async ({ page }) => {
+  await openSaved(page, claimsOf("supported"));
+  await page.locator("label[for=v-audit]").click();
+  await page.locator("#claims .claim-row").click();
+  await expect(page.locator("#inspector .lead")).toBeVisible();
+  await expect(page.locator(".strength")).toHaveCount(0);
+});

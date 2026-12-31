@@ -89,7 +89,9 @@ holds the user's email.
 Prompts carry excerpts, not whole pages. An excerpt is the set of passages
 that match the queries, each with the heading above it, because the opening of
 a page is mostly navigation (`tools.ExcerptFor`). When no passage matches, the
-excerpt is the start of the page. The analyzer's excerpts tag each block with
+excerpt is the start of the page. Up to 15% of an excerpt goes to the page's
+corrections, limitations and methods, which a query seldom names
+(`tools/caveats.go`). The analyzer's excerpts tag each block with
 its number on the whole page (`tools.ExcerptNumbered`), in that case too, so
 that a claim's `refs` lead back to the text it was taken from
 (`tools.BlockPassage`).
@@ -411,7 +413,7 @@ API, because their tools are Go functions.
 | `internal/auth` | stored keys (`auth.json`) and the selected model (`model.json`) |
 | `internal/catalog` | the provider and model list, and prices |
 | `internal/cli` | the commands, and the wiring between the other packages |
-| `internal/compute` | arithmetic, number parsing and chart layout |
+| `internal/compute` | arithmetic, number parsing, range comparison and chart layout |
 | `internal/config` | resolves settings from the environment, files and defaults |
 | `internal/kb` | offline search over saved runs |
 | `internal/limit` | the rate limiter and its saved limits |

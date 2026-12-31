@@ -1992,6 +1992,9 @@ It holds `title`, `model`, `provider`, `harness`, `served_by`, the full
   `note`), `searches` (`id`, `name`, `query`, `claims`, `pages`) and `skipped`,
   why it was not made.
 - `source_clusters`: how many distinct sites or owners back each claim.
+- `evidence_strength`: a 0 to 100 score for each claim and approved statement
+  ([how it is worked out](fact-checking.md#how-strong-the-evidence-is)).
+- `staleness`: the conflicts whose sides were published a year or more apart.
 - `stages`: per stage (`Plan`, `Revisits`, `Research`, `Follow-ups`,
   `Analyze`, `Fact-Check`, `Revise`, `Summarize`, `Images`, `Answer`): `wall_ms`,
   `model_calls`, `attempts`, `retries`, `rate_limited`, `queued_ms`,

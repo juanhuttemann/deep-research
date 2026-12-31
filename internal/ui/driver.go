@@ -628,7 +628,7 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	// One that rightly found nothing answered with no judgements, and has
 	// no bill here.
 	bill := sweepBill(fc)
-	if n := applySweepContradictions(fc, findings, pages); n > 0 {
+	if n := applySweepContradictions(analysis, fc, findings, pages); n > 0 {
 		d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 			"cross-source sweep surfaced %d %s", n, plural(n, "contradiction", "contradictions"))})
 	} else {
@@ -1643,7 +1643,7 @@ func mergeFindings(in []agent.Finding) []agent.Finding {
 		}
 		// The reader goes with the text it read.
 		if f.Status == "ok" && m.Status != "ok" {
-			m.Content, m.Status, m.Reader, m.Links, m.ImageLinks = f.Content, f.Status, f.Reader, f.Links, f.ImageLinks
+			m.Content, m.Status, m.Reader, m.Links, m.ImageLinks, m.PageDates = f.Content, f.Status, f.Reader, f.Links, f.ImageLinks, f.PageDates
 		}
 	}
 	return out
@@ -2373,9 +2373,18 @@ func writeNumberedFindings(sb *strings.Builder, findings []agent.Finding) {
 		if len(f.Content) > budget {
 			text += " …[truncated]"
 		}
-		writeFinding(sb, i+1, f, text)
+		writeFinding(sb, i+1, f, datesLine(f.PageDates)+text)
 	}
 	writeMixedFindingsNote(sb, findings)
+}
+
+// datesLine opens a finding for the analyzer, which weighs an older source
+// against a newer one, with when the page was published and modified.
+func datesLine(d agent.PageDates) string {
+	if s := datesText(d); s != "" {
+		return "(" + s + ")\n    "
+	}
+	return ""
 }
 
 // writeFinding writes source num as a block of its own, its title and address
@@ -2512,6 +2521,9 @@ func evidenceBlockContradictionSweep(findings []agent.Finding, allClaims []agent
 	return sb.String()
 }
 
+// overlapRule keeps a judge of contradictions from taking a range for one.
+const overlapRule = "Figures that can both be true are NOT a contradiction: a range and a figure inside it (20-30% and 25%), or two ranges of the same measure that overlap.\n"
+
 const contradictionSweepPrefix = "Cross-source contradiction check."
 
 func isContradictionSweepPrompt(prompt string) bool {
@@ -2526,6 +2538,7 @@ func contradictionSweepPrompt(claimsText, sweepEvidence string) string {
 	sb.WriteString(contradictionSweepPrefix + " Scan the research findings below ONLY for passages that directly and factually CONTRADICT or DISPUTE a claim listed afterward (incompatible numbers or measurements, opposite technical capabilities or defaults, official deprecations/corrections, or mutually exclusive statements).\n")
 	sb.WriteString("Findings below are bounded excerpts (…[truncated] marks omitted passages), not full pages. NEVER mark a claim contradicted or disputed because a phrase, figure, or caveat is absent from an excerpt; absence from an excerpt is never a contradiction.\n")
 	sb.WriteString("Do NOT flag mild differences in subjective advice, rough sizing heuristics, or complementary framing. Be conservative: return a verdict ONLY when an explicit passage in the excerpt directly undermines the claim as stated, with an exact short verbatim quote from the conflicting page body.\n")
+	sb.WriteString(overlapRule)
 	sb.WriteString("Leave uncontradicted claims out and return an empty \"inferences\" list. If nothing conflicts, return {\"inferences\":[],\"verdicts\":[]}.\n\n")
 	sb.WriteString("Research findings (title, URL, source material):\n")
 	sb.WriteString(sweepEvidence)

@@ -768,6 +768,7 @@ func (s *SearchTools) citePaper(ctx context.Context, r SearchResult, got paperRe
 	use := func(page *ScrapedContent, announced, coverage string) {
 		out.Title = cmp.Or(out.Title, page.Title)
 		out.URL, out.Content, out.Reader, paper.Coverage = page.URL, page.Content, page.Reader, coverage
+		out.PageDates = page.PageDates
 		at = announced
 	}
 	switch {

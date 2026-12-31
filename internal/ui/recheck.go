@@ -178,6 +178,7 @@ func recheckPrompt(a *agent.Analysis, contested []contested, findings []agent.Fi
 	var sb strings.Builder
 	sb.WriteString("A first check found the claims below contradicted or disputed. Judge each again from the source pages, independently: the first verdict can be wrong either way.\n")
 	sb.WriteString("Give contradicted or disputed only when a passage is incompatible with the claim as stated; a passage about another version, period, place or subject is not, nor is one that merely leaves the claim out. Quote the deciding passages verbatim, short and contiguous; supported needs quotes that state the whole claim.\n")
+	sb.WriteString(overlapRule)
 	sb.WriteString("Return JSON with \"verdicts\" for these claim IDs only, one each, and an empty \"inferences\" list.\n\n")
 	prose := len(a.Claims) == 0
 	if prose {

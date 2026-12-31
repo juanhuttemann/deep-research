@@ -211,6 +211,12 @@ function paperTotals(cits) {
     .map(([k, says]) => [count(k), says]).filter(([n]) => n).map(([n, says]) => n + " " + says);
   return parts.length ? "Papers: " + parts.join(" · ") : "";
 }
+// citationDates says when a source was published and updated (citationDates,
+// evidence.go). A paper's own line has its date already.
+function citationDates(c) {
+  const published = c.paper?.published ? "" : c.published || "", modified = c.modified || "";
+  return [published && "published " + published, modified && modified !== c.published && "updated " + modified].filter(Boolean).join(", ");
+}
 // paperLine is a paper's date and identifiers (paperLine, papers.go).
 function paperLine(p) {
   return [["", p?.published], ["DOI ", p?.doi], ["arXiv ", p?.arxiv_id], ["PMID ", p?.pmid], ["", p?.pmcid]]

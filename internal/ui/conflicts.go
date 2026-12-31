@@ -517,6 +517,7 @@ func conflictCheckPrompt(a *agent.Analysis, claims []contested, added map[string
 	var sb strings.Builder
 	sb.WriteString("An earlier check found the claims below contradicted or disputed, and pages were then searched for to settle them. Judge each again from all the source pages below, independently: the earlier verdict can be wrong either way.\n")
 	sb.WriteString("Prefer the primary source, and the one whose version, period and scope match the claim. Give contradicted or disputed only when a passage is incompatible with the claim as stated; one about another version, period, place or subject is not. Quote the deciding passages verbatim, short and contiguous; supported needs quotes that state the whole claim.\n")
+	sb.WriteString(overlapRule)
 	sb.WriteString("Return JSON with \"verdicts\" for these claim IDs only, one each, and an empty \"inferences\" list.\n\n")
 	cited := writeContested(&sb, a, claims, findings)
 	sb.WriteString("\nPages found since:\n")

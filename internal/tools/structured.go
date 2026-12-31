@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/net/html"
 )
@@ -68,7 +69,7 @@ func readPageData(body string) *ScrapedContent {
 	if err != nil {
 		return nil
 	}
-	page := &ScrapedContent{fromData: true, DOI: metaDOI(root)}
+	page := &ScrapedContent{fromData: true, DOI: metaDOI(root), PageDates: pageDates(root, time.Now())}
 	if n := firstElement(root, "title"); n != nil {
 		page.Title = strings.Join(strings.Fields(nodeText(n)), " ")
 	}

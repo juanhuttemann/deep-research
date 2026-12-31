@@ -623,6 +623,9 @@ func rankByRelevanceMode(in []SearchResult, terms []string, anyPositive bool) (k
 // paragraph that contradicted the claim under check; with every claim in one
 // tier, thirty-six claims' weak matches filled a page's excerpt and pushed
 // out the passage the page was cited for.
+//
+// A share of limit goes to the page's corrections and limitations, which the
+// queries seldom name (see pickWithCaveats).
 func ExcerptFor(content string, first, second []string, limit int) string {
 	if len(content) <= limit {
 		return content
@@ -645,7 +648,7 @@ func ExcerptFor(content string, first, second []string, limit int) string {
 		}
 	}
 	compactTables(blocks, visible, append(slices.Clone(first), second...))
-	keep := pickBlocks(blocks, kinds, scores, limit, visible)
+	keep := pickWithCaveats(blocks, kinds, scores, limit, visible)
 	if keep == nil {
 		if len(blocks) == 1 {
 			return excerptLines(content, first, second, limit)
@@ -1353,7 +1356,7 @@ func ExcerptNumbered(content string, first, second []string, limit, sourceNum in
 	headedBodies(blocks, kinds, scores)
 	visible := visibleBlocks(blocks, first, second, limit)
 	compactTables(blocks, visible, append(slices.Clone(first), second...))
-	keep := pickBlocks(blocks, kinds, scores, limit, visible)
+	keep := pickWithCaveats(blocks, kinds, scores, limit, visible)
 	if keep == nil {
 		return taggedPrefix(blocks, limit, sourceNum)
 	}
@@ -1423,7 +1426,7 @@ func ExcerptWithRefs(content, analyzerQuery string, analyzerBudget int, citing [
 	headedBodies(blocks, kinds, scores)
 	visible := visibleBlocks(blocks, citing, nil, limit)
 	compactTables(blocks, visible, citing)
-	keep := pickBlocks(blocks, kinds, scores, limit, visible)
+	keep := pickWithCaveats(blocks, kinds, scores, limit, visible)
 	if keep == nil {
 		if len(blocks) == 1 {
 			return excerptLines(content, citing, nil, limit)
@@ -1461,7 +1464,7 @@ func analyzerKeptBlocks(blocks []string, kinds []int, query string, budget int) 
 	headedBodies(blocks, kinds, scores)
 	visible := visibleBlocks(blocks, qs, nil, budget)
 	compactTables(blocks, visible, qs)
-	return pickBlocks(blocks, kinds, scores, budget, visible)
+	return pickWithCaveats(blocks, kinds, scores, budget, visible)
 }
 
 func pinBlocks(scores []float64, pinnedBlocks []int) {

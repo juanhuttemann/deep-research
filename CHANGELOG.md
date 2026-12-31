@@ -17,6 +17,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Each paper in the `.json` has a `paper` object with its identifiers, date and `coverage` (`full_text`, `abstract_only` or `inaccessible`), shown in the Audit and beside the citation in the report. A preprint and its journal version count as one source.
 - drsh installs with Homebrew (`brew install juanhuttemann/tap/drsh`), from the AUR (`drsh-bin`), or from the `.deb` and `.rpm` files attached to each release, for amd64 and arm64.
 - `drsh update` leaves a drsh installed by Homebrew, dpkg, rpm or pacman alone and prints the command that upgrades it. `drsh update --check` and the "is available" line name that command too.
+- The Audit and `evidence_strength` in the `.json` rate the evidence behind each claim and approved statement from 0 to 100, with the reasons. It is information only and changes no verdict or confidence.
+- Claims now carry an `assertion_strength` (`established`, `reported`, `tentative` or `speculative`), shown in the Audit, and the report is told to keep the hedge of a tentative or speculative one.
+- Sources read by the built-in reader or the browser have the `published` and `modified` dates their pages give, in the Audit and the `.json`. When the sides of a conflict were published a year or more apart, the Audit says which source may be outdated.
+- Excerpts of long pages now keep up to 15% of their room for the page's corrections, limitations and methods.
+- A supported claim is no longer marked contradicted when another page says the same with an overlapping figure, such as 20–30% beside 25%.
 
 ## [0.99.0] - 2026-12-30
 

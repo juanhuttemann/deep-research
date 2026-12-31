@@ -84,6 +84,11 @@ type Meta struct {
 	// approved statement rests on; absent for a run with no claims and for
 	// runs from before it was kept.
 	SourceClusters *SourceClusters `json:"source_clusters,omitempty"`
+	// EvidenceStrength rates the evidence behind each claim and approved
+	// statement by a fixed rubric; absent as SourceClusters is.
+	EvidenceStrength *EvidenceStrength `json:"evidence_strength,omitempty"`
+	// Staleness are the conflicts whose sides were published far apart.
+	Staleness []StaleConflict `json:"staleness,omitempty"`
 	// Pages are the stored texts of the pages the run fetched, keyed by the
 	// citation URL: the text each fact-check quote was located in. Without
 	// them a quote could be read but never checked against its page. A page
@@ -127,6 +132,9 @@ type MetaCitation struct {
 	// Paper is set for an academic paper: its identifiers, and how much of it
 	// the run read.
 	Paper *agent.Paper `json:"paper,omitempty"`
+	// PageDates are when the source says it was published and last modified,
+	// absent when neither is known.
+	agent.PageDates
 }
 
 // MetaPassage is one quote the fact-check gave as evidence, resolved to the
@@ -361,7 +369,7 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 		c := MetaCitation{
 			Query: f.Query, Title: f.Title, URL: f.URL,
 			Confidence: f.Confidence, Status: citationStatus(f), Domain: tools.DomainOf(f.URL),
-			SearchEngine: f.SearchEngine, Paper: f.Paper,
+			SearchEngine: f.SearchEngine, Paper: f.Paper, PageDates: f.PageDates,
 		}
 		// The status and reader are those of the text saved for the page,
 		// which pages holds: a page found twice could pair one finding's
@@ -371,7 +379,7 @@ func citations(res *agent.ResearchResult, body string) []MetaCitation {
 			s, ok = f, fetched(f)
 		}
 		if ok {
-			c.Status, c.Reader, c.Paper = citationStatus(s), s.Reader, cmp.Or(s.Paper, c.Paper)
+			c.Status, c.Reader, c.Paper, c.PageDates = citationStatus(s), s.Reader, cmp.Or(s.Paper, c.Paper), s.PageDates
 		}
 		cits = append(cits, c)
 	}
@@ -746,6 +754,8 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 	// answer actually rests on.
 	m.Citations = citations(res, condStr(res.Summary, "report"))
 	m.Pages, m.Passages = passages(res)
+	m.EvidenceStrength = evidenceStrength(res.Analysis, res.Findings)
+	m.Staleness = staleConflicts(res.Analysis, res.FactCheck, m.Citations, m.Passages)
 
 	notes := map[string]MetaNote{}
 	var order []string

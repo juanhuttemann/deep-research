@@ -63,6 +63,7 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
 | `refine-plan` | The plan's review takes a change in words, and shows the plan made again for it, with "refined" and the change under the question. One that fails or is cancelled leaves the plan as it was, with the reason. An instant plan takes none. | `Options.refined`, `Options.refineBrief`, `readRefinement`, `Renderer.readingRows` | `#refine-form`, `handle` and `done` (`refining`), `readingNodes` |
 | `refine-grown` | A change to the plan that adds sub-topics past the number its tier plans says so in the review, with the new count, the tier's and the max sources before and after; a plan left at a size it already had says nothing. | `GrownNote`, `Options.refineBrief` | `#brief-msg`, `handle` (`info` with code `plan-grown`, `grownNote`) and `done` |
 | `run-numbers` | The past runs (`/resume` in the terminal, the start screen's list on the page) number the runs of one question when there are several: 1 for `<name>.json`, N for a rerun's `<name>-N.json`, after the time ("· run 2"). A question run once, and a stopped run, are not numbered. | `Sessions`, `numberRuns` | `loadRuns` (the number from `/api/runs`, counted by the server over the whole directory) |
+| `evidence-strength` | The Audit rates the evidence behind each claim and each approved statement from 0 to 100, with its band (strong, moderate, weak) and what the score is made of. A blocked statement has none, nor has a run saved without scores. The report leaves it out. | `auditWriter.evidenceStrength` | `strengthLine` |
 | `run-quality` | The past runs (`/resume` in the terminal, the start screen's list on the page) say each finished run's confidence and, when the fact-check blocked any, how many of its conclusions and recommendations ("· high confidence · 2 blocked"), after the time and number. A run whose `.json` says neither (an instant or older run) and a stopped run say nothing of it. | `Sessions`, `QualityIn`, `QualityNote`, `SessionNote` | `loadRuns`, `qualityNote` (the server's `runQuality` behind `/api/runs`, read for the runs sent) |
 | `run-search` | The past runs can be searched: typing keeps the runs holding every word typed, any case, searched over every run in the reports directory, not only those listed. Enter opens a run of those kept, and a search that keeps none says so ("nothing matches" in the terminal, "No runs match "…"" on the page). | `matching`, `Renderer.RenderPick` | `loadRuns` (the server's `searchRuns` behind `/api/runs?q=`) |
 | `active-checkpoints` | A checkpoint whose run is still active (in this process or another) is omitted from the stopped/resumable runs list and cannot be resumed or discarded while locked; once the active run ends or exits, the checkpoint returns as stopped and resumable. | `Sessions` | `stoppedRuns`, `loadRuns` (the server's `listRuns`, `launch`, `discard` behind `/api/runs`, `/api/run`, `DELETE /api/runs/{name}`) |
@@ -157,6 +158,12 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   owners an approved statement or a claim rests on (`clusterLine`,
   `auditWriter.clusters`, from the `.json`'s `source_clusters`). The `.md`
   and `.pdf` leave it out. `audit.spec.js` tests the page's.
+- **Assertion strength, dates and stale conflicts.** Both audits show how
+  firmly a claim's quotes assert it (`assertion_strength`), when each source
+  was published and updated (`citationDates` on both), which side of a conflict
+  rests on a much older source (`auditWriter.staleness`, `staleLines`, from the
+  `.json`'s `staleness`), and why a contradiction whose figures overlap was set
+  aside (`sweep_note`). `audit.spec.js` tests the page's.
 - **Revisited pages.** Both audits list how each page chosen with
   `--revisit` went, in the same words (`auditWriter.revisits`,
   `auditRevisits`, from the `.json`'s `revisits`), and neither has the

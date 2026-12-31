@@ -287,7 +287,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
           <div>
             <p id="interpretation" class="interp"></p>
             <h2>Answer <span id="c-answer" class="count"></span></h2>
-            <div id="answer"></div>
+            <div id="answer" data-feature="evidence-strength"></div>
             <h2>Not established <span id="c-blocked" class="count"></span></h2>
             <div id="blocked"></div>
             <h2>Claims <span id="c-claims" class="count"></span></h2>
@@ -333,7 +333,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
               <div class="facts-wrap"><table id="stage-tokens" class="facts" aria-label="Tokens by stage"></table></div>
             </details>
           </div>
-          <aside id="inspector" class="inspector card" aria-label="Evidence inspector" tabindex="-1" aria-live="polite"></aside>
+          <aside id="inspector" class="inspector card" data-feature="evidence-strength" aria-label="Evidence inspector" tabindex="-1" aria-live="polite"></aside>
         </div>
       </div>
       <section id="ask-card" class="card ask" aria-labelledby="ask-title">

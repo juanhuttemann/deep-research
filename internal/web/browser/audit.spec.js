@@ -202,6 +202,39 @@ test("a run saved without source counts shows none", async ({ page }) => {
   await expect(page.locator(".clusters")).toHaveCount(0);
 });
 
+// How firmly a claim's quotes assert it, when its sources were published, and
+// which side of a conflict is the older one.
+test("a claim shows its assertion strength, and a conflict its older source", async ({ page }) => {
+  const analysis = { claims: [{ id: "c1", claim: "Limpets may follow.", status: "contradicted", assertion_strength: "tentative", sources: [urls.barnacles] },
+    { id: "c2", claim: "Limpets lead.", status: "supported", sources: [urls.query] }] };
+  const staleness = [{ claims: ["c1"], older: { url: urls.barnacles, published: "2020-01-01" }, newer: { url: "https://new.example/x", published: "2024-06" } }];
+  const fact_check = { verdicts: [{ id: "c1", status: "contradicted" }, { id: "c2", status: "supported", sweep_note: "Its figure overlaps the claim's." }] };
+  await openAudit(page, { ...saved, analysis, staleness, fact_check, passages: [] });
+  await page.locator("#claims .claim-row").first().click();
+  await expect(page.locator("#inspector .kv")).toContainText("assertion strengthtentative");
+  await expect(page.locator("#inspector .stale")).toHaveText("May be outdated: tides.example (published 2020-01-01) conflicts with new.example (published 2024-06).");
+  await page.locator("#claims .claim-row").nth(1).click();
+  await expect(page.locator("#inspector .stale")).toHaveCount(0);
+  await expect(page.locator("#inspector .kv")).toHaveCount(0);
+  await expect(page.locator("#inspector .verdict")).toContainText("Its figure overlaps the claim's.");
+});
+
+test("a source shows when it was published and updated, a paper's date once", async ({ page }) => {
+  await openAudit(page, { ...saved, citations: [
+    { title, url: urls.barnacles, status: "ok", cited: true, published: "2020-01-01", modified: "2021-02-03" },
+    { title, url: urls.query, status: "ok", cited: true, published: "2020-05-06", modified: "2020-05-06" },
+    { title, url: urls.slash, status: "ok", cited: true, published: "2019-07-08", paper: { doi: "10.1/x", published: "2019-07-08", coverage: "full_text" } },
+    { title, url: urls.accent, status: "ok", cited: true },
+  ] });
+  const row = n => page.locator("#srcs .row").nth(n);
+  await expect(row(0)).toContainText("published 2020-01-01, updated 2021-02-03");
+  await expect(row(1)).toContainText("published 2020-05-06");
+  await expect(row(1)).not.toContainText("updated");
+  await expect(row(2)).toContainText("2019-07-08 · DOI 10.1/x");
+  await expect(row(2)).not.toContainText("published");
+  await expect(row(3)).not.toContainText("published");
+});
+
 // What a run's stages took and cost (meta.stages): the Analyze stage's
 // provider reported no reasoning or cached tokens, which read "–", and the
 // totals add only the stages that report them.

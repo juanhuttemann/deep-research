@@ -43,7 +43,13 @@ lowers that) and applies code rules the model cannot override:
    call scans bounded excerpts (up to 5,000 chars per page, 48,000 total) for
    conflicts. A `contradicted` or `disputed` sweep verdict overrides
    `supported` only when code locates its quotes on a *different* fetched page
-   than the one that backed `supported`.
+   than the one that backed `supported`. Code sets the sweep's verdict aside,
+   with a note in the audit, when the claim and every quote against it say the
+   same thing with overlapping figures: "fell 25%" and "fell 20–30%". Each must
+   give one figure or range in the same unit, and differ in nothing else but
+   articles and words like "about"; a second number, a year, a bound ("over
+   25%"), another unit (MB and Mb are two, and so are 15' and 15") or a figure
+   that can be misread (".5", "(25)") leaves the contradiction standing.
    With [`models.recheck`](configuration.md#a-second-opinion-on-contradictions)
    set, one more call on that model judges the `contradicted` and `disputed`
    claims again. Its verdict replaces the first; a claim it does not judge
@@ -61,7 +67,8 @@ lowers that) and applies code rules the model cannot override:
 4. **Conclusions and recommendations against their premises (up to 3 calls).**
    Each call checks whether a statement follows from its cited claims (plus
    capped clarifying passages from analyzer `refs` and full-name lookups in
-   fetched pages). Code approves a statement only when every cited claim is
+   fetched pages), and that it keeps the hedge of a tentative or speculative
+   one. Code approves a statement only when every cited claim is
    `supported` and the check confirms it follows.
 5. **Premise recovery and one repair pass.** If a statement's cited claims are
    all `supported` but inference failed, code first checks whether attaching
@@ -107,6 +114,49 @@ citing only `never fetched` fallback entries when other pages or snippets were
 retrieved). Statements are recorded as `approved` or `blocked` with their
 reason.
 
+## How strong the evidence is
+
+A verdict says whether a source states a claim. Four more things in the audit
+say how much to rest on it. None of them changes a verdict, an approval or the
+report's `confidence`.
+
+- **Assertion strength** (`assertion_strength` on a claim): how firmly the
+  source itself says it: `established`, `reported`, `tentative` or
+  `speculative`. The analyzer proposes one and the fact-check reads one from
+  the quotes; code keeps the weaker, and only when the quotes were located. It
+  is absent when the checker gave none. The report writer is told to keep the
+  hedge of a tentative or speculative claim.
+- **Evidence strength** (`evidence_strength`): a score from 0 to 100 worked out
+  in code, the same way every time:
+
+  | What the claim rests on | Points |
+  | --- | --- |
+  | One site or owner read | 60 |
+  | Two, three, four of them | 75, 83, 86: each adds half of what the last did, up to 90 |
+  | A paper read in full, or a page of a government or intergovernmental body (not a paper it hosts) | +10, once |
+  | Nothing read beyond search snippets or abstracts | −25 |
+  | Conflicts with another claim | −15 |
+  | `partial`, `disputed`, not confirmed, `contradicted` | −20, −30, −40, −50 |
+
+  75 and over is `strong`, 50 and over `moderate`, the rest `weak`. A computed
+  claim scores as its weakest input, and an approved statement as its weakest
+  claim. A source that is not known to be primary loses nothing: an address
+  cannot show that a source is second-hand.
+- **Source dates** (`published`, `modified` on a citation): read from a page's
+  JSON-LD, then its meta tags, then its `<time>` elements, by the built-in
+  reader and the browser. Papers have their index's date. Future and malformed
+  dates are dropped, and pages read by Firecrawl, Exa or Tavily have none. The
+  analyzer sees the dates.
+- **Stale conflicts** (`staleness`): when the two sides of a conflict rest on
+  sources published 365 days or more apart, the audit names the older one as
+  possibly outdated.
+
+Long pages reach the model as excerpts. Up to 15% of each excerpt is kept for
+the page's corrections, limitations and methods, after the best match for the
+query, since such passages seldom share its words. They are recognised by
+common headings and openings in English, Spanish, Portuguese, French, German
+and Italian.
+
 ## Inspecting the audit
 
 Every run keeps its claims, verdicts, quotes, blocked statements, and fetched
@@ -132,7 +182,7 @@ drsh audit "reports/example-run/example-run.json"
   one-click `--revisit`.
 - **`.json` fields** store `analysis.claims`, `analysis.conclusions`,
   `analysis.recommendations`, `fact_check.verdicts`, `passages` (with
-  `located`), `source_clusters`, and `pages`.
+  `located`), `source_clusters`, `evidence_strength`, `staleness`, and `pages`.
 
 [`drsh verify`](usage.md#verify) looks for a finished run's quotes again, in the
 saved text or with `--live` in the pages as they read now.

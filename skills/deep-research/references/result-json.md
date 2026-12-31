@@ -27,9 +27,11 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `images` | the image selection manifest, below. Absent when the run recorded no selection |
 | `analysis` | the analysis, below |
 | `fact_check` | the verification pass, below |
-| `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it), `reader` (what read the page: `firecrawl`, `liteparse`, `direct/3` for the built-in reader…; absent for a snippet and in older runs), `search_engine` (the search engine that found the source: `searxng`, `degoog`…; present when the run had another engine to fall back on, named in `search_fallback` or the automatic public degoog behind public SearXNG; absent in a run with no fallback, for a page that no search found, and in older runs), `paper` (for an academic paper: `doi`, `arxiv_id`, `pmid`, `pmcid`, `published`, `first_author`, and `coverage`: `full_text`, `abstract_only` or `inaccessible`) |
+| `citations` | every source: `title`, `url`, `domain`, `query`, `status` (`ok` fetched, `degraded` snippet only, `unverified` never fetched), `cited` (whether the report body references it), `reader` (what read the page: `firecrawl`, `liteparse`, `direct/3` for the built-in reader…; absent for a snippet and in older runs), `search_engine` (the search engine that found the source: `searxng`, `degoog`…; present when the run had another engine to fall back on, named in `search_fallback` or the automatic public degoog behind public SearXNG; absent in a run with no fallback, for a page that no search found, and in older runs), `paper` (for an academic paper: `doi`, `arxiv_id`, `pmid`, `pmcid`, `published`, `first_author`, and `coverage`: `full_text`, `abstract_only` or `inaccessible`), `published` and `modified` (the dates the page gives, `YYYY-MM-DD` or less precise; absent when unknown) |
 | `pages` | URL → the stored text of each fetched page |
 | `source_clusters` | the distinct sites or owners behind each claim and approved statement, below |
+| `evidence_strength` | a score for the evidence behind each claim and approved statement, below |
+| `staleness` | conflicts whose sides rest on sources published 365 days or more apart, below. Absent when there are none |
 | `passages` | every quote the fact-check gave, below |
 | `topics` | per-topic findings with their own confidence |
 | `revisits` | how each page chosen with `--revisit` went, below. Absent for a run that chose none |
@@ -61,6 +63,10 @@ Each field is optional. A request can yield zero approved images.
   computation's result and was decided by the program, not the fact-check:
   `supported` when its figure is the result, `contradicted` when it is not,
   with the arithmetic in `note`. It has no verdict in `fact_check`.
+  `assertion_strength` is how firmly the quoted source asserts the claim:
+  `established`, `reported`, `tentative` or `speculative`; absent when the
+  fact-check did not say. Keep the hedge when repeating a `tentative` or
+  `speculative` claim.
 - `computations[]`: `id`, `label`, `op`, `inputs` (claim or computation
   IDs), and the program's `result` (plain digits), `unit`, `formula`.
   Only one with `valid` true may be stated as a figure; otherwise `reason`
@@ -81,7 +87,9 @@ Each field is optional. A request can yield zero approved images.
 
 - `verdicts[]`: `id` (the claim), `claim`, `status`, `reason`,
   `evidence[]` (`source`, `quote`). Statuses: `supported`, `partial`,
-  `disputed`, `contradicted`, `insufficient`, `unsourced`.
+  `disputed`, `contradicted`, `insufficient`, `unsourced`. A verdict can also
+  have `assertion_strength`, as the checker read it from the quotes, and
+  `sweep_note`, why a contradiction on another page was set aside.
 - `inferences[]`: whether each recommendation follows from its claims.
 - `verified`, `unverified`, `contradictions`: lists derived from the
   verdicts, for the reports.
@@ -112,6 +120,21 @@ is the verdict's `status`.
 is one site's or owner's; it is not a fault, as one authoritative source can
 be enough, and a higher count does not prove the sources independent. Absent
 from older runs and runs with no claims.
+
+## `evidence_strength`
+
+`claims[]` and `units[]`, identified as in `source_clusters`, each with
+`score` (0 to 100), `band` (`strong` from 75, `moderate` from 50, else `weak`)
+and `reasons`. drsh computes it from the distinct sites, whether a page was
+read in full, the verdict and conflicts with other claims; a statement scores
+as its weakest claim. It is information: it changed no verdict, approval or
+`confidence`. Absent from older runs and runs with no claims.
+
+## `staleness`
+
+One per conflict: `claims` (the IDs in it), and `older` and `newer`, each with
+`url` and `published`. The older source may be outdated; it is not proof that
+it is wrong.
 
 ## `revisits`
 

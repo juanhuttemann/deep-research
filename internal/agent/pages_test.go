@@ -207,6 +207,35 @@ func TestSearchOffFetchesURLsTheModelSuggests(t *testing.T) {
 	}
 }
 
+// With search off a page's text was kept and the dates it gives were not, so
+// the analyzer, the citations and the stale-conflict check had none.
+func TestSearchOffKeepsAReadPagesDates(t *testing.T) {
+	const dated = `<html><head><title>Tidal study</title><meta property="article:published_time" content="2021-03-04T10:00:00Z">` +
+		`<meta property="article:modified_time" content="2022-05-06"></head><main><p>Measured tidal storage of 4 GWh.</p></main></html>`
+	a := &impl{
+		reader: &tools.SearchTools{Scraper: namedPageReader(t, map[string]string{"/study": dated}), MaxURLsPerQuery: 2},
+		search: namingModel(nil, "http://public.example/study", "http://public.example/slow"),
+	}
+	det, err := a.ResearchDetail(context.Background(), "tidal storage", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := PageDates{Published: "2021-03-04", Modified: "2022-05-06"}
+	if len(det.Findings) != 2 || det.Findings[0].PageDates != want || det.Findings[1].PageDates != (PageDates{}) {
+		t.Errorf("findings = %+v, want the read page dated %+v and the unread one not", det.Findings, want)
+	}
+
+	// A paper's index knows its date better than the page does.
+	const url = "http://public.example/study"
+	res := &tools.SearchResults{
+		Findings: []tools.SearchFinding{{URL: url, Content: "text", PageDates: want, Paper: &Paper{Published: "2020-11"}}},
+		Signals:  []SourceSignal{{URL: url, Status: "ok"}},
+	}
+	if got := recalled([]Finding{{URL: url}}, res).Findings[0].Published; got != "2020-11" {
+		t.Errorf("a paper's date = %q, want its index's", got)
+	}
+}
+
 // With scraper none (snippets only) every URL the model suggested was
 // dropped, having no snippet to keep, and a run whose SearXNG was down still
 // ended "no search answered". A suggested URL is fetched by the built-in

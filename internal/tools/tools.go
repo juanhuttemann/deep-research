@@ -84,6 +84,9 @@ type ScrapedContent struct {
 	// DOI is the page's own as its metadata gives it, "" for a page that names
 	// none and for a reader that does not say.
 	DOI string
+	// PageDates are read from an HTML page's metadata by the built-in reader
+	// and the browser; the other readers leave them empty.
+	PageDates
 	// fromData marks a built-in reading taken from the page's data because
 	// its markup held no text (see readPageData). A rendering scraper sees
 	// the page a browser shows, so a read that can use one prefers it.
@@ -786,6 +789,8 @@ type SearchFinding struct {
 	ImageLinks []string
 	// Paper is set for an academic paper, with how much of it was read.
 	Paper *Paper
+	// PageDates are the fetched page's, none for a search snippet.
+	PageDates
 }
 
 // readable drops the results whose own URL no reader may fetch
@@ -1158,7 +1163,7 @@ func (s *SearchTools) directRead(ctx context.Context, url, engine string, fresh 
 			return &f, sig
 		}
 	}
-	return &SearchFinding{Title: page.Title, Content: page.Content, URL: final, Engine: engine, Reader: page.Reader, Links: pageLinks(final, page), ImageLinks: pageImageLinks(final, page), Paper: s.paperOn(ctx, page, final)}, sig
+	return &SearchFinding{Title: page.Title, Content: page.Content, URL: final, Engine: engine, Reader: page.Reader, Links: pageLinks(final, page), ImageLinks: pageImageLinks(final, page), Paper: s.paperOn(ctx, page, final), PageDates: page.PageDates}, sig
 }
 
 // revisitRead is directRead's fetch. It always tries the built-in direct reader
@@ -1563,6 +1568,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	title, content, reader := r.Title, r.snippet(), ""
 	var links []PageLink
 	var imageLinks []string
+	var dates PageDates
 	signal := SourceSignal{URL: r.URL, Domain: DomainOf(r.URL), Status: "ok"}
 	scraped, err := s.body(ctx, r)
 	// A 200 with an empty body is a page the scraper could not read (JS-only,
@@ -1581,7 +1587,7 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 		if scraped.Title != "" {
 			title = scraped.Title
 		}
-		content, reader = scraped.Content, scraped.Reader
+		content, reader, dates = scraped.Content, scraped.Reader, scraped.PageDates
 		links = pageLinks(r.URL, scraped)
 		imageLinks = pageImageLinks(r.URL, scraped)
 	case strings.TrimSpace(content) != "":
@@ -1598,5 +1604,5 @@ func (s *SearchTools) fetch(ctx context.Context, r SearchResult) (SearchFinding,
 	// snippet-only one included, and the report printed it beside each
 	// citation. How the source was obtained is the signal's status; how far
 	// it can be trusted depends on the claim it is cited for.
-	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine, Reader: reader, Links: links, ImageLinks: imageLinks}, signal
+	return SearchFinding{Title: title, Content: content, URL: r.URL, Engine: r.Engine, Reader: reader, Links: links, ImageLinks: imageLinks, PageDates: dates}, signal
 }

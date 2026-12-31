@@ -302,7 +302,7 @@ func govern(a *agent.Analysis, fc *agent.FactCheckResult, fcErr error, findings 
 	verdicts := map[string][]agent.Verdict{}
 	var inferences map[string][]agent.Inference
 	if fc != nil {
-		applySweepContradictions(fc, findings, pages)
+		applySweepContradictions(a, fc, findings, pages)
 		verdicts, unknown = verdictsByClaim(a, fc)
 		inferences = inferencesByUnit(a, fc, &unknown)
 	}
@@ -312,6 +312,7 @@ func govern(a *agent.Analysis, fc *agent.FactCheckResult, fcErr error, findings 
 			// The checker cites findings by their number in its prompt.
 			c.Note = nameFindings(c.Note, findings)
 		}
+		settleStrength(&a.Claims[i], verdicts[a.Claims[i].ID], findings, pages)
 	}
 	// Before the units: a recommendation resting on a computed claim stands
 	// or falls with the arithmetic.
@@ -325,6 +326,28 @@ func govern(a *agent.Analysis, fc *agent.FactCheckResult, fcErr error, findings 
 		fillVerdictLists(fc, claimEntries(a.Claims))
 	}
 	return unknown
+}
+
+// settleStrength is how firmly claim c may be stated: the weaker of what the
+// analyzer proposed and what the checker read in quotes that are on their
+// pages. Without such a reading it is unknown, not the analyzer's word.
+func settleStrength(c *agent.Claim, vs []agent.Verdict, findings []agent.Finding, pages map[string]*pageText) {
+	if c.Proposed == nil {
+		given := c.AssertionStrength
+		c.Proposed = &given
+	}
+	c.AssertionStrength = ""
+	if c.Computed != "" || len(vs) != 1 || c.Status != statusSupported && c.Status != statusPartial {
+		return
+	}
+	if v := vs[0]; v.AssertionStrength != "" && len(v.Evidence) > 0 && quotesLocated(v.Evidence, findings, pages) {
+		c.AssertionStrength = agent.WeakerStrength(*c.Proposed, v.AssertionStrength)
+	}
+}
+
+// hedged reports whether the claim's sources state it as less than settled.
+func hedged(c agent.Claim) bool {
+	return c.AssertionStrength == agent.StrengthTentative || c.AssertionStrength == agent.StrengthSpeculative
 }
 
 // verdictsByClaim groups the verdicts by claim ID and names the IDs that are
@@ -507,8 +530,9 @@ func (p *pageText) locateOwn(quote string) bool {
 // cannot knock out supported claims. Because the cross-source sweep excerpts
 // each page without the citing claim's query terms, a sweep override must cite
 // at least one located quote from a different fetched page than the page(s)
-// the supported verdict already located its quotes on.
-func applySweepContradictions(fc *agent.FactCheckResult, findings []agent.Finding, pages map[string]*pageText) int {
+// the supported verdict already located its quotes on. A contradiction that is
+// only a range beside a figure inside it is set aside (figuresAgree).
+func applySweepContradictions(a *agent.Analysis, fc *agent.FactCheckResult, findings []agent.Finding, pages map[string]*pageText) int {
 	if fc == nil || len(fc.SweepVerdicts) == 0 {
 		return 0
 	}
@@ -527,12 +551,34 @@ func applySweepContradictions(fc *agent.FactCheckResult, findings []agent.Findin
 		if quotesLocated(v.Evidence, findings, pages) && !hasCrossSourceQuote(sv.Evidence, v.Evidence, findings) {
 			continue
 		}
+		if quotesLocated(v.Evidence, findings, pages) && figuresAgree(claimText(a, v.ID), sv.Evidence) {
+			v.SweepNote = "Another page was said to contradict this, but its figure overlaps the claim's: " + strconv.Quote(sv.Evidence[0].Quote)
+			continue
+		}
 		v.Status = sv.Status
 		v.Reason = "cross-source sweep: " + sv.Reason
 		v.Evidence = sv.Evidence
+		v.AssertionStrength = sv.AssertionStrength
 		applied++
 	}
 	return applied
+}
+
+func claimText(a *agent.Analysis, id string) string {
+	for _, c := range a.Claims {
+		if c.ID == id {
+			return c.Text
+		}
+	}
+	return ""
+}
+
+// figuresAgree reports whether every quote said to contradict a claim says
+// what the claim does with a figure or range that overlaps its own.
+func figuresAgree(claim string, against []agent.Evidence) bool {
+	return len(against) > 0 && !slices.ContainsFunc(against, func(e agent.Evidence) bool {
+		return !compute.Compatible(claim, e.Quote)
+	})
 }
 
 // hasCrossSourceQuote reports whether sweepEvidence cites at least one fetched
@@ -1026,17 +1072,30 @@ func writeOnePremisePacket(sb *strings.Builder, a *agent.Analysis, u unit, byID 
 	if qExtra := unstatedQuestionFigures(u.r, a, byID, question); len(qExtra) > 0 {
 		fmt.Fprintf(sb, "      [audit note: statement uses figure(s) %s from the question not stated verbatim in its cited premises; mark follows=false unless the premises, read as their source passages identify them, genuinely cover that range/condition or explicitly note its absence]\n", strings.Join(qExtra, ", "))
 	}
+	hedge := false
 	for _, id := range u.r.Claims {
 		if c, ok := byID[id]; ok {
+			hedge = hedge || hedged(c)
 			scope := ""
 			if c.Scope != "" {
 				scope = " [scope: " + c.Scope + "]"
 			}
-			fmt.Fprintf(sb, "      premise %s: %s\n", id, agent.Untrusted(c.Text+scope))
+			fmt.Fprintf(sb, "      premise %s%s: %s\n", id, strengthMark(c), agent.Untrusted(c.Text+scope))
 		} else {
 			fmt.Fprintf(sb, "      premise %s: (not a claim of the analysis)\n", id)
 		}
 	}
+	if hedge {
+		sb.WriteString("      [audit note: a premise marked tentative or speculative is only that: mark follows=false if the statement asserts it as settled fact, dropping the hedge]\n")
+	}
+}
+
+// strengthMark is a claim's assertion strength as the prompts show it.
+func strengthMark(c agent.Claim) string {
+	if c.AssertionStrength == "" {
+		return ""
+	}
+	return " [assertion strength: " + c.AssertionStrength + "]"
 }
 
 // writeClaims lists claims one per line with what they are about and where
@@ -1064,6 +1123,10 @@ func writeClaims(sb *strings.Builder, claims []agent.Claim) {
 			said += fmt.Sprintf(" [value: %s]", withUnit(c.Value, c.Unit))
 		}
 		fmt.Fprintf(sb, "  - %s %s", c.ID, agent.Untrusted(said))
+		// Only once checked: the checker reads the quotes' strength for itself.
+		if c.Status != "" {
+			sb.WriteString(strengthMark(c))
+		}
 		// A computed claim's note is the arithmetic it was decided on, which
 		// is what the figure stands on whether or not it passed.
 		if c.Status != "" && (c.Status != statusSupported || c.Computed != "") {
@@ -1104,6 +1167,9 @@ func checkedSummarizePrompt(question string, a *agent.Analysis, fc *agent.FactCh
 	if len(supported) > 0 {
 		sb.WriteString("Supported claims, the only facts to state:\n")
 		writeClaims(&sb, supported)
+		if slices.ContainsFunc(supported, hedged) {
+			sb.WriteString("A claim marked tentative or speculative is one its source hedges: keep the hedge wherever you state it (\"may\", \"early results suggest\"), and never write it as settled fact.\n")
+		}
 		sb.WriteString("\n")
 	}
 	if len(against) > 0 {

@@ -280,6 +280,9 @@ func (w *auditWriter) unit(u auditUnit) {
 	} else if s := w.clusters(w.m.SourceClusters, true, u.id); s != "" {
 		w.line(4, s, w.t.dim)
 	}
+	if u.u.Blocked == "" {
+		w.evidenceStrength(true, u.id)
+	}
 	if len(u.u.Claims) == 0 {
 		return
 	}

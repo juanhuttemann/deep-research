@@ -9248,7 +9248,7 @@ func TestSweepDoesNotContradictBasedOnAbsenceFromExcerpt(t *testing.T) {
 			Evidence: []agent.Evidence{{Source: whoURL, Quote: "The original press release was updated on 17 September 2026 to clarify wording."}},
 		}},
 	}
-	if applied := applySweepContradictions(fc, findings, pages); applied != 0 || fc.Verdicts[0].Status != statusSupported {
+	if applied := applySweepContradictions(&agent.Analysis{}, fc, findings, pages); applied != 0 || fc.Verdicts[0].Status != statusSupported {
 		t.Fatalf("same-page sweep override changed supported claim: applied=%d status=%s", applied, fc.Verdicts[0].Status)
 	}
 	prompt := contradictionSweepPrompt("Claims:\n  - c19\n", "  1. WHO (https://who.example)\n    text …[truncated]\n")
@@ -9274,7 +9274,7 @@ func TestSweepDoesNotContradictBasedOnAbsenceFromExcerpt(t *testing.T) {
 			Evidence: []agent.Evidence{{Source: otherURL, Quote: "As of release 2.0, the default buffer size is 64MB, not 128MB."}},
 		}},
 	}
-	if applied := applySweepContradictions(fc2, findings2, fetchedPages(findings2)); applied != 1 || fc2.Verdicts[0].Status != statusContradicted {
+	if applied := applySweepContradictions(&agent.Analysis{}, fc2, findings2, fetchedPages(findings2)); applied != 1 || fc2.Verdicts[0].Status != statusContradicted {
 		t.Fatalf("control: genuine cross-source contradiction sweep override failed: applied=%d status=%s", applied, fc2.Verdicts[0].Status)
 	}
 }
@@ -10022,5 +10022,53 @@ func TestASavedPageIsReadByItsOwnAddress(t *testing.T) {
 	}
 	if _, ok := pageFor(m, "https://tides.example/a/"); !ok {
 		t.Error("a page asked for with a slash more was not found")
+	}
+}
+
+// The sweep called a claim's figure contradicted by a page giving a range that
+// holds it, and the supported claim was lost. Anything else about the quote
+// that differs keeps the contradiction.
+func TestSweepSetsAsideAnOverlappingRange(t *testing.T) {
+	const own, other = "https://a.example/", "https://b.example/"
+	const text = "Ferry traffic fell 25% in winter."
+	for quote, want := range map[string]string{
+		"Ferry traffic fell 20–30% in winter.": statusSupported,
+		"Ferry traffic fell 35–40% in winter.": statusContradicted,
+		"Ferry traffic rose 20–30% in winter.": statusContradicted,
+		"Ferry traffic fell 20–30% in summer.": statusContradicted,
+	} {
+		findings := []agent.Finding{{URL: own, Content: text, Status: "ok"}, {URL: other, Content: quote, Status: "ok"}}
+		a := &agent.Analysis{Claims: []agent.Claim{{ID: "c1", Text: text, Sources: []string{own}}}}
+		fc := &agent.FactCheckResult{
+			Verdicts:      []agent.Verdict{{ID: "c1", Status: statusSupported, Evidence: []agent.Evidence{{Source: own, Quote: text}}}},
+			SweepVerdicts: []agent.Verdict{{ID: "c1", Status: statusContradicted, Evidence: []agent.Evidence{{Source: other, Quote: quote}}}},
+		}
+		applySweepContradictions(a, fc, findings, fetchedPages(findings))
+		v := fc.Verdicts[0]
+		if v.Status != want || (v.SweepNote != "") != (want == statusSupported) {
+			t.Errorf("%q: %s, note %q; want %s", quote, v.Status, v.SweepNote, want)
+		}
+	}
+}
+
+// Read without its case, its decimal point or its inch mark, a figure was taken
+// for another, and the contradiction between the two was set aside.
+func TestSweepKeepsAContradictionBetweenUnlikeFigures(t *testing.T) {
+	const own, other = "https://a.example/", "https://b.example/"
+	for _, c := range []struct{ name, text, quote string }{
+		{"units told apart by case", "The link downloads at 25 MB/s.", "The link downloads at 20–30 Mb/s."},
+		{"a decimal without its zero", "The fee rose by .5% last year.", "The fee rose by 4–6% last year."},
+		{"feet and inches", "The plank is 18\" long.", "The plank is 15–20' long."},
+	} {
+		findings := []agent.Finding{{URL: own, Content: c.text, Status: "ok"}, {URL: other, Content: c.quote, Status: "ok"}}
+		a := &agent.Analysis{Claims: []agent.Claim{{ID: "c1", Text: c.text, Sources: []string{own}}}}
+		fc := &agent.FactCheckResult{
+			Verdicts:      []agent.Verdict{{ID: "c1", Status: statusSupported, Evidence: []agent.Evidence{{Source: own, Quote: c.text}}}},
+			SweepVerdicts: []agent.Verdict{{ID: "c1", Status: statusContradicted, Evidence: []agent.Evidence{{Source: other, Quote: c.quote}}}},
+		}
+		applySweepContradictions(a, fc, findings, fetchedPages(findings))
+		if v := fc.Verdicts[0]; v.Status != statusContradicted || v.SweepNote != "" {
+			t.Errorf("%s: %s, note %q; want contradicted", c.name, v.Status, v.SweepNote)
+		}
 	}
 }

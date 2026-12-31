@@ -46,6 +46,9 @@ func (w *auditWriter) claimBlock(n int, c agent.Claim) {
 			w.line(4, kv[0]+": "+kv[1], w.t.dim)
 		}
 	}
+	if c.AssertionStrength != "" {
+		w.line(4, "assertion strength: "+c.AssertionStrength, w.t.dim)
+	}
 	verdicts := w.verdictsOf(c.ID)
 	// The note is usually a verdict's reason, shown with it; it differs when
 	// governance overruled the verdict (a quote in no page, two verdicts).
@@ -55,6 +58,8 @@ func (w *auditWriter) claimBlock(n int, c agent.Claim) {
 	if s := w.clusters(w.m.SourceClusters, false, c.ID); s != "" {
 		w.line(4, s, w.t.dim)
 	}
+	w.evidenceStrength(false, c.ID)
+	w.staleness(c.ID)
 	for _, s := range c.Sources {
 		w.line(4, "cited: "+s, w.t.dim)
 	}
@@ -100,6 +105,9 @@ func (w *auditWriter) verdict(i int, final string) {
 	w.raw(4, head)
 	if v.Reason != "" {
 		w.line(6, w.refs(v.Reason), nil)
+	}
+	if v.SweepNote != "" {
+		w.line(6, v.SweepNote, w.t.dim)
 	}
 	for _, p := range w.m.Passages {
 		if p.Verdict == i {
@@ -202,6 +210,9 @@ func (w *auditWriter) sources() {
 		w.line(4, addr, w.t.dim)
 		if c.Paper != nil && paperLine(c.Paper) != "" {
 			w.line(4, paperLine(c.Paper), w.t.dim)
+		}
+		if s := citationDates(c); s != "" {
+			w.line(4, s, w.t.dim)
 		}
 	}
 }

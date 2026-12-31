@@ -47,6 +47,14 @@ analyzer_instructions: |
   Keep the source's boundaries and attribution: evidence about one period,
   population, jurisdiction or configuration is not a fact about another, and
   "a study reported X" is a different claim from "X is established".
+  Set "assertion_strength" to how firmly the source itself asserts the claim:
+  "established" (stated as settled or directly documented fact), "reported"
+  (a result or statement attributed to one study, body or person),
+  "tentative" (hedged: preliminary, may, suggests, early data) or
+  "speculative" (a conjecture, forecast or possibility). Keep the hedge in
+  the claim's words too, and in any conclusion that rests on it. A finding
+  can open with when its page was published and updated: use the dates to
+  tell a superseded figure from a current one.
 
   Answer each part of the question from the claims. An answer may combine
   several sources, but distinguish what they establish from what you infer
@@ -194,7 +202,7 @@ analyzer_instructions: |
   {
     "interpretation": "how the question is read, and the other readings",
     "answer": "the direct answer to the question, with its conditions and uncertainty",
-    "claims": [{"id":"c1", "claim":"...", "option":"...", "criterion":"...", "scope":"...", "sources":["https://..."]},
+    "claims": [{"id":"c1", "claim":"...", "option":"...", "criterion":"...", "scope":"...", "assertion_strength":"reported", "sources":["https://..."]},
                {"id":"c2", "claim":"... 61,200 containers in Q1 2025", "value":"61,200", "unit":"containers", "sources":["https://..."]},
                {"id":"c9", "claim":"... 248,000 containers in 2025, the sum of its quarters", "value":"248,000", "unit":"containers", "computed":"m1"}],
     "computations": [{"id":"m1", "label":"2025 total", "op":"sum", "inputs":["c2","c3","c4","c5"]}],
@@ -288,7 +296,7 @@ fact_checker_instructions: |
 
   {"inferences": [{"id":"r1", "follows":true, "reason":"..."}],
    "verdicts": [{"id":"c1", "evidence":[{"source":"https://...", "quote":"..."}],
-                 "reason":"...", "status":"supported"}]}
+                 "reason":"...", "status":"supported", "assertion_strength":"reported"}]}
 
   The status is one of:
   - supported: the material directly supports the whole claim, within its
@@ -341,6 +349,13 @@ fact_checker_instructions: |
   claim with a "value" is supported only by a quote that writes that
   figure, as the source writes it: the program uses the value in its
   arithmetic, and checks that a quote states it.
+
+  For a supported or partial claim, "assertion_strength" is how firmly the
+  passages you quote assert it, read from their words and not the claim's:
+  "established" (settled or directly documented fact), "reported" (a result
+  or statement attributed to one study, body or person), "tentative"
+  (hedged: preliminary, may, suggests) or "speculative" (a conjecture,
+  forecast or possibility). Leave it out when the passages do not show it.
 
   You may be given figures the program computed from the claims' values.
   They are exact arithmetic, valid if their inputs hold: weigh a claim that

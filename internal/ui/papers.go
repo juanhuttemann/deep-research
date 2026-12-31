@@ -130,6 +130,7 @@ func (d *Driver) mergePapers(findings []agent.Finding, keep int) []agent.Finding
 		paper.Coverage = read.Paper.Coverage
 		first := &findings[group[0]]
 		first.Content, first.Status, first.Reader, first.Links, first.ImageLinks = read.Content, read.Status, read.Reader, read.Links, read.ImageLinks
+		first.PageDates = read.WithPaper(&paper)
 		for _, i := range group {
 			d.movePage(findings[i].URL, read.URL)
 			findings[i].URL, findings[i].Paper = read.URL, &paper
