@@ -219,6 +219,9 @@ func (e *settingError) Unwrap() []error { return []error{ErrSearchConfig, e.err}
 // SettingStopped reports whether err is a search that a setting to fix ended
 // though there are other engines to ask.
 func SettingStopped(err error) bool {
+	if r := recorded(err); r != nil {
+		return r.SettingStopped
+	}
 	_, ok := errors.AsType[*settingError](err)
 	return ok
 }
@@ -228,6 +231,9 @@ func SettingStopped(err error) bool {
 // setting of the last engine, after which there was none to ask. Without it, a
 // working fallback read as one that was tried or forgotten.
 func SettingStopNote(err error) string {
+	if r := recorded(err); r != nil {
+		return r.SettingStopNote
+	}
 	se, ok := errors.AsType[*settingError](err)
 	if !ok || se.unasked == "" {
 		return ""
@@ -347,6 +353,9 @@ func (s *SearchTools) sayBack(ctx context.Context, i int) {
 // asking another engine would hide: a key the engine rejects, an address that
 // is not that service's, or a service with no engine to ask.
 func SettingFailure(err error) bool {
+	if r := recorded(err); r != nil {
+		return r.SettingFailure
+	}
 	if pe, ok := errors.AsType[*poolError](err); ok {
 		return !pe.public && len(pe.errs) == pe.total && !slices.ContainsFunc(pe.errs, func(e error) bool { return !SettingFailure(e) })
 	}
@@ -450,6 +459,9 @@ func (e *chainError) enginesDownOnly() bool {
 // EngineFailures are the failures of a search that tried several engines, in
 // the order they were asked, or nil for a search of one.
 func EngineFailures(err error) []EngineFailure {
+	if r := recorded(err); r != nil {
+		return r.engines()
+	}
 	if ce, ok := errors.AsType[*chainError](err); ok {
 		return ce.failures
 	}

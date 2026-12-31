@@ -91,9 +91,11 @@ func grepLines(lines []string, part string) (n int) {
 func TestSearchFallsBackAndReturns(t *testing.T) {
 	searx, degoog := newFakeEngine(t, 200, searxRefused), newFakeEngine(t, 200, degoogPage)
 	st, now, lines := fallbackTools(t, searx.URL, degoog.URL)
+	n := 0
 	search := func() *SearchResults {
 		t.Helper()
-		res, err := st.Search(context.Background(), "heat pumps", []string{"heat"})
+		n++ // another query each time: a repeated one asks no engine
+		res, err := st.Search(context.Background(), fmt.Sprintf("heat pumps %d", n), []string{"heat"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -251,7 +253,7 @@ func TestFallbackHasItsOwnLimit(t *testing.T) {
 	defer cancel()
 	var wg sync.WaitGroup
 	errs := make([]error, 3)
-	run := func(i int) { _, errs[i] = st.Search(ctx, "heat pumps", []string{"heat"}) }
+	run := func(i int) { _, errs[i] = st.Search(ctx, fmt.Sprintf("heat pumps %d", i), []string{"heat"}) }
 	wg.Go(func() { run(0) })
 	<-entered
 	wg.Go(func() { run(1) })
@@ -363,8 +365,8 @@ func TestSwitchWhilePlanningIsReportedOnce(t *testing.T) {
 	st, now, lines := fallbackTools(t, searx.URL, degoog.URL)
 	var early []string
 	st.OnSwitch = func(l string) { early = append(early, l) }
-	for range 2 {
-		if res, err := st.Leads(context.Background(), "q", 5); err != nil || len(res) != 1 {
+	for _, q := range []string{"q", "q archived"} {
+		if res, err := st.Leads(context.Background(), q, 5); err != nil || len(res) != 1 {
 			t.Fatalf("leads %v, %v", res, err)
 		}
 	}
@@ -546,7 +548,7 @@ func TestRateLimitedSearXNGIsNotWaitedOut(t *testing.T) {
 		var wg sync.WaitGroup
 		errs := make([]error, 4)
 		for i := range errs {
-			wg.Go(func() { _, errs[i] = st.Leads(ctx, "heat pumps", 5) })
+			wg.Go(func() { _, errs[i] = st.Leads(ctx, fmt.Sprintf("heat pumps %d", i), 5) })
 		}
 		wg.Wait()
 		cancel()
@@ -880,10 +882,12 @@ func TestOutagePageRestsSearXNGForAnOutage(t *testing.T) {
 				pool.discover = func(context.Context) ([]string, error) { return tc.instances, nil }
 			}
 			// search reports whether SearXNG was asked before degoog answered.
+			n := 0
 			search := func() bool {
 				t.Helper()
 				before := asked.Load()
-				if res, err := st.Search(context.Background(), "heat pumps", []string{"heat"}); err != nil || res.Engine != "degoog" {
+				n++
+				if res, err := st.Search(context.Background(), fmt.Sprintf("heat pumps %d", n), []string{"heat"}); err != nil || res.Engine != "degoog" {
 					t.Fatalf("%+v, %v", res, err)
 				}
 				return asked.Load() != before

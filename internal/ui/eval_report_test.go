@@ -151,20 +151,28 @@ func (r *evalReport) finish(t *testing.T) {
 	t.Helper()
 	right, total, errors := r.counts()
 	t.Logf("SCORE: %d/%d expected judgments correct; %d case errors", right, total, errors)
-	if path := os.Getenv("EVAL_OUTPUT"); path != "" {
-		data, err := json.MarshalIndent(r, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, append(data, '\n'), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeEvalOutput(t, r)
 	if path := os.Getenv("EVAL_BASELINE"); path != "" {
 		r.compare(t, path)
 	}
 	if os.Getenv("EVAL_STRICT") == "1" && r.failed() {
 		t.Error("checker evaluation failed: see scored judgments")
+	}
+}
+
+// writeEvalOutput saves v where EVAL_OUTPUT says, if it says.
+func writeEvalOutput(t *testing.T, v any) {
+	t.Helper()
+	path := os.Getenv("EVAL_OUTPUT")
+	if path == "" {
+		return
+	}
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(data, '\n'), 0600); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -110,6 +110,12 @@ type Event struct {
 	// (PlanGrown).
 	Status string `json:"status,omitempty"`
 	Code   string `json:"code,omitempty"`
+	// Fetch is how the page's own read went when Status says something else of
+	// it, such as offtopic or unused (Verify only). It is for the saved
+	// timeline: no surface shows it.
+	Fetch string `json:"-"`
+	// FetchCode is agent.SourceSignal's (Verify only), saved as Fetch is.
+	FetchCode string `json:"-"`
 	// Coverage is how much of a paper was read (Verify only), as
 	// agent.Paper's.
 	Coverage string `json:"coverage,omitempty"`

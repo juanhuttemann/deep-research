@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 )
@@ -109,14 +110,34 @@ func (d *Driver) overBudget() error {
 	return s.Exceeded()
 }
 
-// capped ends a run that reached its spending cap before the phase named
-// by next: what it gathered is delivered, marked incomplete, and a run
+// The stages a run's spending cap is checked after, as traces name them.
+const (
+	researchStage  = "Research"
+	followUpsStage = "Follow-ups"
+)
+
+// capReached is overBudget at the check after stage. An offline replay spends
+// nothing, so it stops where the recorded run did, for the reason it had.
+func (d *Driver) capReached(stage string) error {
+	if p, ok := d.Agent.(interface{ RecordedStop() (after, reason string) }); ok {
+		if after, reason := p.RecordedStop(); after == stage {
+			return fmt.Errorf("%w%s", agent.ErrBudgetExceeded, strings.TrimPrefix(reason, agent.ErrBudgetExceeded.Error()))
+		}
+	}
+	return d.overBudget()
+}
+
+// capped ends a run that reached its spending cap by the end of the stage
+// after, before the phase named by next: what it gathered is delivered, marked incomplete, and a run
 // that gathered nothing fails with the cap as its reason, its checkpoint
 // kept for a resume. ok is false while the run is under its caps.
-func (d *Driver) capped(ctx context.Context, plan *Plan, findings []agent.Finding, next string) (*agent.ResearchResult, bool, error) {
-	err := d.overBudget()
+func (d *Driver) capped(ctx context.Context, plan *Plan, findings []agent.Finding, after, next string) (*agent.ResearchResult, bool, error) {
+	err := d.capReached(after)
 	if err == nil {
 		return nil, false, nil
+	}
+	if r, ok := d.Agent.(interface{ SetStopped(after, reason string) }); ok {
+		r.SetStopped(after, err.Error())
 	}
 	if len(findings) == 0 {
 		return nil, true, err
@@ -128,11 +149,11 @@ func (d *Driver) capped(ctx context.Context, plan *Plan, findings []agent.Findin
 // halted ends a run where it stands, before the phase named by next: a
 // cancelled one with its context's error, one at its spending cap as
 // capped does. stop is false for a run that goes on.
-func (d *Driver) halted(ctx context.Context, plan *Plan, findings []agent.Finding, next string) (*agent.ResearchResult, bool, error) {
+func (d *Driver) halted(ctx context.Context, plan *Plan, findings []agent.Finding, after, next string) (*agent.ResearchResult, bool, error) {
 	if ctx.Err() != nil {
 		return nil, true, ctx.Err()
 	}
-	return d.capped(ctx, plan, findings, next)
+	return d.capped(ctx, plan, findings, after, next)
 }
 
 // afterResearch ends a run whose research leaves nothing to go on: halted
@@ -140,7 +161,7 @@ func (d *Driver) halted(ctx context.Context, plan *Plan, findings []agent.Findin
 // saying so), every search refused (three model calls would only write a
 // report about nothing), or too little evidence.
 func (d *Driver) afterResearch(ctx context.Context, plan *Plan, findings []agent.Finding) (*agent.ResearchResult, bool, error) {
-	if res, stop, err := d.halted(ctx, plan, findings, nextPhase(plan)); stop {
+	if res, stop, err := d.halted(ctx, plan, findings, researchStage, nextPhase(plan)); stop {
 		return res, true, err
 	}
 	if err := d.searchFailure(findings); err != nil {

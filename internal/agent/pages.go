@@ -281,8 +281,9 @@ func (a *impl) NoteSignals(signals []SourceSignal) { a.noteRefused(signals) }
 
 // ReplaceUnread asks the model, in one call, for pages that carry the
 // evidence of the unread ones and can be read, and reads them. Only pages
-// that load are worth anything here: the unread pages are already kept on
-// the model's word, so a replacement that fails adds nothing. A suggestion
+// that load are evidence: the unread pages are already kept on the model's
+// word. One that fails is returned as dropped, for the run to say how its
+// read ended: discarded, two refusals by one site left no trace. A suggestion
 // on a site that refused is still fetched: a publisher that walls an
 // article can serve its abstract, so the site is a hint to the model, never
 // a filter.
@@ -303,11 +304,7 @@ func (a *impl) ReplaceUnread(ctx context.Context, query string, unread []SourceS
 	if len(named) == 0 {
 		return nil, nil
 	}
-	det := searchDetail(query, reader.Read(ctx, query, namedResults(named)))
-	if !det.Usable() {
-		return nil, nil
-	}
-	return det, nil
+	return searchDetail(query, reader.Read(ctx, query, namedResults(named))), nil
 }
 
 // replacePrompt is query with the pages that could not be read, and why.

@@ -58,7 +58,7 @@ func teeLive(cmd *cobra.Command) *liveTee {
 	jsonl, _ := flags.GetBool("jsonl")
 	clarifyOnly, _ := flags.GetBool("clarify-only")
 	planOnly, _ := flags.GetBool("plan-only")
-	if !jsonl || clarifyOnly || planOnly || flags.Changed("refine") || flags.Changed("replay") || servedRun(cmd) && !isWatchable(cmd) {
+	if !jsonl || clarifyOnly || planOnly || flags.Changed("refine") || replayFlag(cmd) != "" || servedRun(cmd) && !isWatchable(cmd) {
 		return nil
 	}
 	t := &liveTee{Writer: cmd.OutOrStdout(), dir: liveDir}

@@ -327,7 +327,7 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 	}
 	read(row, domain)
 	if len(det.Findings) == 0 {
-		d.emit(Event{Type: Verify, URL: link, Domain: domain, Status: "dropped", Code: sig.Code, SubID: id, Line: verifyLabel(sig)})
+		d.emit(Event{Type: Verify, URL: link, Domain: domain, Status: "dropped", Code: sig.Code, FetchCode: sig.FetchCode, SubID: id, Line: verifyLabel(sig)})
 		done("no sources found")
 		return nil, 0
 	}
@@ -337,9 +337,9 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 		f.Status = sig.Status // a paper known by its abstract alone
 	}
 	d.noteEvidence(sub, []agent.Finding{f})
-	d.emit(Event{Type: Verify, URL: row, Domain: domain, Status: f.Status, Coverage: coverageOf(f.Paper), SubID: id,
+	d.emit(Event{Type: Verify, URL: row, Domain: domain, Status: f.Status, FetchCode: sig.FetchCode, Coverage: coverageOf(f.Paper), SubID: id,
 		Line: readLabel(agent.SourceSignal{Domain: domain, Status: f.Status}, f)})
-	if !d.claimLinked(link, f) {
+	if !d.claimLinked(id, link, f) {
 		d.markRefound(id)
 		d.emit(Event{Type: Verify, URL: f.URL, Domain: tools.DomainOf(f.URL), Status: "duplicate", SubID: id,
 			Line: "= " + tools.DomainOf(f.URL) + " already cited"})
@@ -354,12 +354,12 @@ func (d *Driver) runLinkRead(ctx context.Context, sub agent.SubTopic, link strin
 	return []agent.Finding{f}, 1
 }
 
-// claimLinked claims the page read from link, whose text is f's, and
+// claimLinked claims for topic the page read from link, whose text is f's, and
 // reports whether it is a new source. A redirected read makes the two URLs
 // one source, as a revisit's does.
-func (d *Driver) claimLinked(link string, f agent.Finding) bool {
+func (d *Driver) claimLinked(topic, link string, f agent.Finding) bool {
 	at := f.URL
-	fresh := d.claimSource(at, paperKeys(f)...)
+	fresh := d.claimFor(topic, at, paperKeys(f)...)
 	if f.Status == "ok" {
 		d.noteInFull(at, paperKeys(f)...)
 	}
@@ -367,7 +367,7 @@ func (d *Driver) claimLinked(link string, f agent.Finding) bool {
 		return fresh
 	}
 	// The run may cite link already, as a search's snippet.
-	fresh = d.claimSource(link) && fresh
+	fresh = d.claimFor(topic, link) && fresh
 	// The alias first: once link is noted, a search may skip it and record
 	// its query under link's key, which only the alias leads to the page.
 	d.aliasURL(link, at)

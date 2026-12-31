@@ -36,7 +36,7 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `topics` | per-topic findings with their own confidence |
 | `revisits` | how each page chosen with `--revisit` went, below. Absent for a run that chose none |
 | `stages` | what each stage took and cost, below. Absent from older runs |
-| `sub_agent_notes`, `timeline` | how the run went; rarely needed for an answer |
+| `sub_agent_notes`, `timeline` | how the run went; rarely needed for an answer. A `verify` entry is one page read: `status` (`ok`, `degraded`, `dropped`…) and, when it failed, `code` (`403`, `empty`, `challenge`…), and `fetch`, how the read went when `status` says what became of the page (`offtopic`, `unused`), and `fetch_code`, why the page itself failed when a paper is cited there by its abstract or snippet; absent from older runs |
 
 ## `images`
 

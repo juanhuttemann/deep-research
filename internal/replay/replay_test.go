@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -899,5 +900,71 @@ func TestRecordedLinkedReadsReplayAndResume(t *testing.T) {
 	}
 	if fresh.reads != 0 {
 		t.Errorf("read live %d times", fresh.reads)
+	}
+}
+
+// paging answers each search with the next page of its results, as a search
+// does that skips the pages the run has already read.
+type paging struct {
+	live
+	n int
+}
+
+func (p *paging) page() *agent.ResearchDetail {
+	p.n++
+	return &agent.ResearchDetail{Findings: []agent.Finding{{URL: fmt.Sprintf("https://lamps.example/%d", p.n), Content: "text"}}}
+}
+
+func (p *paging) ResearchDetail(context.Context, string, []string) (*agent.ResearchDetail, error) {
+	return p.page(), nil
+}
+
+func (p *paging) ReplaceUnread(context.Context, string, []agent.SourceSignal) (*agent.ResearchDetail, error) {
+	return p.page(), nil
+}
+
+// Two sub-topics that sent one query read different pages of it. The second
+// one's were dropped from the trace, and a replay gave both the first's.
+func TestOneQueryOfTwoTopicsKeepsBothResults(t *testing.T) {
+	unread := []agent.SourceSignal{{URL: "https://lamps.example/shut"}}
+	ask := func(a agent.Assistant, topic string) (urls []string) {
+		t.Helper()
+		ctx := agent.WithTopic(context.Background(), topic)
+		det, err := a.ResearchDetail(ctx, "aurora lamp", []string{"lamp"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep, err := a.(agent.Replacer).ReplaceUnread(ctx, "aurora lamp", unread)
+		if err != nil || rep == nil {
+			t.Fatalf("replacement %v, %v", rep, err)
+		}
+		return []string{det.Findings[0].URL, rep.Findings[0].URL}
+	}
+	rec := Record(&paging{}, "q", "quick", 1)
+	rec.SetPlan([]agent.SubTopic{{ID: "1", Name: "a"}, {ID: "2", Name: "b"}}, PlanSettings{Mode: "quick"})
+	want := map[string][]string{"1": ask(rec, "1"), "2": ask(rec, "2")}
+	path := filepath.Join(t.TempDir(), "t.json")
+	if err := rec.Write(path); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, a := range map[string]agent.Assistant{"replay": Play(&live{}, tr), "resume": Resume(&live{}, tr)} {
+		// The second first: which pages a topic gets is not a matter of order.
+		for _, topic := range []string{"2", "1"} {
+			if got := ask(a, topic); !slices.Equal(got, want[topic]) {
+				t.Errorf("%s of topic %s = %v, want %v", name, topic, got, want[topic])
+			}
+		}
+	}
+	// A resumed run is served these again, and must not record them twice.
+	again := Record(Resume(&live{}, tr), "q", "quick", 1)
+	again.Seed(tr)
+	ask(again, "1")
+	ask(again, "2")
+	if n := len(again.trace.Searches); n != 4 {
+		t.Errorf("the resumed trace holds %d searches, want 4", n)
 	}
 }

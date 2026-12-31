@@ -587,6 +587,9 @@ func failureKind(err error) string {
 // fallback engine at all, every one still resting from a refusal. More queries now fail the same
 // way until a rest ends, so a caller has no reason to send them.
 func SearchResting(err error) bool {
+	if r := recorded(err); r != nil {
+		return r.Resting
+	}
 	if ce, ok := errors.AsType[*chainError](err); ok {
 		return ce.allResting()
 	}
@@ -610,6 +613,9 @@ const SearchFix = "run SearXNG in Docker: drsh setup search sets it up and print
 // in the reader's setup, but the sign that the public pool will not serve
 // this run and a search of their own would.
 func PublicSearchRefused(err error) bool {
+	if r := recorded(err); r != nil {
+		return r.PublicRefused
+	}
 	if fs := EngineFailures(err); fs != nil {
 		return slices.ContainsFunc(fs, func(f EngineFailure) bool { return PublicSearchRefused(f.Err) })
 	}
@@ -665,6 +671,9 @@ func notFoundSearXNG(err error) bool {
 // EngineFix is the next step after a failed search that the engine in use has
 // one of its own for, or "". Doctor and a stopped run both give it.
 func EngineFix(err error) string {
+	if r := recorded(err); r != nil {
+		return r.Fix
+	}
 	if errors.Is(err, errNotSearXNG) || notFoundSearXNG(err) {
 		return "check that searxng_url (SEARXNG_URL) is a SearXNG's address and that its page searches"
 	}
@@ -1192,6 +1201,9 @@ func (e *unreachableError) Unwrap() error { return e.err }
 // failure to reach one. The hint that follows a failed run depends on it: SEARXNG_URL is no help when the
 // service nothing answered at was Exa.
 func UnreachableService(err error) string {
+	if r := recorded(err); r != nil {
+		return r.Unreachable
+	}
 	if ue, ok := errors.AsType[*unreachableError](err); ok {
 		return cmp.Or(ue.service, "SearXNG")
 	}
@@ -1201,6 +1213,9 @@ func UnreachableService(err error) string {
 // SearchStatus names how a search failed, for the run's events: a limiter or
 // a challenge is a state to report, not an info line.
 func SearchStatus(err error) string {
+	if r := recorded(err); r != nil {
+		return r.Status
+	}
 	if err == nil {
 		return ""
 	}

@@ -504,7 +504,11 @@ func TestDirectPDFDomainScopeHoldsRedirects(t *testing.T) {
 	if n := hits["unlisted.example"].Load(); n != 0 {
 		t.Errorf("CheckDomains requested unlisted host %d times", n)
 	}
-	checkTools.Engine = &recordingEngine{results: []SearchResult{{URL: "http://listed.example/in"}}}
+	checkTools = &SearchTools{
+		Engine:            &recordingEngine{results: []SearchResult{{URL: "http://listed.example/in"}}},
+		Scraper:           checkTools.Scraper,
+		ScrapeParallelism: 1,
+	}
 	if got := checkTools.CheckDomains(context.Background(), []string{"listed.example"}); got[0].Status != DomainOK {
 		t.Errorf("CheckDomains failed on an in-list PDF redirect: %+v", got[0])
 	}

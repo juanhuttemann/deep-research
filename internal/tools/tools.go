@@ -433,6 +433,9 @@ type SearchTools struct {
 	// queries go to no public index unless the run asks for papers outright.
 	OwnEngine bool
 
+	// queries are the engine's answers to this run's searches (engineSearch).
+	queries queryCache
+
 	// env is Options.Env, for the readers made on first use.
 	env *Env
 
@@ -786,6 +789,9 @@ type SourceSignal struct {
 	// retrieved at all).
 	Status string `json:"status"`
 	Code   string `json:"code,omitempty"`
+	// FetchCode is why the read of URL itself failed, where Code can be about
+	// another copy of the paper cited there; "" otherwise.
+	FetchCode string `json:"fetch_code,omitempty"`
 }
 
 // SearchFinding is a verified finding from web search + scraping.
@@ -971,6 +977,7 @@ func (s *SearchTools) Search(ctx context.Context, query string, terms []string) 
 	if len(searchResults) > 0 && len(candidates) == 0 && len(known) == 0 && len(offTopic) > 0 {
 		// Nothing a page could answer from: an instance that does this was
 		// seen answering every query with results for its first word alone.
+		s.queries.forget(query, s.Domains)
 		if r, ok := engine.(offTopicRester); ok {
 			r.restOffTopic(searchResults[0].instance)
 		}

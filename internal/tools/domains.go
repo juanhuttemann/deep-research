@@ -405,6 +405,8 @@ func (s *SearchTools) checkDomain(ctx context.Context, domain string) DomainChec
 	if shouldRetryProbe(on, err) {
 		select {
 		case <-time.After(probeRetryWait):
+			// The engine is asked again, not the first probe's kept answer.
+			s.queries.forget(domain, []string{domain})
 			on, engine, err = s.retryProbe(ctx, domain, err)
 		case <-ctx.Done():
 			err = ctx.Err()

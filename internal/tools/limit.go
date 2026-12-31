@@ -31,8 +31,8 @@ func WithSearchObserver(ctx context.Context, o SearchObserver) context.Context {
 	return context.WithValue(ctx, observerKey{}, o)
 }
 
-// engineSearch is every query to the engine, behind the run's search limit.
-// Only the engine's own HTTP 429 lowers it, applied where each response
+// askEngine is a query the engine is sent (see engineSearch), behind the run's
+// search limit. Only the engine's own HTTP 429 lowers it, applied where each response
 // arrives (sawResponse): the query's final error can be a cached refusal from a
 // resting pool member this query never asked, or hide a fresh 429 behind an
 // HTML fallback or another instance that answered. A site refusing a page
@@ -41,7 +41,7 @@ func WithSearchObserver(ctx context.Context, o SearchObserver) context.Context {
 //
 // With a fallback, each engine it is asked of is one such query. The engine
 // returned is the one that answered, or the last that failed.
-func (s *SearchTools) engineSearch(ctx context.Context, query string, domains []string) ([]SearchResult, Searcher, error) {
+func (s *SearchTools) askEngine(ctx context.Context, query string, domains []string) ([]SearchResult, Searcher, error) {
 	if s.chain != nil {
 		return s.chainSearch(ctx, query, domains)
 	}
@@ -241,7 +241,7 @@ func (r *refusals) result() (n int, slot *limit.Slot, queued time.Duration, last
 	return r.n, r.slot, r.queued, r.last, r.answered, r.sent, r.carried
 }
 
-// admitRequest is called before each request engineSearch's query sends to
+// admitRequest is called before each request askEngine's query sends to
 // the engine. The first goes under the slot the query was admitted with;
 // each later one gives that slot back and waits for a new one, under the
 // limit and after any pause as they stand now. A slot a 429 overtook before
@@ -313,7 +313,7 @@ func admitRequest(ctx context.Context) error {
 		r.slot = slot
 		if slot == nil {
 			// Given up while queued: the wait was real, and the query's
-			// observation (engineSearch) carries it.
+			// observation (askEngine) carries it.
 			r.queued += time.Since(began)
 			r.mu.Unlock()
 			return err
@@ -368,7 +368,7 @@ func dispatch(ctx context.Context, send func() bool) (bool, error) {
 	return send(), nil
 }
 
-// sawResponse records resp, the answer to a request of a query engineSearch
+// sawResponse records resp, the answer to a request of a query askEngine
 // sent, as the outcome of the slot that carried it. A 429 is counted and
 // applied to the search limit at once. A 2xx is a failure until its body is
 // read as an answer (readAnswer): credited on its headers, a 200 whose body

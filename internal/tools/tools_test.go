@@ -546,7 +546,7 @@ func TestSearchLogGoesToTheContextsLogger(t *testing.T) {
 	if len(shared) != 0 {
 		t.Errorf("shared logger got %q, want nothing", shared)
 	}
-	if _, err := st.Search(context.Background(), "test query", nil); err != nil {
+	if _, err := st.Search(context.Background(), "another test query", nil); err != nil {
 		t.Fatalf("Search() error: %v", err)
 	}
 	if len(shared) != 1 {

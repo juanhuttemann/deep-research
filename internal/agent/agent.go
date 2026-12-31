@@ -709,7 +709,8 @@ type ResearchDetail struct {
 	// SearchErr is the search's failure when these are the URLs the model
 	// suggested instead. They are returned even when none loaded, since each was
 	// announced as it began and the run settles it; the run counts the
-	// search as failed then. Not recorded: a replay has no search to fail.
+	// search as failed then. A trace records it beside the result
+	// (replay.Search.Failure).
 	SearchErr error `json:"-"`
 	// SearchStatus is how that search failed (tools.SearchStatus). It is
 	// recorded: a resumed run's digest counts the failure too.
@@ -748,6 +749,13 @@ type SourceScoper interface {
 
 // SourceSignal is the quality/availability outcome of fetching a single URL.
 type SourceSignal = tools.SourceSignal
+
+// SearchFailure is a failed search as a trace records it.
+type SearchFailure = tools.SearchFailure
+
+// DescribeFailure is a search's error for a trace, nil for none.
+func DescribeFailure(err error) *SearchFailure { return tools.DescribeFailure(err) }
+
 type ResearchResult struct {
 	Images   *ImageSelection `json:"images,omitempty"`
 	Question string          `json:"question"`
@@ -2698,6 +2706,9 @@ func WithPart(ctx context.Context, part string) context.Context {
 	return context.WithValue(ctx, partKey{}, part)
 }
 
+// PartName is the part of a phase ctx's call is (WithPart), "" for none.
+func PartName(ctx context.Context) string { return partOf(ctx) }
+
 func partOf(ctx context.Context) string {
 	part, _ := ctx.Value(partKey{}).(string)
 	return part
@@ -3119,6 +3130,20 @@ type FollowUpQuery struct {
 	// Claims are the IDs of the claims a conflict round's search is to
 	// settle; a follow-up, chosen before there are claims, has none.
 	Claims []string `json:"claims,omitempty"`
+}
+
+type topicKey struct{}
+
+// WithTopic marks a call as made for the sub-topic whose ID is id, so that a
+// trace tells apart two sub-topics that send one query and read other pages.
+func WithTopic(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, topicKey{}, id)
+}
+
+// TopicID is the ID WithTopic gave ctx, "" for none.
+func TopicID(ctx context.Context) string {
+	id, _ := ctx.Value(topicKey{}).(string)
+	return id
 }
 
 type conflictsKey struct{}

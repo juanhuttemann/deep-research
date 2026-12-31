@@ -41,7 +41,7 @@ func kbCmd() *cobra.Command {
 		Use:   "kb",
 		Short: "the knowledge base of your saved research: search and list it offline",
 		Long: "Search the pages and citations saved runs kept, show one with the fact-check's quotes and verdicts,\n" +
-			"check whether a question was researched before, and list the runs themselves.\n" +
+			"check whether a question was researched before, list the runs themselves, and name the sites they failed to read.\n" +
 			"Reads the reports directory and its immediate subdirectories; needs no key, search engine or network.",
 	}
 	cmd.PersistentFlags().String("reports", "reports", "directory the runs were saved to")
@@ -88,7 +88,7 @@ func kbCmd() *cobra.Command {
 	list.Flags().Bool("blocked", false, "only runs with conclusions or recommendations the fact-check did not approve")
 	list.Flags().String("since", "", "only runs dated at or after: YYYY-MM-DD (local time) | RFC 3339 time | age such as 24h or 7d")
 	list.Flags().String("until", "", "only runs dated at or before, in the same forms; a date includes that whole day")
-	cmd.AddCommand(search, show, check, list)
+	cmd.AddCommand(search, show, check, list, kbDomainsCmd())
 	return cmd
 }
 

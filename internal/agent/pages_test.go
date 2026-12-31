@@ -331,15 +331,22 @@ func TestUnreadPagesAreReplacedFromOtherSites(t *testing.T) {
 	}
 }
 
-// A replacement with nothing that loads is nothing, not an empty result.
-func TestReplacementWithNothingReadableIsNil(t *testing.T) {
+// Replacements that all fail say how each read ended. They were discarded, and
+// a site that refused two of them had no failure on record.
+func TestReplacementWithNothingReadableKeepsTheFailures(t *testing.T) {
 	a := &impl{
 		reader: &tools.SearchTools{Scraper: namedPageReader(t, nil), MaxURLsPerQuery: 3},
-		search: namingModel(nil, "http://walled.example/again"),
+		search: namingModel(nil, "http://walled.example/walled/again", "http://walled.example/walled/more"),
 	}
 	unread := []SourceSignal{{URL: "http://walled.example/walled/x", Domain: "walled.example", Status: "unverified", Code: "403"}}
-	if rep, err := a.ReplaceUnread(context.Background(), "q", unread); rep != nil || err != nil {
-		t.Errorf("rep=%+v err=%v, want nil", rep, err)
+	rep, err := a.ReplaceUnread(context.Background(), "q", unread)
+	if err != nil || rep == nil || len(rep.Signals) != 2 || rep.Usable() {
+		t.Fatalf("rep=%+v err=%v, want two failed reads and no evidence", rep, err)
+	}
+	for _, s := range rep.Signals {
+		if s.Status != "dropped" || s.Code != "403" {
+			t.Errorf("signal = %+v, want dropped with 403", s)
+		}
 	}
 }
 

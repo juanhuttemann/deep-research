@@ -112,7 +112,7 @@ func TestCapReachedDeliversWhatTheRunGathered(t *testing.T) {
 // with the cap as its reason, which keeps the checkpoint for a resume.
 func TestCapReachedWithNothingGatheredFails(t *testing.T) {
 	a := &spender{fakeAssistant: &fakeAssistant{}, spent: agent.Spending{Tokens: 5000, Budget: agent.Budget{MaxTokens: 1000}}}
-	res, stop, err := NewDriver(a, &MultiSink{}, nil, 1).capped(context.Background(), newTestPlan("quick", nil), nil, "the analysis")
+	res, stop, err := NewDriver(a, &MultiSink{}, nil, 1).capped(context.Background(), newTestPlan("quick", nil), nil, researchStage, "the analysis")
 	if !stop || res != nil || !errors.Is(err, agent.ErrBudgetExceeded) {
 		t.Errorf("capped = %v, %v, %v; want a stop with ErrBudgetExceeded", res, stop, err)
 	}

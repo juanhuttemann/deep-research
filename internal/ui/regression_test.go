@@ -10090,3 +10090,25 @@ func TestReportCitesOnlyTheRunsSources(t *testing.T) {
 		t.Errorf("repairs = %+v, want 3", sum.Repairs)
 	}
 }
+
+// replayedReplacements is a replacingAssistant whose replacements a trace
+// recorded.
+type replayedReplacements struct{ *replacingAssistant }
+
+func (replayedReplacements) Replaying() bool { return true }
+
+// Whether the run asked for replacements hung on what other sub-agents had
+// cited by then, so a replay in another order went without recorded pages.
+func TestReplayTakesTheRecordedReplacements(t *testing.T) {
+	read, walled := "https://open.example/page", "https://walled.example/paper"
+	det := &agent.ResearchDetail{Findings: []agent.Finding{{URL: read}, {URL: walled}}, Signals: []agent.SourceSignal{
+		{URL: read, Status: "ok"}, {URL: walled, Status: "unverified", Code: "403"}}}
+	r := &replacingAssistant{fakeAssistant: &fakeAssistant{}, replacements: &agent.ResearchDetail{
+		Findings: []agent.Finding{{URL: "https://copies.example/paper"}}, Signals: []agent.SourceSignal{{URL: "https://copies.example/paper", Status: "ok"}}}}
+	if got := NewDriver(r, nil, nil, 1).replaceUnread(t.Context(), "q", det, "1", 1); len(got.Findings) != 2 {
+		t.Errorf("a live run with a full budget has %d pages, want its own 2", len(got.Findings))
+	}
+	if got := NewDriver(replayedReplacements{r}, nil, nil, 1).replaceUnread(t.Context(), "q", det, "1", 1); len(got.Findings) != 3 {
+		t.Errorf("the replay has %d pages, want the recorded replacement too", len(got.Findings))
+	}
+}

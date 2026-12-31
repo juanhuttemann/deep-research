@@ -228,6 +228,8 @@ func (d *Driver) conflictSkip(ctx context.Context) string {
 		// Its evidence does not change: a search the recorded run never made
 		// has no result to serve.
 		return "the replayed run made no search for them"
+	case d.replaying():
+		return "" // the recorded run did not skip it
 	case d.searchNeedsSetting():
 		return "search has a setting to fix (drsh doctor checks it)"
 	case d.isSearchDown():

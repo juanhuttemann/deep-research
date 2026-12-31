@@ -800,6 +800,9 @@ func (s *SearchTools) citePaper(ctx context.Context, r SearchResult, got paperRe
 	signal := SourceSignal{URL: at, Domain: DomainOf(at), Status: status}
 	if status != "ok" {
 		signal.Code = got.why(paper.Coverage)
+		if got.own.URL == at {
+			signal.FetchCode = got.own.Code
+		}
 	}
 	return out, signal
 }

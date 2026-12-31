@@ -436,6 +436,27 @@ func (d *Driver) claimSource(url string, names ...string) bool {
 	return fresh
 }
 
+// claimFor is claimSource for the sub-agent of topic. Parallel sub-agents that
+// find one page race for it, and the one that gets it spends its budget where
+// the other goes on to its next query. A replay's race can end the other way,
+// so it takes the recorded run's outcome where the trace has one.
+func (d *Driver) claimFor(topic, url string, names ...string) bool {
+	fresh := d.claimSource(url, names...)
+	if p, ok := d.Agent.(interface {
+		RecordedClaim(topic, url string) (fresh, ok bool)
+	}); ok {
+		if was, known := p.RecordedClaim(topic, url); known {
+			fresh = was
+		}
+	}
+	if r, ok := d.Agent.(interface {
+		NoteClaim(topic, url string, fresh bool)
+	}); ok {
+		r.NoteClaim(topic, url, fresh)
+	}
+	return fresh
+}
+
 // noteInFull records a page read in full, for haveInFull, and a paper's under
 // its other names too.
 func (d *Driver) noteInFull(url string, names ...string) {
@@ -588,7 +609,7 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 	if err != nil {
 		return nil, err
 	}
-	findings, uncovered := d.research(d.stage(ctx, "Research"), afterRevisits(plan, len(revisited)), revisited...)
+	findings, uncovered := d.research(d.stage(ctx, researchStage), afterRevisits(plan, len(revisited)), revisited...)
 	if res, stop, err := d.afterResearch(ctx, plan, findings); stop {
 		return res, err
 	}
@@ -596,7 +617,7 @@ func (d *Driver) run(ctx context.Context, plan *Plan) (*agent.ResearchResult, er
 		return d.answer(ctx, plan, findings)
 	}
 	findings, uncovered = d.followUp(ctx, plan, findings, uncovered)
-	if res, stop, err := d.halted(ctx, plan, findings, "the analysis"); stop {
+	if res, stop, err := d.halted(ctx, plan, findings, followUpsStage, "the analysis"); stop {
 		return res, err
 	}
 
@@ -1646,7 +1667,9 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 	}
 	defer done()
 	links := d.candidateLinks(plan, findings, uncovered)
-	allowSearch := !d.isSearchDown()
+	// A replay's round is the recorded one, whose searches are served: that its
+	// sub-agents run in another order can leave a refused search last.
+	allowSearch := d.replaying() || !d.isSearchDown()
 	if !allowSearch && len(links) == 0 {
 		// Every query of the round would be refused too, so the call that
 		// chooses them would be spent for nothing.
@@ -1657,7 +1680,7 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 		d.emit(Event{Type: Info, Phase: "Research", Detail: "open questions not followed up: " + why})
 		return findings, uncovered
 	}
-	ctx = d.stage(ctx, "Follow-ups")
+	ctx = d.stage(ctx, followUpsStage)
 	d.emit(Event{Type: Phase, Phase: "Research", Detail: "Finding what the evidence leaves open"})
 	qs, err := d.Agent.FollowUps(ctx, plannedEvidencePrompt(plan, findings, uncovered)+d.digest(ctx, nil)+linksPrompt(links, allowSearch))
 	if err != nil {
@@ -1756,7 +1779,7 @@ func (d *Driver) runSubAgent(ctx context.Context, question string, sub agent.Sub
 	duplicates, offTopic := 0, 0
 	d.emit(Event{Type: SubAgent, SubID: id, SubName: sub.Name, SubState: "running", Line: "starting"})
 
-	sctx, read := d.announceReads(conflictContext(ctx, id), id)
+	sctx, read := d.announceReads(conflictContext(agent.WithTopic(ctx, id), id), id)
 	// Tag the sub-agent's context with its topic name and bind a topic-scoped
 	// thinking callback so streamed URL-suggestion reasoning carries both the
 	// stable SubID (keeping same-name topics apart) and the topic name in Part.
@@ -1870,14 +1893,14 @@ func (d *Driver) collectFindings(c collectParams, kept int) (found []agent.Findi
 			zeroOverlap++
 			continue
 		}
-		d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain, Status: signal.Status, Code: signal.Code, Coverage: coverageOf(f.Paper), SubID: id, Line: readLabel(signal, f)})
+		d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain, Status: signal.Status, Code: signal.Code, FetchCode: signal.FetchCode, Coverage: coverageOf(f.Paper), SubID: id, Line: readLabel(signal, f)})
 		if signal.Status == "dropped" {
 			continue
 		}
 		if f.Status == "ok" {
 			d.noteInFull(f.URL, paperKeys(f)...)
 		}
-		if !d.claimSource(f.URL, paperKeys(f)...) {
+		if !d.claimFor(id, f.URL, paperKeys(f)...) {
 			duplicates++
 			d.emit(Event{Type: Verify, URL: f.URL, Domain: signal.Domain,
 				Status: "duplicate", SubID: id, Line: "= " + signal.Domain + " already cited"})
@@ -1908,8 +1931,15 @@ func (d *Driver) rejectInstantOverlap(id string, f agent.Finding, signal agent.S
 	if !instant || signal.Status == "dropped" || tools.TermOverlap(f.Content, terms) > 0 {
 		return false
 	}
+	// The page was fetched before it was judged, unlike a search result that
+	// was off-topic: its site is not to lose the read. A paper's abstract is no
+	// read of the page.
+	fetch := signal.Status
+	if c := coverageOf(f.Paper); c == tools.CoverageAbstract || c == tools.CoverageInaccessible {
+		fetch = ""
+	}
 	d.emit(Event{
-		Type: Verify, URL: f.URL, Domain: signal.Domain, Status: "offtopic", Code: signal.Code,
+		Type: Verify, URL: f.URL, Domain: signal.Domain, Status: "offtopic", Code: signal.Code, Fetch: fetch, FetchCode: signal.FetchCode,
 		SubID: id, Line: signal.Domain + " — off-topic (no overlap)",
 	})
 	return true
@@ -1942,7 +1972,7 @@ func (d *Driver) announceReads(ctx context.Context, id string) (_ context.Contex
 	// A paper is tried at one address after another, and its finding names
 	// the last: the ones before it would spin for good.
 	ctx = tools.WithFetchFailed(ctx, func(s agent.SourceSignal) {
-		d.emit(Event{Type: Verify, URL: s.URL, Domain: s.Domain, Status: s.Status, Code: s.Code, SubID: id, Line: verifyLabel(s)})
+		d.emit(Event{Type: Verify, URL: s.URL, Domain: s.Domain, Status: s.Status, Code: s.Code, FetchCode: s.FetchCode, SubID: id, Line: verifyLabel(s)})
 	})
 	return ctx, func(url, domain string) {
 		if _, ok := announced.Load(url); !ok {
@@ -2060,7 +2090,7 @@ func (d *Driver) settleTried(det *agent.ResearchDetail, id string) {
 		return
 	}
 	for _, s := range det.Signals {
-		d.emit(Event{Type: Verify, URL: s.URL, Domain: s.Domain, Status: s.Status, Code: s.Code, SubID: id, Line: verifyLabel(s)})
+		d.emit(Event{Type: Verify, URL: s.URL, Domain: s.Domain, Status: s.Status, Code: s.Code, FetchCode: s.FetchCode, SubID: id, Line: verifyLabel(s)})
 	}
 }
 

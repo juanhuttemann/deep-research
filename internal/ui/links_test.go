@@ -203,6 +203,20 @@ func TestFollowUpReadsLinksWhenSearchIsDown(t *testing.T) {
 	}
 }
 
+// A replay's sub-agents finish in another order, so the recorded run's refused
+// search can be its last, and stopped it short of the recorded round.
+func TestReplayRunsTheRecordedFollowUpsAfterARefusedSearch(t *testing.T) {
+	l, plan := hubRun([]agent.FollowUpQuery{{Name: "Row limit", Query: "widgetdb row limit"}})
+	sink := &MultiSink{}
+	d := NewDriver(&replayLinkReader{linkReader: l}, sink, nil, 1)
+	d.searchDown = true
+	initial := l.findings[subQueries(plan.Question, plan.SubTopics[0])[0]]
+	d.followUp(context.Background(), plan, initial, nil)
+	if !slices.ContainsFunc(sink.TimelineSnapshot(), func(e Event) bool { return e.Type == Search && e.Query == "widgetdb row limit" }) {
+		t.Error("the recorded follow-up was not searched")
+	}
+}
+
 // A linked page that redirects to one the run holds as a snippet is one
 // source, read now.
 func TestRedirectedLinkReadIsOneSource(t *testing.T) {

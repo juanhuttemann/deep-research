@@ -32,7 +32,13 @@ func (d *Driver) replaceUnread(ctx context.Context, query string, det *agent.Res
 	}
 	det = mergeReplacements(det, &agent.ResearchDetail{})
 	r, ok := d.Agent.(agent.Replacer)
-	if !ok || d.readNew(det) >= room {
+	if !ok {
+		return det
+	}
+	// What the run cites so far depends on which sub-agents are ahead, so a
+	// replay asks its trace instead whether the recorded run looked for others.
+	replaying := d.replaying()
+	if !replaying && d.readNew(det) >= room {
 		return det
 	}
 	unread := unreadSignals(det)
@@ -48,8 +54,16 @@ func (d *Driver) replaceUnread(ctx context.Context, query string, det *agent.Res
 		}
 		ctx = tools.WithFetchLimit(ctx, left)
 	}
-	d.emit(Event{Type: Info, SubID: id, Detail: fmt.Sprintf("%d %s could not be read; asking for others", len(unread), pagesNoun(len(unread)))})
+	say := func() {
+		d.emit(Event{Type: Info, SubID: id, Detail: fmt.Sprintf("%d %s could not be read; asking for others", len(unread), pagesNoun(len(unread)))})
+	}
+	if !replaying {
+		say()
+	}
 	rep, err := r.ReplaceUnread(ctx, query, unread)
+	if replaying && (rep != nil || err != nil) {
+		say()
+	}
 	if err != nil || rep == nil {
 		return det
 	}
@@ -139,6 +153,9 @@ func pagesNoun(n int) string {
 	return "pages"
 }
 
+// spareNote ends the line of a page read past the sub-agent's budget.
+const spareNote = " · not used: budget full"
+
 // settleSpare reports how each of det's pages from the from-th on went: the
 // search returned them past the sub-agent's budget, so none is cited. Their
 // reads were left spinning and then removed when the topic ended, so a page
@@ -159,10 +176,10 @@ func (d *Driver) settleSpare(det *agent.ResearchDetail, from int, id string, rea
 		if s.Status != "unverified" || s.Code != "" {
 			read(f.URL, s.Domain)
 		}
-		line := readLabel(s, f)
+		line, fetch := readLabel(s, f), ""
 		if s.Status != "dropped" {
-			s.Status, line = "unused", line+" · not used: budget full"
+			fetch, s.Status, line = s.Status, "unused", line+spareNote
 		}
-		d.emit(Event{Type: Verify, URL: f.URL, Domain: s.Domain, Status: s.Status, Code: s.Code, SubID: id, Line: line})
+		d.emit(Event{Type: Verify, URL: f.URL, Domain: s.Domain, Status: s.Status, Code: s.Code, Fetch: fetch, FetchCode: s.FetchCode, SubID: id, Line: line})
 	}
 }

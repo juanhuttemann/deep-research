@@ -32,9 +32,12 @@ type Trace struct {
 	// Mode and Sources are the run's depth tier and per-sub-agent source
 	// budget: a replay at another budget would cut the recorded results
 	// differently and no longer see the same evidence.
-	Mode    string           `json:"mode"`
-	Sources int              `json:"sources,omitempty"`
-	Model   string           `json:"model,omitempty"`
+	Mode    string `json:"mode"`
+	Sources int    `json:"sources,omitempty"`
+	Model   string `json:"model,omitempty"`
+	// Offline holds what an offline replay (Offline) needs beside the phases'
+	// answers, nil in a trace from before it was recorded.
+	Offline *OfflineInfo     `json:"offline,omitempty"`
 	Plan    []agent.SubTopic `json:"plan"`
 	// NoFollowUps is the plan's: a resumed run that skipped the round would
 	// otherwise ask for one the run it continues never made.
@@ -64,6 +67,9 @@ type Trace struct {
 	Questions      []agent.Question      `json:"questions,omitempty"`
 	Clarifications []agent.Clarification `json:"clarifications,omitempty"`
 	Searches       []Search              `json:"searches"`
+	// Claims are how each sub-topic's claims of the pages it found went, in the
+	// order it made them. nil in an older trace.
+	Claims []Claim `json:"claims,omitempty"`
 	// Pages holds each distinct page text once, keyed by URL. Searches return
 	// the same page over and over (a vendor's pricing page came back from five
 	// searches in one run), and storing it with every result made the page
@@ -105,6 +111,17 @@ type Trace struct {
 	Stages []agent.StageStats `json:"stages,omitempty"`
 }
 
+// Claim is one sub-topic's claim of a page as a source: Fresh when it got the
+// page, false when the run had it already. Sub-topics that find one page race
+// for it, and the loser goes on to its next query.
+type Claim struct {
+	Topic string `json:"topic"`
+	URL   string `json:"url"`
+	Fresh bool   `json:"fresh,omitempty"`
+}
+
+func claimKey(topic, url string) string { return topic + "\x00" + agent.CanonicalURL(url) }
+
 // Search is one recorded search and what it returned. In a written trace the
 // findings' text is in Trace.Pages: PageKeys names each finding's page, in
 // finding order.
@@ -114,6 +131,10 @@ type Search struct {
 	Result   *agent.ResearchDetail `json:"result,omitempty"`
 	PageKeys []string              `json:"page_keys,omitempty"`
 	Error    string                `json:"error,omitempty"`
+	// Failure is how the search itself failed: Error in full, or, beside a
+	// result, why pages the model suggested stand in for it. Absent from older
+	// traces.
+	Failure *agent.SearchFailure `json:"failure,omitempty"`
 	// Replaces are the unread pages a replacement asked about
 	// (agent.Replacer): such a search is the query asked again for other
 	// pages, not the query's own search, and is told apart by them.
@@ -128,10 +149,36 @@ type Search struct {
 	// (agent.IsForConflicts). One can repeat a follow-up's query and come to
 	// something else, and the run's lineage is what each came to.
 	Conflict bool `json:"conflict,omitempty"`
+	// Topic is the ID of the sub-topic that searched (agent.WithTopic), of a
+	// search or a replacement. Two sub-topics can send one query, and the
+	// second then reads other pages of its results. "" in an older trace.
+	Topic string `json:"topic,omitempty"`
 }
 
 // key is what tells s apart from the other recorded searches.
-func (s Search) key() string { return roundKey(s.Conflict, s.ownKey()) }
+func (s Search) key() string { return forTopic(s.Topic, s.sharedKey()) }
+
+// sharedKey is key for whichever sub-topic searched.
+func (s Search) sharedKey() string { return roundKey(s.Conflict, s.ownKey()) }
+
+// forTopic is key in the namespace of the sub-topic with ID topic, if any.
+func forTopic(topic, key string) string {
+	if topic != "" {
+		return "\x00topic\x00" + topic + "\x00" + key
+	}
+	return key
+}
+
+// ofTopic is what m holds under key for ctx's sub-topic, else for any: an
+// older trace names no sub-topic, and a resumed run can give a follow-up
+// another ID than the search it repeats was recorded under.
+func ofTopic(ctx context.Context, m map[string]Search, key string) (Search, bool) {
+	if s, ok := m[forTopic(agent.TopicID(ctx), key)]; ok {
+		return s, true
+	}
+	s, ok := m[key]
+	return s, ok
+}
 
 // roundKey is key in the conflict round's namespace when conflict is set.
 func roundKey(conflict bool, key string) string {
@@ -206,7 +253,10 @@ type Phase struct {
 	Name string `json:"name"`
 	// Stage is the run's stage the call was made in (agent.StageStats),
 	// whose costs Trace.Stages holds; absent from older traces.
-	Stage  string          `json:"stage,omitempty"`
+	Stage string `json:"stage,omitempty"`
+	// Part names the call among those a stage makes at once or beside its
+	// main one (agent.WithPart), such as "claims c1-c7".
+	Part   string          `json:"part,omitempty"`
 	Prompt string          `json:"prompt"`
 	Output json.RawMessage `json:"output,omitempty"`
 	Error  string          `json:"error,omitempty"`
@@ -231,6 +281,10 @@ type Recorder struct {
 	// finished are the queries already recorded whole, so a search a resume
 	// serves again from them is not recorded twice.
 	finished map[string]bool
+	// maxChecks is the run's fact_check_max_calls (SetFactCheckMaxCalls).
+	maxChecks int
+	// stopped is where the run's spending cap ended it (SetStopped).
+	stopped *Stop
 }
 
 // Record starts recording a run of question at the given depth and budget.
@@ -254,7 +308,7 @@ func (r *Recorder) Plan(ctx context.Context, question string, b agent.Breadth, r
 
 func (r *Recorder) ResearchDetail(ctx context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
 	det, err := r.Assistant.ResearchDetail(ctx, query, terms)
-	r.record(ctx, Search{Query: query, Terms: terms, Result: det}, err)
+	r.record(ctx, Search{Query: query, Terms: terms, Topic: agent.TopicID(ctx), Result: det}, err)
 	return det, err
 }
 
@@ -266,7 +320,7 @@ func (r *Recorder) ReplaceUnread(ctx context.Context, query string, unread []age
 	if det == nil && err == nil {
 		det = &agent.ResearchDetail{}
 	}
-	r.record(ctx, Search{Query: query, Replaces: unreadURLs(unread), Result: det}, err)
+	r.record(ctx, Search{Query: query, Replaces: unreadURLs(unread), Topic: agent.TopicID(ctx), Result: det}, err)
 	return det, err
 }
 
@@ -289,9 +343,12 @@ func (r *Recorder) ReadPage(ctx context.Context, focus, url string) (*agent.Rese
 // record keeps s, a search's or a replacement's outcome.
 func (r *Recorder) record(ctx context.Context, s Search, err error) {
 	s.Conflict = agent.IsForConflicts(ctx)
+	if s.Result != nil {
+		s.Failure = agent.DescribeFailure(s.Result.SearchErr)
+	}
 	switch {
 	case err != nil:
-		s.Error = err.Error()
+		s.Error, s.Failure = err.Error(), agent.DescribeFailure(err)
 	case ctx.Err() != nil:
 		// A cancel mid-search returns the pages fetched so far and no error.
 		// Recorded as a whole search, a resume would never finish it.
@@ -387,6 +444,24 @@ func (r *Recorder) Answer(ctx context.Context, prompt string) (*agent.Summary, e
 	return out, err
 }
 
+// SetFactCheckMaxCalls records how many calls the run may split its
+// fact-check into. It is called before the run starts.
+func (r *Recorder) SetFactCheckMaxCalls(n int) { r.maxChecks = n }
+
+// SetStopped records that the run's spending cap ended it after a stage.
+func (r *Recorder) SetStopped(after, reason string) {
+	r.mu.Lock()
+	r.stopped = &Stop{After: after, Reason: reason}
+	r.mu.Unlock()
+}
+
+// NoteClaim records how topic's claim of the page at url went.
+func (r *Recorder) NoteClaim(topic, url string, fresh bool) {
+	r.mu.Lock()
+	r.trace.Claims = append(r.trace.Claims, Claim{Topic: topic, URL: url, Fresh: fresh})
+	r.mu.Unlock()
+}
+
 // SetNoPapers records whether the run treats no page as a paper.
 func (r *Recorder) SetNoPapers(off bool) {
 	r.mu.Lock()
@@ -396,7 +471,7 @@ func (r *Recorder) SetNoPapers(off bool) {
 
 func (r *Recorder) phase(ctx context.Context, name, prompt string, out any, err error) {
 	b, _ := json.Marshal(out)
-	p := Phase{Name: name, Stage: agent.StageName(ctx), Prompt: prompt, Output: b}
+	p := Phase{Name: name, Stage: agent.StageName(ctx), Part: agent.PartName(ctx), Prompt: prompt, Output: b}
 	if err != nil {
 		p.Error = err.Error()
 	}
@@ -500,6 +575,26 @@ func (r *Recorder) RecordedReads() []string {
 		return p.RecordedReads()
 	}
 	return nil
+}
+
+// RecordedClaim is that of the replay recorded, none for a live run.
+func (r *Recorder) RecordedClaim(topic, url string) (fresh, ok bool) {
+	if p, is := r.Assistant.(interface {
+		RecordedClaim(topic, url string) (fresh, ok bool)
+	}); is {
+		return p.RecordedClaim(topic, url)
+	}
+	return false, false
+}
+
+// RecordedStop is that of the offline replay recorded, "" for any other run.
+func (r *Recorder) RecordedStop() (after, reason string) { return recordedStop(r.Assistant) }
+
+func recordedStop(a agent.Assistant) (after, reason string) {
+	if p, ok := a.(interface{ RecordedStop() (after, reason string) }); ok {
+		return p.RecordedStop()
+	}
+	return "", ""
 }
 
 // SetStages records what each stage of the run took and cost.
@@ -704,8 +799,11 @@ func (r *Recorder) marshalTrace() ([]byte, error) {
 	r.mu.Lock()
 	t := r.trace
 	t.Searches = slices.Clone(t.Searches)
+	info := OfflineInfo{FactCheckMaxCalls: r.maxChecks, Stopped: r.stopped}
 	r.mu.Unlock()
-	t.Model, _ = modelInfo(r.Assistant)
+	info.Rechecks = rechecks(r.Assistant)
+	t.Model, info.Provider = modelInfo(r.Assistant)
+	t.Offline = &info
 	t.Pages = map[string]string{}
 	for i, s := range t.Searches {
 		if s.Result == nil {
@@ -818,6 +916,9 @@ type Player struct {
 	trace   *Trace
 	byKey   map[string]Search
 	byQuery map[string]Search
+
+	mu     sync.Mutex        // sub-agents claim at once
+	claims map[string][]bool // by claimKey, those not served yet
 }
 
 // keep puts s in m under key unless m holds a success for it already.
@@ -829,13 +930,18 @@ func keep(m map[string]Search, key string, s Search) {
 
 // Play replays t, calling live only for the model phases.
 func Play(live agent.Assistant, t *Trace) *Player {
-	p := &Player{Assistant: live, trace: t, byKey: map[string]Search{}, byQuery: map[string]Search{}}
+	p := &Player{Assistant: live, trace: t, byKey: map[string]Search{}, byQuery: map[string]Search{}, claims: map[string][]bool{}}
+	for _, c := range t.Claims {
+		k := claimKey(c.Topic, c.URL)
+		p.claims[k] = append(p.claims[k], c.Fresh)
+	}
 	// The recorder keeps every failure and the first success of a search, so
 	// one that failed and was then answered has both: served the first, the
 	// replay failed on a search the run had recovered from. A success wins;
 	// a failure only stands for a search that never got one.
 	for _, s := range t.Searches {
 		keep(p.byKey, s.key(), s)
+		keep(p.byKey, s.sharedKey(), s)
 		// A replacement or a read is never a query's own search.
 		if len(s.Replaces) == 0 && !s.Revisit && !s.DirectRead && !s.Conflict {
 			keep(p.byQuery, s.Query, s)
@@ -928,7 +1034,7 @@ func (p *Player) ResearchDetail(ctx context.Context, query string, terms []strin
 	// The query alone is the fallback: a follow-up's terms can differ from
 	// the recorded run's and still be the search it made.
 	conflict := agent.IsForConflicts(ctx)
-	s, ok := p.byKey[roundKey(conflict, searchKey(query, terms))]
+	s, ok := ofTopic(ctx, p.byKey, roundKey(conflict, searchKey(query, terms)))
 	if !ok && !conflict {
 		s, ok = p.byQuery[query]
 	}
@@ -936,24 +1042,55 @@ func (p *Player) ResearchDetail(ctx context.Context, query string, terms []strin
 		return nil, fmt.Errorf("replay: %q was not searched in the recorded run", query)
 	}
 	if s.Error != "" {
+		if s.Failure != nil {
+			// The pages tried are the run's too, and the Driver settles them.
+			return s.Result, s.Failure.Err()
+		}
 		return nil, fmt.Errorf("replay: recorded search failed: %s", s.Error)
 	}
 	if s.Result == nil {
 		return nil, fmt.Errorf("replay: recorded search %q has no result", query)
 	}
-	return s.Result, nil
+	if s.Failure == nil {
+		return s.Result, nil
+	}
+	det := *s.Result
+	det.SearchErr = s.Failure.Err()
+	return &det, nil
 }
 
 // ReplaceUnread serves the replacement the recorded run got. One it never
 // asked for, as in a trace from before replacements, is nothing rather than
 // a failure: the run it reproduces went on with the unread pages alone.
+// One that failed is an error, so the Driver can tell it was asked for.
 func (p *Player) ReplaceUnread(ctx context.Context, query string, unread []agent.SourceSignal) (*agent.ResearchDetail, error) {
-	s, ok := p.byKey[roundKey(agent.IsForConflicts(ctx), replaceKey(query, unreadURLs(unread)))]
-	if !ok || s.Error != "" || s.Result == nil {
+	s, ok := ofTopic(ctx, p.byKey, roundKey(agent.IsForConflicts(ctx), replaceKey(query, unreadURLs(unread))))
+	if !ok {
 		return nil, nil
+	}
+	if s.Error != "" {
+		return nil, fmt.Errorf("replay: recorded replacement failed: %s", s.Error)
 	}
 	return s.Result, nil
 }
+
+// RecordedClaim is how topic's next claim of the page at url went in the
+// recorded run; ok is false for a claim it never made.
+func (p *Player) RecordedClaim(topic, url string) (fresh, ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	k := claimKey(topic, url)
+	left := p.claims[k]
+	if len(left) == 0 {
+		return false, false
+	}
+	p.claims[k] = left[1:]
+	return left[0], true
+}
+
+// RecordedStop is that of an offline replay. A live one's model goes on from
+// the evidence, under its own caps.
+func (p *Player) RecordedStop() (after, reason string) { return recordedStop(p.Assistant) }
 
 // Revisit serves the read the recorded run made of url, outcome and all,
 // and never reads: a replay's evidence does not change. One the recorded
@@ -1025,17 +1162,16 @@ type Resumer struct {
 func Resume(live agent.Assistant, t *Trace) *Resumer {
 	r := &Resumer{Assistant: live, bySearch: map[string]Search{}, instant: t.Instant}
 	for _, s := range t.Searches {
-		if k := s.key(); s.Error == "" && s.Result != nil {
-			if _, seen := r.bySearch[k]; !seen {
-				r.bySearch[k] = s
-			}
+		if s.Error == "" && s.Result != nil {
+			keep(r.bySearch, s.key(), s)
+			keep(r.bySearch, s.sharedKey(), s)
 		}
 	}
 	return r
 }
 
 func (r *Resumer) ResearchDetail(ctx context.Context, query string, terms []string) (*agent.ResearchDetail, error) {
-	if s, ok := r.bySearch[roundKey(agent.IsForConflicts(ctx), searchKey(query, terms))]; ok {
+	if s, ok := ofTopic(ctx, r.bySearch, roundKey(agent.IsForConflicts(ctx), searchKey(query, terms))); ok {
 		r.noteSignals(s.Result)
 		return s.Result, nil
 	}
@@ -1054,7 +1190,7 @@ func (r *Resumer) ResearchDetail(ctx context.Context, query string, terms []stri
 
 // ReplaceUnread serves a replacement the checkpoint recorded, else asks live.
 func (r *Resumer) ReplaceUnread(ctx context.Context, query string, unread []agent.SourceSignal) (*agent.ResearchDetail, error) {
-	if s, ok := r.bySearch[roundKey(agent.IsForConflicts(ctx), replaceKey(query, unreadURLs(unread)))]; ok {
+	if s, ok := ofTopic(ctx, r.bySearch, roundKey(agent.IsForConflicts(ctx), replaceKey(query, unreadURLs(unread)))); ok {
 		r.noteSignals(s.Result)
 		return s.Result, nil
 	}

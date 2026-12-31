@@ -49,7 +49,6 @@ func (s evalScore) String() string {
 
 func TestEvalChecker(t *testing.T) {
 	cases := selectedCheckerCases(t)
-	report := newEvalReport(t, cases)
 	repeat := 1
 	if value := os.Getenv("EVAL_REPEAT"); value != "" {
 		var err error
@@ -58,20 +57,36 @@ func TestEvalChecker(t *testing.T) {
 			t.Fatal("EVAL_REPEAT must be a positive integer")
 		}
 	}
+	candidates, err := evalCandidates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(candidates) > 0 {
+		evalModels(t, candidates, cases, repeat)
+		return
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
+	report := newEvalReport(t, cases)
 	report.recordSettings(cfg)
 	asst, err := agent.New(cfg.Config)
 	if err != nil {
 		t.Fatal(err)
 	}
-	asst.SetProgress(func(string) {})
+	report.measure(t, asst, repeat)
+	report.finish(t)
+}
 
+// measure runs the report's cases on asst, each repeat times, and logs what
+// came of them.
+func (r *evalReport) measure(t *testing.T, asst agent.Assistant, repeat int) evalScore {
+	t.Helper()
+	asst.SetProgress(func(string) {})
 	var total evalScore
 	var flips []string
-	for _, c := range cases {
+	for _, c := range r.Cases {
 		runs := map[string][]string{}
 		for run := range repeat {
 			// The check's wall time, to compare how a change to it costs.
@@ -80,7 +95,7 @@ func TestEvalChecker(t *testing.T) {
 			trace := &evalTrace{}
 			s, detail, got := evalCase(t.Context(), asst, c, trace)
 			total = addScore(total, s)
-			report.add(c, run+1, got, s, detail, time.Since(start), asst.TokensUsed()-tokens, trace)
+			r.add(c, run+1, got, s, detail, time.Since(start), asst.TokensUsed()-tokens, trace)
 			for id, o := range got {
 				runs[id] = append(runs[id], o)
 			}
@@ -88,8 +103,7 @@ func TestEvalChecker(t *testing.T) {
 		}
 		flips = append(flips, flipped(c.Name, runs)...)
 	}
-	report.finish(t)
-	t.Logf("TOTAL over %d cases x %d: %s", len(cases), repeat, total)
+	t.Logf("TOTAL over %d cases x %d: %s", len(r.Cases), repeat, total)
 	// The totals of several repeats hide a checker that is right on a claim
 	// one run in two: summed, it reads as two errors anywhere. A judgement that
 	// changes between repeats of the same input is noise a single run cannot
@@ -100,6 +114,7 @@ func TestEvalChecker(t *testing.T) {
 			t.Logf("  %s", f)
 		}
 	}
+	return total
 }
 
 // flipped names each judgement of a case that was not the same in every

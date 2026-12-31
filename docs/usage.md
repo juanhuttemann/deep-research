@@ -163,6 +163,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--resume-latest` | off | continue the newest unlocked checkpoint in `--reports` ([below](#resuming-an-interrupted-run)) |
 | `--trace` | off | also write `<name>.trace.json` in the run's folder with the plan, every page and each prompt and output |
 | `--replay TRACE_OR_FOLDER` | — | re-run the model phases from a trace file or its run folder ([below](#replaying-a-run)) |
+| `--replay-offline TRACE_OR_FOLDER` | — | re-run a trace with the model answers it recorded: no key, model call or network ([below](#replaying-offline)) |
 | `--reports DIR` | `reports` | where the `.md`, `.pdf` and `.json` go |
 | `--jsonl` | off | JSON events on stdout instead of the live UI |
 | `--silent`, `-s` | off | print only the report; not with `--jsonl` |
@@ -609,6 +610,31 @@ no vision calls: it reuses the [images](#report-images) the traced run saved,
 each only if the paragraph it illustrates comes out word for word the same. A
 run traced without images has none to reuse. `--images off` leaves them out.
 Without the flag, a replay follows the traced run's setting.
+
+#### Replaying offline
+
+`--replay-offline` runs a trace again with the model answers it recorded. It
+calls no model, searches nothing, and reads no configuration or key:
+
+```bash
+drsh --replay-offline reports/<name>/
+```
+
+Use it to see what a new drsh version, or a change to its code, makes of the
+same answers: the checks on claims, the report and the files are all redone.
+It writes where `--replay` does, refuses the same flags, and reports no tokens
+or cost. It does not test how drsh parses a model's reply or retries a call,
+since a trace keeps the parsed answers.
+
+Each call gets the recorded answer to the same prompt. When drsh now words the
+prompt differently, it gets the recorded answer of the same step, and a warning
+at the end counts these calls. If the trace has no answer for a call, the
+replay stops, names the call and writes no report. A run that `--max-tokens` or
+`--max-cost-usd` ended early is replayed to the same point, with the same reason.
+
+A trace from before this option is refused: record a new one with `--trace`,
+or run `drsh --replay <trace> --trace`, which calls the model on the old
+trace's sources.
 
 ### Examples
 
@@ -1338,6 +1364,7 @@ drsh kb check "<question>" [--limit 10] [--reports DIR] [--json]
 drsh kb list [--state complete|failed|stopped] [--limit 20] [--reports DIR] [--json]
 drsh kb list [-q "words"] [--model NAME] [--mode TIER] [--confidence LEVEL] [--blocked]
 drsh kb list [--since WHEN] [--until WHEN]
+drsh kb domains [--since WHEN] [--until WHEN] [--limit 20] [--reports DIR] [--json]
 ```
 
 Searches the pages saved runs kept, and lists the runs, in the reports
@@ -1420,6 +1447,25 @@ network.
   pages. A file whose keys are in another order, or that lacks one every run
   has before them, such as `model`, is read whole. If only its `title`,
   `error` or `reshaped_from` was moved after the sources, that key is not seen.
+- `domains`: the sites your runs could not read, most failed pages first, with
+  the reasons and the setting that may help. A site is listed once 2 of its
+  pages failed; a page counts once per run, and as read if any try read it.
+
+  | What failed | Suggested setting |
+  | --- | --- |
+  | pages with no text, often built by JavaScript | `browser_path` |
+  | refusals (401, 403, 429, 451) and bot checks | `scraper`, an external service such as Firecrawl |
+  | PDFs that gave no text | `liteparse_path` |
+
+  Pages that are gone (404, 410) or that `robots.txt` disallows are shown but
+  are not failures. The command does not read your configuration, so a setting
+  it suggests may already be set. It also totals the cited academic papers by
+  how much of each was read: in full, the abstract only, or not at all.
+
+  `--limit` is 1–100, and `--since` and `--until` work as in `list`. Runs that
+  ended in an error count here; replays and reshaped reports do not. Runs saved
+  by older versions did not keep every reason: those pages show as
+  `reason not saved` and get no suggestion.
 
 The index lives in the user cache directory (`~/.cache/deep-research/kb/`,
 honouring `$XDG_CACHE_HOME`; `~/Library/Caches/deep-research/kb/` on macOS;
@@ -1471,6 +1517,15 @@ One document on stdout; arrays are always present, unknowns `null`.
 as `check`'s. Both omit `model` when the run recorded none. `total` counts the runs that match the filters, before
 `--limit`; `skipped` and `unread` cover the whole folder, whatever the
 filters.
+
+`domains` prints `{"kb": 1, "root": "reports", "domains": [{"domain":
+"docs.example", "runs": 2, "pages": 5, "read": 1, "failed": 3, "gone": 1,
+"robots": 0, "failure_rate": 0.6, "reasons": [{"code": "403", "pages": 3}, …],
+"fixes": [{"setting": "scraper", "pages": 3}]}], "total": 1, "sites": 40,
+"runs": 12, "papers": {"full_text": 4, "abstract_only": 2, "not_accessible": 1},
+"skipped": […], "unread": 0, "error": null}`. `total` counts the sites listed
+without `--limit`, `sites` every site tried, and the code `unknown` is a reason
+the run did not save.
 
 `text_kind` is `page_text`, `search_snippet`, `unknown` or `null`.
 `error.code` is `root_unreadable`, `not_found`, `stale_capture`,
@@ -2048,7 +2103,11 @@ a table. Parts of a calendar date, such as the 12 of June 12, are not charted.
 ### The `.json` artifact
 
 It holds `title`, `model`, `provider`, `harness`, `served_by`, the full
-`analysis`, `topics`, every `fact_check` verdict, `error`, the timeline,
+`analysis`, `topics`, every `fact_check` verdict, `error`, the timeline (its
+`verify` entries give each page read's `status`, when it failed its `code`, as
+`fetch` how the read went when `status` is `offtopic` or `unused`, and as
+`fetch_code` why a paper's own page failed when only its abstract or snippet is
+cited),
 `tokens`, and:
 
 - `pages`: each fetched URL's text.

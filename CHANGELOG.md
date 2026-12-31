@@ -14,6 +14,11 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - `model_pricing` (`DEEP_RESEARCH_MODEL_PRICING`, as JSON) sets your own prices for models the catalog does not list or prices differently, so their cost is shown and `max_cost_usd` holds them.
 - A run's cost and `max_cost_usd` now include paid searches and page reads at Exa, Tavily, Brave and hosted Firecrawl, shown as `~$0.21 (search ~$0.07)` and saved as `search_cost_usd`. `search_pricing` (`DEEP_RESEARCH_SEARCH_PRICING`, as JSON) changes the rates, and `0` leaves one out.
 - `drsh config` shows the model and search prices in force and where each comes from.
+- A run no longer sends the search engine the same query twice: a repeated query reuses the first answer, and is not counted as a search.
+- `drsh kb domains` lists the sites your saved runs could not read, with the reasons and the setting that may help, and counts the cited papers read in full or by abstract only. It works offline and takes `--since`, `--until`, `--limit` and `--json`.
+- `--replay-offline <trace or run folder>` runs a trace again with the model answers it recorded: no key, model call, search or network. It needs a trace recorded with this version or later.
+- The `.json` timeline gives each page read's `status` and the `code` of its failure.
+- `EVAL_MODELS=a,b make eval-replay` compares fact-check models on the same frozen cases, with a `cost_per_supported_claim` for each.
 
 ## [0.100.0] - 2026-12-31
 

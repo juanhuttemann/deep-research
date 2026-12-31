@@ -360,6 +360,14 @@ not limited this way, since they go to many different sites.
   so a lowered one is saved in `limits.json` in the user cache folder. Each
   clean run raises it by one.
 
+- **One query is asked once.** A search engine query repeated within a run,
+  with the same words and the same site list, reuses the first answer
+  (`tools/querycache.go`), and two at the same time share one request. Letter
+  case and spacing do not count, but quotes, word order and `AND`, `OR` and
+  `NOT` do. Errors and empty answers are not kept, so asking again can still
+  help. A reused answer is logged and is not a search in the counts. arXiv and
+  PubMed queries are not cached.
+
 The limiters impose no order. The Driver starts a call, and the call may wait.
 
 ## Asking about a finished run
@@ -438,11 +446,11 @@ API, because their tools are Go functions.
 | `internal/cli` | the commands, and the wiring between the other packages |
 | `internal/compute` | arithmetic, number parsing, range comparison and chart layout |
 | `internal/config` | resolves settings from the environment, files and defaults |
-| `internal/kb` | offline search over saved runs |
+| `internal/kb` | offline search over saved runs, and which sites they failed to read |
 | `internal/limit` | the rate limiter and its saved limits |
 | `internal/live` | the event files that let `serve` watch runs started elsewhere |
 | `internal/period` | the dates, times and ages that bound runs, in lists and saved-source searches |
-| `internal/replay` | `--trace`, `--replay`, checkpoints and `--resume` |
+| `internal/replay` | `--trace`, `--replay`, `--replay-offline`, checkpoints and `--resume` |
 | `internal/setup` | the setup screens; they return choices and save nothing |
 | `internal/store` | the run history |
 | `internal/tools` | search engines, page readers and excerpts |
@@ -458,6 +466,16 @@ so a new setting is that entry, its flag and its effect on the run.
 
 The terminal and the serve page show a run the same way.
 [Surfaces](surfaces.md) is the contract between them, and tests hold it.
+
+`--replay` serves the searches of a trace. `--replay-offline` replaces the model as
+well: `replay.Offline` answers each
+phase call from the trace, by prompt, else by stage and part. The Driver runs
+as it does live, so the trace also records the settings that decide which calls
+it makes (`fact_check_max_calls`, whether a recheck model was set). A failed
+search is recorded with its kind (`tools.SearchFailure`), so both replays stop or
+mark the report incomplete where the run did. Sub-agents race for a page two of
+them find, so the trace also records who got it (`Trace.Claims`), and an offline
+replay stops where the run's spending cap did (`OfflineInfo.Stopped`).
 
 ## Layering
 

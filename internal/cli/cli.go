@@ -59,7 +59,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 
 	// A question is a flag on the root, not a subcommand: `drsh -p "..."`.
 	root.RunE = func(cmd *cobra.Command, _ []string) error {
-		if !slices.ContainsFunc([]string{"prompt", "replay", "plan", "plan-only", "clarify-only", "resume", "resume-latest", "refine", "revisit", "kb"}, cmd.Flags().Changed) {
+		if !slices.ContainsFunc([]string{"prompt", "replay", "replay-offline", "plan", "plan-only", "clarify-only", "resume", "resume-latest", "refine", "revisit", "kb"}, cmd.Flags().Changed) {
 			return bare(cmd, load)
 		}
 		// Closed after the done line, which the spool's copy needs too.
@@ -76,10 +76,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		if err != nil || res.Cancelled {
 			return err
 		}
-		// A run watched in the terminal then takes questions about it.
-		d, _ := load()
-		drawn, plain := prompts(cmd)
-		return askAfter(cmd, d, res.JSONPath, (drawn || plain) && !res.KeysHeld, plain)
+		return offerQuestions(cmd, load, res)
 	}
 	root.Flags().StringP("prompt", "p", "", "the question to research")
 	root.Flags().StringP("output", "o", "", "write report to file")
@@ -179,6 +176,8 @@ func New(load func() (Deps, error)) *cobra.Command {
 	for _, other := range []string{"plan", "resume", "resume-latest", "replay", "clarify-only"} {
 		root.MarkFlagsMutuallyExclusive("revisit", other)
 	}
+
+	replayOfflineFlag(root)
 
 	initCmd := &cobra.Command{
 		Use:   "init",
@@ -1266,12 +1265,85 @@ func research(cmd *cobra.Command, load func() (Deps, error)) (ui.RunResult, erro
 			return ui.RunResult{}, err
 		}
 	}
+	if cmd.Flags().Changed("replay-offline") {
+		return replayOffline(cmd)
+	}
 	question, _ := cmd.Flags().GetString("prompt")
 	d, err := load()
 	if err != nil {
 		return ui.RunResult{}, err
 	}
 	return runResearch(cmd, d, question)
+}
+
+// replayFlag is the trace a run replays, by --replay or --replay-offline, ""
+// for neither.
+func replayFlag(cmd *cobra.Command) string {
+	live, _ := cmd.Flags().GetString("replay")
+	offline, _ := cmd.Flags().GetString("replay-offline")
+	return cmp.Or(live, offline)
+}
+
+// replayOfflineFlag adds --replay-offline, which refuses what --replay does.
+// It is called once every flag it names is defined, as cobra requires.
+func replayOfflineFlag(root *cobra.Command) {
+	root.Flags().String("replay-offline", "", "run a trace again with the model answers it recorded: no model, search, key or network, given a trace file or its run folder")
+	for _, other := range []string{"replay", "prompt", "plan", "plan-only", "clarify-only", "topics", "no-follow-ups", "resolve-conflicts", "academic",
+		"clarify", "answers", "concurrency", "domains", "resume", "resume-latest", "refine", "revisit"} {
+		root.MarkFlagsMutuallyExclusive("replay-offline", other)
+	}
+}
+
+// offerQuestions has a run watched in the terminal take questions about it,
+// except an offline replay: it read no configuration, which they need.
+func offerQuestions(cmd *cobra.Command, load func() (Deps, error), res ui.RunResult) error {
+	if cmd.Flags().Changed("replay-offline") {
+		return nil
+	}
+	d, _ := load()
+	drawn, plain := prompts(cmd)
+	return askAfter(cmd, d, res.JSONPath, (drawn || plain) && !res.KeysHeld, plain)
+}
+
+// replayOffline runs a trace again on its own answers. It loads no
+// configuration: that resolves keys, runs key commands and can fetch the model
+// catalog, and a replay that needs none of them must work without them. What
+// the recorded run was configured with that matters here is in its trace.
+func replayOffline(cmd *cobra.Command) (ui.RunResult, error) {
+	arg := replayFlag(cmd)
+	if arg == "" {
+		return ui.RunResult{}, errors.New("--replay-offline needs a trace file or a run folder")
+	}
+	path, err := fileInRun(arg, ".trace.json", "trace")
+	if err != nil {
+		return ui.RunResult{}, err
+	}
+	t, err := replay.Load(path)
+	if err != nil {
+		return ui.RunResult{}, err
+	}
+	parent := cmd.Context()
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	offline, err := replay.NewOffline(t, cancel)
+	if err != nil {
+		return ui.RunResult{}, err
+	}
+	cmd.SetContext(ctx)
+	defer cmd.SetContext(parent)
+	d := Deps{Assistant: func() (agent.Assistant, error) { return offline, nil }}
+	d.Config.FactCheckMaxCalls = t.Offline.FactCheckMaxCalls
+	res, err := runResearch(cmd, d, "")
+	if miss := offline.Missed(); miss != nil {
+		// Stopped by the miss, not by the reader.
+		res.Cancelled = false
+		return res, fmt.Errorf("%w; the run now makes a call the recorded one did not: record a new trace, or use --replay to ask the model", miss)
+	}
+	if n := offline.Substituted(); n > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %d model %s sent a prompt the trace does not have, and got the recorded answer to an earlier version of it\n",
+			n, map[bool]string{true: "call", false: "calls"}[n == 1])
+	}
+	return res, err
 }
 
 // doneEvent is the last line of a --jsonl run: how it ended and the files it
@@ -1531,7 +1603,7 @@ func runResearch(cmd *cobra.Command, d Deps, question string) (res ui.RunResult,
 	planOnly, refine := stopsAtPlan(cmd)
 	clarifyOnly, _ := cmd.Flags().GetBool("clarify-only")
 	given := st.answers
-	assistant, rec := instrument(cmd, assistant, &st, planOnly || clarifyOnly, mode, sourceBudget(cmd, d))
+	assistant, rec := instrument(cmd, assistant, &st, planOnly || clarifyOnly, mode, sourceBudget(cmd, d), d.Config.FactCheckMaxCalls)
 	defer rec.Close()
 
 	silent, _ := cmd.Flags().GetBool("silent")
@@ -1966,7 +2038,7 @@ func runStart(cmd *cobra.Command, d Deps, question string) (st start, err error)
 			st.release()
 		}
 	}()
-	replayPath, _ := cmd.Flags().GetString("replay")
+	replayPath := replayFlag(cmd)
 	st.resume, _ = cmd.Flags().GetString("resume")
 	// A checkpoint only: resumed, a finished run's .trace.json was taken as
 	// the checkpoint, written over with the run's progress and deleted when
@@ -2045,7 +2117,7 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		// A resumed run keeps the concurrency and effort its run chose; a
 		// replay runs its sub-agents one at a time and uses current effort
 		// unless --effort overrides.
-		if replaying, _ := cmd.Flags().GetString("replay"); replaying == "" {
+		if replayFlag(cmd) == "" {
 			plan.Concurrency = tr.Concurrency
 			if plan.Effort, err = agent.ParseRunEffort(tr.Effort); err != nil {
 				return nil, "", fmt.Errorf("resume: effort %w", err)
@@ -2063,7 +2135,7 @@ func givenPlan(cmd *cobra.Command, d Deps, tr *replay.Trace, question string) (*
 		}
 		// A resumed run searches live for what it lacks, on the sites it was
 		// confined to; a replay searches nothing.
-		if replaying, _ := cmd.Flags().GetString("replay"); replaying == "" {
+		if replayFlag(cmd) == "" {
 			plan.Domains = tr.Domains
 		}
 		return plan, tr.Question, nil
@@ -2134,7 +2206,7 @@ func printJSON[T any](cmd *cobra.Command, v *T, jsonl bool) error {
 // checkpoint as it goes and writes --trace. A run that will search is
 // checkpointed; a replay searches nothing and a plan-only run stops before
 // searching. rec is nil when nothing records.
-func instrument(cmd *cobra.Command, a agent.Assistant, st *start, planOnly bool, mode string, sources int) (agent.Assistant, *replay.Recorder) {
+func instrument(cmd *cobra.Command, a agent.Assistant, st *start, planOnly bool, mode string, sources, maxChecks int) (agent.Assistant, *replay.Recorder) {
 	switch {
 	case st.replay:
 		a = replay.Play(a, st.trace)
@@ -2147,6 +2219,7 @@ func instrument(cmd *cobra.Command, a agent.Assistant, st *start, planOnly bool,
 		return a, nil
 	}
 	rec := replay.Record(a, st.question, mode, sources)
+	rec.SetFactCheckMaxCalls(maxChecks)
 	if st.resume != "" {
 		rec.Seed(st.trace)
 	}

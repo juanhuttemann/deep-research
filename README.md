@@ -193,6 +193,7 @@ Every saved run stays searchable, offline, with no key and no model:
 drsh kb check "question"     # did I research this same question before?
 drsh kb search "words"       # find the sources my runs kept
 drsh kb list                 # every run saved in the reports folder
+drsh kb domains              # which sites my runs could not read, and what may help
 drsh kb show "CAPTURE_ID"    # one source: its saved text, quotes and verdicts
 drsh -p "question" --revisit "CAPTURE_ID"   # try that page again, live, in a new run
 ```
@@ -277,7 +278,7 @@ drsh audit reports/<run>/<run>.json       # inspect fact-check claims and quotes
 drsh verify reports/<run>/<run>.json      # check its quotes again, offline (--live reads the pages again)
 drsh reshape reports/<run>/<run>.json --format brief  # rewrite a saved report in one call
 drsh export reports/<run>/<run>.json      # regenerate Markdown and PDF, offline
-drsh kb search "words"                    # search saved sources offline (kb check, kb list, kb show)
+drsh kb search "words"                    # search saved sources offline (kb check, kb list, kb show, kb domains)
 drsh list                                 # list past runs (drsh delete removes one)
 drsh setup                                # configure model, search and scraper (drsh doctor checks them)
 drsh config                               # show effective settings and sources, offline

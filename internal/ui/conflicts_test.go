@@ -802,6 +802,12 @@ func TestReplayRunsTheRecordedConflictRound(t *testing.T) {
 	if len(r.conflictPrompts) != 0 || res.Analysis.Claims[0].Status != statusSupported || d.conflicts.Searches[0].Query != "zorblax datasheet" {
 		t.Errorf("%d choosing calls, %+v", len(r.conflictPrompts), d.conflicts)
 	}
+	// Its refused search can come last, in another order than the run's.
+	refused := NewDriver(r, nil, nil, 1)
+	refused.searchDown = true
+	if why := refused.conflictSkip(t.Context()); why != "" {
+		t.Errorf("the recorded round was skipped: %s", why)
+	}
 	r = &replayedKiln{newKilnRun(sheetSearch), nil}
 	if d, _, _ = runKiln(t, t.Context(), r, "on", nil); d.conflicts.Skipped != "the replayed run made no search for them" {
 		t.Errorf("skipped = %q", d.conflicts.Skipped)

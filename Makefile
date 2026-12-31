@@ -28,9 +28,12 @@ perf:
 # it is not part of verify. Needs the model configured as for a run.
 # EVAL_CASE=name runs only the cases whose name contains it.
 # EVAL_OUTPUT=/absolute/path.json saves judgments; EVAL_BASELINE compares one.
+# EVAL_MODELS=a,b checks the same cases with each model, named as
+# models.fact_check takes them, and compares them in one table; with several,
+# only the calls' own timeouts limit the run.
 # EVAL_STRICT=1 fails on any wrong judgment or provider error. See docs/evaluation.md.
 eval-replay:
-	go test -tags eval -count=1 -timeout 30m -run TestEvalChecker -v ./internal/ui/
+	go test -tags eval -count=1 -timeout $(if $(EVAL_MODELS),0,30m) -run '^TestEvalChecker$$' -v ./internal/ui/
 
 # Every TestEval helper is offline except the explicit live entrypoint above.
 eval-test:

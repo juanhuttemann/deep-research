@@ -288,7 +288,7 @@ to revisit and clarifications, so it takes no `-p` (`--prompt`), `--mode`,
 `--sources`, `--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`,
 `--academic`, `--format`, `--words`, `--pages`, `--tables`, `--columns`, `--images`, `--domains`,
 `--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan-only`,
-`--replay`, `--resume` or `--resume-latest`.
+`--replay`, `--replay-offline`, `--resume` or `--resume-latest`.
 
 A `--jsonl` run asks no clarifying questions. When the question is
 ambiguous (which market, product, period or audience) and the user can
@@ -406,8 +406,8 @@ The checkpoint carries the confirmed plan and its settings, so `--resume` and
 `--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`, `--academic`,
 `--format`, `--words`, `--pages`, `--tables`, `--columns`, `--images`, `--domains`, `--revisit`,
 `--clarify`,
-`--clarify-only`, `--answers`, `--plan`, `--plan-only`, `--refine` or
-`--replay`. Whether the report has images also comes from the checkpoint: a
+`--clarify-only`, `--answers`, `--plan`, `--plan-only`, `--refine`,
+`--replay` or `--replay-offline`. Whether the report has images also comes from the checkpoint: a
 resume cannot turn them on or off.
 
 The `done` line names the checkpoint in `checkpoint`
@@ -442,4 +442,7 @@ as `cancelled` with its checkpoint kept.
   cell's status, claims and sources (newer than drsh 0.100.0).
 - `--replay TRACE` re-runs only the model phases on a run recorded with
   `--trace`. It is for comparing models or prompts on the same evidence, not
-  for answering a question.
+  for answering a question. `--replay-offline TRACE` does the same with the
+  recorded answers: no model, key or network (newer than drsh 0.100.0).
+- `drsh kb domains`: the sites saved runs could not read, why, and the setting
+  that may help, offline (newer than drsh 0.100.0).

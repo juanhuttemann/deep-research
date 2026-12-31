@@ -25,7 +25,8 @@ Other targets: `make test`, `make build`, `make lint`,
 requests, needs `OPENAI_API_KEY` in the environment; not part of the gate).
 `make eval-replay` runs the live fact-check and governance on the frozen
 analyses in `internal/ui/testdata/checker` and reports false approvals,
-blocks, accepts and rejects (`EVAL_REPEAT=n` to measure variance; spends one
+blocks, accepts and rejects (`EVAL_REPEAT=n` to measure variance,
+`EVAL_MODELS=a,b` to compare fact-check models; spends one
 request per fact-check call, two for most cases, per case and repeat; not
 part of the gate). Add a case there for
 each checker failure found in a real run.

@@ -275,6 +275,11 @@ func TestPaperCoverage(t *testing.T) {
 			if sig.Status != tc.status || f.Paper.Coverage != tc.coverage || f.URL != tc.url || (tc.content != "" && f.Content != tc.content) {
 				t.Errorf("status %q coverage %q url %q content %.60q", sig.Status, f.Paper.Coverage, f.URL, f.Content)
 			}
+			// The publisher's page failed on its own row only where nothing
+			// stands in for it: on the index's row, it has one of its own.
+			if got := sig.FetchCode != ""; got != (name == "neither") {
+				t.Errorf("fetch code %q on the row of %s", sig.FetchCode, sig.URL)
+			}
 		})
 	}
 }

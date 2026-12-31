@@ -187,9 +187,32 @@ type TimelineEntry struct {
 	URL    string    `json:"url,omitempty"`
 	SubID  string    `json:"sub_id,omitempty"`
 	Line   string    `json:"line,omitempty"`
+	// Status and Code are a Verify event's: how a page's read went, and why
+	// it failed. Absent from runs saved before they were kept, whose Line
+	// says as much as is known (ReadOutcomes).
+	Status string `json:"status,omitempty"`
+	Code   string `json:"code,omitempty"`
+	// Fetch is how the read went (ok, degraded, unverified) where Status says
+	// what became of the page instead: offtopic, or unused.
+	Fetch string `json:"fetch,omitempty"`
+	// FetchCode is why the read of URL itself failed, on the row of a paper
+	// cited there by less than its text: Code can be another copy's.
+	FetchCode string `json:"fetch_code,omitempty"`
 	// Part and Call are a Call event's, which is nothing without them.
 	Part string           `json:"part,omitempty"`
 	Call *agent.CallState `json:"call,omitempty"`
+}
+
+func timelineEntry(e Event) TimelineEntry {
+	t := TimelineEntry{
+		Type: string(e.Type), Phase: e.Phase, Detail: e.Detail, Time: e.Time,
+		Query: e.Query, Terms: e.Terms, URL: e.URL, SubID: e.SubID, Line: e.Line,
+		Part: e.Part, Call: e.Call,
+	}
+	if e.Type == Verify {
+		t.Status, t.Code, t.Fetch, t.FetchCode = e.Status, e.Code, e.Fetch, e.FetchCode
+	}
+	return t
 }
 
 // ReportTitle is what heads a report: the planner's headline with the
@@ -770,11 +793,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 	notes := map[string]MetaNote{}
 	var order []string
 	for _, e := range timeline {
-		m.Timeline = append(m.Timeline, TimelineEntry{
-			Type: string(e.Type), Phase: e.Phase, Detail: e.Detail, Time: e.Time,
-			Query: e.Query, Terms: e.Terms, URL: e.URL, SubID: e.SubID, Line: e.Line,
-			Part: e.Part, Call: e.Call,
-		})
+		m.Timeline = append(m.Timeline, timelineEntry(e))
 		if e.Type == "citation" && e.SubID != "" {
 			n, ok := notes[e.SubID]
 			if !ok {

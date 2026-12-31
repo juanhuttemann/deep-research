@@ -140,6 +140,49 @@ fact-checker accuracy; free-model availability and speed vary over time.
 | Claims supported | 64/64 | Automated fact-check verdicts; not human-reviewed accuracy |
 | Statements blocked | 11/38 | Across conclusions and recommendations (8 repair revisions generated) |
 
+## Compare models on the same cases
+
+```sh
+EVAL_MODELS=openrouter:vendor/one,openrouter:vendor/two EVAL_REPEAT=3 EVAL_OUTPUT=/absolute/path/models.json make eval-replay
+```
+
+`EVAL_MODELS` runs the selected cases once per model. Name each as
+`models.fact_check` takes it (`<provider>` or `<provider>:<model>`), with a
+stored key for its provider. All names are checked before the first request.
+Backups from `model_fallback` are off, so no other model answers for a
+candidate. The analyzer that writes revisions stays the same for all of them.
+
+The run ends with one table, and `EVAL_OUTPUT` holds `models`, each model's
+full report, and `summary`, one row per model: correct judgments, false
+accepts, rejects, approvals and blocks, wrong inferences, errors, time, tokens
+and cost. The file is written after each model. `EVAL_BASELINE` is refused
+with `EVAL_MODELS`; `EVAL_STRICT=1` fails if any model has a wrong judgment or
+an error.
+
+`cost_per_supported_claim` is what the fact-check calls cost, failed attempts
+included, divided by the claims labelled `supported` that the model judged and
+accepted. Computed claims, which the program decides, do not count.
+The analyzer's calls are not in it. It is absent when the model's price is
+unknown or no such claim was accepted. Read it beside the false accepts: a
+model that accepts everything has a low cost per claim. It appears only in
+this comparison, not in a run's `.json`.
+
+## Re-run a recorded run without a model
+
+```sh
+drsh -p "public question" --trace
+drsh --replay-offline reports/<name>/
+```
+
+[`--replay-offline`](usage.md#replaying-offline) redoes the governance, the
+repair decisions and the report on the answers the trace holds, with no
+request. Compare the `.json` in `reports/replay/` with the run's own to see
+what a code change does. No warning at the end means every call sent the
+recorded prompt. A warning counts the calls whose prompt has changed since:
+they got the answer to the old one. To measure a prompt change, use `--replay` or
+`make eval-replay`, which ask the model. The parsing of replies and the
+retries are not exercised.
+
 ## Measure the fact-checker on whole runs
 
 `scripts/fact-check-eval` runs 20 fixed public questions once each, then asks
