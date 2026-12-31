@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -87,6 +89,8 @@ func (d *Driver) Reshape(ctx context.Context, m *Meta, spec ReportSpec) (*agent.
 	analysis.Question = statedQuestion(plan)
 	fc := savedFactCheck(m)
 	findings := m.savedFindings()
+	// The run has a report already, and what this call wrote is paid for.
+	d.savedPassages, d.keepCutOff = m.Passages, true
 	d.startTime, d.sources, d.domains = d.now(), m.Sources, m.Domains
 	budget := pageBudgetFor(plan, &analysis, fc, findings, savedImageSpaces(spec, d.capturedImages))
 	summary, err := d.writeReport(ctx, plan, &analysis, fc, findings, savedTexts(findings), budget)
@@ -118,6 +122,9 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	if err := CanReshape(m); err != nil {
 		return RunResult{}, err
 	}
+	if err := o.checkColumns(m); err != nil {
+		return RunResult{}, err
+	}
 	renderer := newRunRenderer(o.Stdout, o.NoColor)
 	defer renderer.Close()
 	// One call has no tree or tail to draw: a terminal gets the planning
@@ -147,6 +154,7 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	// As saved: a verdict may name its source by its number among the
 	// findings, whose order the .json does not keep.
 	out.Pages, out.Passages = m.Pages, m.Passages
+	out.Table = out.table()
 	out.ReshapedFrom = &ReshapeSource{Run: RunName(path), ID: RunID(m), Failed: strings.HasPrefix(m.Error, reportFailed)}
 	res := RunResult{Report: result, Plan: &Plan{Question: m.Question, Title: m.Title, Depth: DepthMode{Key: m.Depth}, Report: o.Report},
 		outDir: o.OutDir, outRoot: o.OutRoot}
@@ -156,6 +164,32 @@ func Reshape(ctx context.Context, opts Options, path string, m *Meta) (RunResult
 	}
 	o.announce(result, res)
 	return res, nil
+}
+
+// checkColumns holds the columns asked for to what the saved claims are about.
+// They are filed under the criteria the analysis gave them, which a reshape
+// does not write again: a column named otherwise would say "Not found in
+// sources" of what the run did find.
+func (o Options) checkColumns(m *Meta) error {
+	columns := o.Report.TableColumns()
+	if slices.Equal(columns, m.ReportSpec.TableColumns()) {
+		return nil // the run's own: its analysis was asked for them
+	}
+	missing := unmatchedColumns(m.Analysis, columns)
+	if len(missing) == 0 {
+		return nil
+	}
+	have := "its claims name no criteria"
+	if cs := slices.DeleteFunc(claimColumns(m.Analysis.Claims), func(c string) bool { return c == otherColumn }); len(cs) > 0 {
+		have = "its claims are about: " + strings.Join(cs, ", ")
+	}
+	if len(missing) == len(columns) {
+		return fmt.Errorf("none of the columns asked for is in this run; %s", have)
+	}
+	if !o.JSONL {
+		_, _ = fmt.Fprintf(o.Stderr, "warning: no claim of this run is about %s; %s\n", strings.Join(missing, ", "), have)
+	}
+	return nil
 }
 
 func reshapeImages(o Options, path string, sel *agent.ImageSelection) *agent.ImageSelection {

@@ -667,8 +667,26 @@ type Summary struct {
 	// CutOff marks a report the provider cut off at its output limit and
 	// kept: a report shorter than asked for, for a known reason.
 	CutOff bool `json:"cut_off,omitempty"`
+	// Billed is the tokens of a cut-off report: the Driver counts them as
+	// waste (Waste) when it uses none of it.
+	Billed int64 `json:"-"`
 	// PagesAsked is the page target the report was written to, 0 for none.
 	PagesAsked int `json:"pages_asked,omitempty"`
+	// Repairs are the citation markers and links the program took out of the
+	// report or corrected, in its order.
+	Repairs []CitationRepair `json:"citation_repairs,omitempty"`
+}
+
+// CitationRepair is one citation the program took out of a report the model
+// wrote: a "marker" that names none of its citations, or a "link" to a page
+// that is none of the run's sources, whose words stay as plain text. An
+// "address" is a link it kept and sent to To: URL is another address of that
+// source, which the run did not read.
+type CitationRepair struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+	URL  string `json:"url,omitempty"`
+	To   string `json:"to,omitempty"`
 }
 
 // ResearchDetail is the full, signal-enriched output of a single query.
@@ -1417,8 +1435,12 @@ func (a *impl) classifyCallError(ctx context.Context, name string, callErr error
 // answered is a call's text once an attempt succeeded, or why it cannot be
 // used.
 func (a *impl) answered(ctx context.Context, ag *agent.Agent, out *agent.Response) (string, error) {
-	switch out.FinishReason {
-	case "length":
+	switch {
+	case declined(out):
+		// A retry is declined the same way.
+		stageOf(ctx).discard(billed(out))
+		return "", fmt.Errorf("%s: %w", ag.Name(), errDeclined)
+	case out.FinishReason == "length":
 		// A retry would stop at the same limit, so this is not retried.
 		// The text goes back with the error for a caller that can use
 		// a cut-off answer.
@@ -1426,13 +1448,26 @@ func (a *impl) answered(ctx context.Context, ag *agent.Agent, out *agent.Respons
 		// until a caller that keeps it says so (keptCutOff).
 		n := stageOf(ctx).discard(billed(out))
 		return responseText(ctx, out), fmt.Errorf("%s: %w", ag.Name(), cutOffError{tokens: n})
-	case "content_filter":
-		// A declined request comes back as an answer with no text; a
-		// retry is declined the same way.
-		stageOf(ctx).discard(billed(out))
-		return "", fmt.Errorf("%s: %w", ag.Name(), errDeclined)
 	}
 	return responseText(ctx, out), nil
+}
+
+// declined reports whether the model refused the request: it stopped on a
+// content filter, or gave a refusal in place of the answer, which ends like any
+// other answer ("stop") and has no text. Taken for an empty one, it was asked
+// again, and a report was saved with nothing in it.
+func declined(out *agent.Response) bool {
+	if out.FinishReason == "content_filter" {
+		return true
+	}
+	for _, m := range out.Messages {
+		for _, c := range m.Contents {
+			if _, ok := c.(*message.ErrorContent); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // maxRateLimited bounds the 429s one call takes before it fails, under a
@@ -1922,10 +1957,13 @@ func (e cutOffError) Is(target error) bool { return target == errCutOff }
 
 // keptCutOff tells ctx's stage that a cut-off answer in err was used after
 // all (a report is still most of a report), so its tokens are not waste.
-func keptCutOff(ctx context.Context, err error) {
-	if ce, ok := errors.AsType[cutOffError](err); ok {
+// It returns how many they are.
+func keptCutOff(ctx context.Context, err error) int64 {
+	ce, ok := errors.AsType[cutOffError](err)
+	if ok {
 		stageOf(ctx).discard(-ce.tokens)
 	}
+	return ce.tokens
 }
 
 // billed is what an attempt's answer was charged, input and output.
@@ -1940,7 +1978,7 @@ func billed(out *agent.Response) int64 {
 }
 
 // errDeclined is a request the model refused to answer.
-var errDeclined = errors.New("the model declined to answer (a provider safety filter refused the request)")
+var errDeclined = errors.New("the model declined to answer (it or a provider safety filter refused the request)")
 
 // dialTimeout bounds establishing the connection to the provider. Left to the
 // operating system, a host that is simply not there is retried at the TCP
@@ -3205,12 +3243,12 @@ func (a *impl) Summarize(ctx context.Context, prompt string) (*Summary, error) {
 	out, err := a.summarizer(ctx, prompt)
 	// A report cut off at the output limit is still most of a report, and it
 	// is prose: nothing repairs it into something it is not.
-	keptCutOff(ctx, err)
+	bill := keptCutOff(ctx, err)
 	if err != nil && !errors.Is(err, errCutOff) {
 		return nil, err
 	}
 	out = stripCodeFence(strings.TrimSpace(out))
-	return &Summary{Report: out, Executive: extractExecutive(out), CutOff: err != nil}, nil
+	return &Summary{Report: out, Executive: extractExecutive(out), CutOff: err != nil, Billed: bill}, nil
 }
 
 // Answer is Summarize for an instant run: the same prose result, from

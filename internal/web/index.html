@@ -317,6 +317,11 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
               <p id="conflicts-skipped" class="muted" hidden></p>
               <ul id="conflicts" class="list card"></ul>
             </div>
+            <div id="repairs-wrap" hidden>
+              <h2>Citation repairs <span id="c-repairs" class="count"></span></h2>
+              <p class="muted">Citations of the report that did not name a page the run read.</p>
+              <ul id="repairs" class="list card"></ul>
+            </div>
             <div id="figs-wrap" hidden>
               <h2>Figures <span id="c-figs" class="count"></span></h2>
               <div id="figs"></div>

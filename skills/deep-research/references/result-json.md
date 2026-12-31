@@ -23,7 +23,7 @@ mostly `pages` and `timeline`; read the fields you need (for example with
 | `error` | set when a late phase failed and the report is incomplete |
 | `report_spec` | the requested report settings (`format`, `words`, `pages`, `tables`, `images`), omitted when all are at their defaults. `report_spec.images` is `true` when images were requested and omitted when off. See `images` for the outcome |
 | `pdf_pages` | how many pages the run's `.pdf` has; absent from older runs |
-| `report_cut_off` | the provider cut the report off at its output limit, a known reason a report is shorter than its `report_spec.pages` |
+| `report_cut_off` | the provider cut the report off at its output limit, a known reason a report is shorter than its `report_spec.pages`. After drsh 0.100.0 a checked run replaces such a report with one made from its checked claims and sets `error` instead, so this is seen on reshaped and instant runs |
 | `images` | the image selection manifest, below. Absent when the run recorded no selection |
 | `analysis` | the analysis, below |
 | `fact_check` | the verification pass, below |

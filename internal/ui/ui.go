@@ -288,6 +288,7 @@ func Run(ctx context.Context, opts Options) (RunResult, error) {
 	// a slice mid-append.
 	m := BuildMeta(result, sink.TimelineSnapshot(), plan.Depth.Key, driver.tokens, driver.sources)
 	m.ReportSpec = plan.Report
+	m.Table = m.table()
 	m.Clarifications = plan.Clarifications
 	m.Revisits, m.Replay = driver.Revisits(), &o.Replay
 	m.ConflictRound = driver.conflicts

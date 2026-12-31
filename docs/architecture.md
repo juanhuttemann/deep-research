@@ -242,9 +242,19 @@ lists a few supported claims.
 
 The summarizer writes the explanation below the answer. It gets only the
 checked decision, not the analyzer's draft, and is told not to assert what was
-not established. That instruction is not enforced in code, with one exception:
+not established. That instruction is not enforced in code, with two exceptions:
 a linked quotation of six words or more that is in no fetched page loses its
-quotation marks (`ui/quotes.go`).
+quotation marks (`ui/quotes.go`), and a citation marker or link that names none
+of the run's sources is taken out and recorded (`ui/lint.go`).
+
+A short report (`shortClaimCount`) gets a pick of the claims, ranked by evidence
+strength, with the sides of a conflict in or out together. When the report call
+fails, `fallbackReport` writes the explanation from the checked claims instead,
+and the run stays incomplete (both in `ui/fallback.go`).
+
+The table format's rows (`ui/table.go`) are made from the claims' options and
+criteria, never from the model's Markdown. They go in the `.json` and the CSV
+export, and with `--columns` also in the report, under the answer.
 
 A report format changes only this explanation. A length in pages becomes a
 word budget by measuring the PDF layout (`ui/pages.go`), since a model cannot
@@ -379,7 +389,8 @@ reload.
 saved analysis and verdicts, and saves the result as a new run.
 
 **Exporting** (`drsh export`, `ui.ExportRun`) makes the Markdown and PDF again
-from the `.json`, the edits and the saved images. It calls no model and reads
+from the `.json`, the edits and the saved images, and with `--csv` a
+table-format run's table. It calls no model and reads
 the configuration without the stored keys. It is the one command that writes
 over a run's own `.md` and `.pdf`; it never writes the `.json`.
 

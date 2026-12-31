@@ -343,6 +343,28 @@ func (w *auditWriter) conflictSearch(s ConflictSearch) {
 	}
 }
 
+// repairs lists the citations taken out of the report for naming none of the
+// run's sources, or sent to the page the run read (lintCitations). A report with none has no section.
+func (w *auditWriter) repairs() {
+	if len(w.m.CitationRepairs) == 0 {
+		return
+	}
+	w.heading("CITATION REPAIRS", len(w.m.CitationRepairs), "citations of the report that did not name a page the run read")
+	for _, r := range w.m.CitationRepairs {
+		switch r.Kind {
+		case repairLink:
+			w.line(2, "Link made plain text: "+r.Text, nil)
+			w.line(4, r.URL, w.t.dim)
+		case repairAddress:
+			w.line(2, "Link sent to the page the run read: "+r.Text, nil)
+			w.line(4, r.URL, w.t.dim)
+			w.line(4, "→ "+r.To, w.t.dim)
+		default:
+			w.line(2, "Marker removed: "+r.Text, nil)
+		}
+	}
+}
+
 // searches are the analysis's follow-up queries, which were never run.
 func (w *auditWriter) searches() {
 	var qs []string

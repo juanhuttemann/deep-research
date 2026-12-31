@@ -154,6 +154,76 @@ func TestConflictRoundSettlesAContradiction(t *testing.T) {
 	}
 }
 
+const trackedSheet = kilnSheet + "?srsltid=abc"
+
+// trackedKiln is a kilnRun whose datasheet is found under an address with a
+// tracking parameter, which its judge leaves out, and whose report call fails
+// with err.
+type trackedKiln struct {
+	*kilnRun
+	err error
+}
+
+func (k *trackedKiln) ResearchDetail(ctx context.Context, q string, terms []string) (*agent.ResearchDetail, error) {
+	det, err := k.kilnRun.ResearchDetail(ctx, q, terms)
+	if q == sheetSearch.Query {
+		det.Findings[0].URL, det.Signals[0].URL = trackedSheet, trackedSheet
+	}
+	return det, err
+}
+
+func (k *trackedKiln) Analyze(ctx context.Context, p string) (*agent.Analysis, error) {
+	a, err := k.kilnRun.Analyze(ctx, p)
+	a.Claims[0].Option, a.Claims[0].Criterion = "Zorblax", "Capacity"
+	return a, err
+}
+
+func (k *trackedKiln) Summarize(context.Context, string) (*agent.Summary, error) {
+	return &agent.Summary{Report: "## Why it matters\n\nSize decides."}, k.err
+}
+
+// The claim took the page that settled it under the judge's address, which the
+// run's citations do not have: the report linked to a page the run never
+// listed, and the fallback printed no quote.
+func TestConflictRoundCitesThePageAsSaved(t *testing.T) {
+	for _, tc := range []struct {
+		spec ReportSpec
+		err  error
+		want string
+	}{
+		{ReportSpec{}, errors.New("timeout"), "[zorblax.example](" + trackedSheet + "): “the Zorblax kiln holds 40 pots”"},
+		{ReportSpec{Format: "table", Columns: "Capacity"}, nil, "[zorblax.example](" + trackedSheet + ")"},
+	} {
+		plan := newTestPlan("deep", []agent.SubTopic{{ID: "1", Name: "Reviews", Query: "kiln review", Terms: []string{"kiln", "review"}}})
+		plan.Question, plan.ResolveConflicts, plan.MaxSources, plan.Report = "How many pots does the Zorblax kiln hold?", "on", 2, tc.spec
+		plan.SubTopics = append(plan.SubTopics, agent.SubTopic{ID: "2", Name: "Forums", Query: "kiln forum", Terms: []string{"kiln", "forum"}})
+		m := savedPlan(t, &trackedKiln{newKilnRun(sheetSearch), tc.err}, plan)
+		if c := m.Analysis.Claims[0]; c.Status != statusSupported || !slices.Contains(c.Sources, trackedSheet) || slices.Contains(c.Sources, kilnSheet) {
+			t.Errorf("claim = %+v", c)
+		}
+		if !strings.Contains(m.Report, tc.want) || strings.Contains(m.Report, kilnSheet+")") {
+			t.Errorf("no %q, or the judge's address, in:\n%s", tc.want, m.Report)
+		}
+		if i := slices.IndexFunc(m.Citations, func(c MetaCitation) bool { return c.URL == trackedSheet }); i < 0 || !m.Citations[i].Cited {
+			t.Errorf("the datasheet is not a cited source: %+v", m.Citations)
+		}
+		if tc.spec.Columns != "" {
+			assertSheetInTable(t, m)
+		}
+	}
+}
+
+func assertSheetInTable(t *testing.T, m *Meta) {
+	t.Helper()
+	row := m.Table.Rows[0]
+	if !slices.Contains(row.Sources, trackedSheet) || !slices.Contains(row.Cells[0].Values[0].Sources, trackedSheet) {
+		t.Errorf("row = %+v", row)
+	}
+	if data, err := tableCSV(m); err != nil || !strings.Contains(string(data), trackedSheet) {
+		t.Errorf("%v:\n%s", err, data)
+	}
+}
+
 // wantLineage checks a round that settled c1 with the datasheet search.
 func wantLineage(t *testing.T, r *ConflictRound) {
 	t.Helper()

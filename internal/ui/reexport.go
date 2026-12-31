@@ -2,7 +2,6 @@ package ui
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +16,8 @@ import (
 // run's own exports.
 type ExportOptions struct {
 	MD, PDF string
+	// CSV is the table of a table-format run.
+	CSV string
 	// Warn is told what an export lost: an image, a chart, characters.
 	Warn func(string)
 }
@@ -42,17 +43,32 @@ func ExportRun(path string, o ExportOptions) (written []string, err error) {
 	if o.Warn == nil {
 		o.Warn = func(string) {}
 	}
-	if o.MD == "" && o.PDF == "" {
+	if o.MD == "" && o.PDF == "" && o.CSV == "" {
 		return exportInPlace(path, m, o.Warn)
 	}
 	if err := checkExportFiles(path, o); err != nil {
 		return nil, err
 	}
+	// Made before any file is written: a run with no table writes none.
+	if o.CSV != "" {
+		table, err := tableCSV(m)
+		if err != nil {
+			return nil, err
+		}
+		if err := writeNamed(o.CSV, table); err != nil {
+			return nil, err
+		}
+		written = append(written, o.CSV)
+		if o.MD == "" && o.PDF == "" {
+			return written, nil
+		}
+	}
 	e, err := LoadEdits(path, m)
 	if err != nil {
-		return nil, err
+		return written, err
 	}
-	return exportTo(path, activeDoc(path, m, e), o)
+	docs, err := exportTo(path, activeDoc(path, m, e), o)
+	return append(written, docs...), err
 }
 
 // activeDoc is the report in effect: the saved edit's, or the run's own.
@@ -157,13 +173,18 @@ func imagesAre(n int) string {
 // checkExportFiles refuses a file named that would be written over the run's
 // .json, or both exports in one file.
 func checkExportFiles(path string, o ExportOptions) error {
-	for _, out := range []string{o.MD, o.PDF} {
+	for _, out := range []string{o.MD, o.PDF, o.CSV} {
 		if out != "" && sameFile(out, path) {
 			return fmt.Errorf("%s is the run itself, which an export never changes; name another file", out)
 		}
 	}
-	if o.MD != "" && o.PDF != "" && sameFile(o.MD, o.PDF) {
-		return errors.New("--md and --pdf name the same file")
+	named := []struct{ flag, file string }{{"--md", o.MD}, {"--pdf", o.PDF}, {"--csv", o.CSV}}
+	for i, a := range named {
+		for _, b := range named[i+1:] {
+			if a.file != "" && b.file != "" && sameFile(a.file, b.file) {
+				return fmt.Errorf("%s and %s name the same file", a.flag, b.flag)
+			}
+		}
 	}
 	return nil
 }

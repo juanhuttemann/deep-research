@@ -182,6 +182,12 @@ JavaScript functions in `internal/web/static/js` that draw it on the page.
   (`auditWriter.conflicts`, `auditConflicts`, from the `.json`'s
   `conflict_round`). On the page a page found opens its saved text in the
   inspector. `audit.spec.js` tests the page's.
+- **Citation repairs.** Both audits list the markers and links taken out of
+  the report for citing none of the run's sources, and the links sent to the
+  page the run read, in the same words
+  (`auditWriter.repairs`, `auditRepairs`, from the `.json`'s
+  `citation_repairs`), and neither has the section when there were none.
+  `audit.spec.js` tests the page's.
 - **Citations.** Neither surface gives a citation a row of its own. The
   read's green dot already says the page was kept.
 - **Source links in the report.** The page's reading view and Compare leave

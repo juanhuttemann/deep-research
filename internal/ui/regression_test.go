@@ -10072,3 +10072,21 @@ func TestSweepKeepsAContradictionBetweenUnlikeFigures(t *testing.T) {
 		}
 	}
 }
+
+// A report's prose kept "[3]" with no list behind it, claim IDs in code-free
+// text and links to pages the run never read, all of which look checked.
+func TestReportCitesOnlyTheRunsSources(t *testing.T) {
+	findings, a, fc := kilnCase()
+	w := &fakeAssistant{summary: "## Why\n\nAlpha is hot [3], see [the maker](https://maker.example/alpha) and [Alpha](" + alphaPage + ") (c3)."}
+	d := NewDriver(w, &MultiSink{}, nil, 1)
+	sum, err := d.writeReport(t.Context(), newTestPlan("quick", nil), a, fc, findings, fetchedPages(findings), pageBudget{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Alpha is hot, see the maker and [Alpha](" + alphaPage + ")."; !strings.HasSuffix(sum.Report, want) {
+		t.Errorf("report = %q, want it to end %q", sum.Report, want)
+	}
+	if len(sum.Repairs) != 3 {
+		t.Errorf("repairs = %+v, want 3", sum.Repairs)
+	}
+}

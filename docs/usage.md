@@ -144,6 +144,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 | `--words N` | `0` | target words for the explanation, at most 6000; `0` leaves it to `--format` or `--pages` |
 | `--pages N` | `0` | target PDF pages including citations, 1–20; `0` leaves it to `--format` or `--words` ([Report length in pages](#report-length-in-pages)) |
 | `--tables auto\|none\|some\|many` | `auto` | how much of the report is tables |
+| `--columns "A,B"` | | the table's columns, at most 8 ([Tables with your own columns](#tables-with-your-own-columns)); selects `--format table` |
 | `--images on\|off` | `off` | include licensed Commons images; the chosen model must pass a pixel-input probe |
 | `--clarify auto\|off` | `auto` | ask up to three questions first when needed ([Clarifying questions](#clarifying-questions)) |
 | `--concurrency N` | `0` | searches at once, 1 up to the configured `concurrency` (`0` takes it); below 3 also limits model calls. Not with `--replay` |
@@ -171,7 +172,7 @@ prompts. Commands with an inline value work there (`/mode deep`,
 
 A plan carries its settings, so `--plan` refuses `-p`, `--mode`, `--sources`
 (and `--depth`), `--topics`, `--no-follow-ups`, `--resolve-conflicts`, `--academic`,
-`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
+`--format`, `--words`, `--pages`, `--tables`, `--columns`, `--images`, `--domains`,
 `--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan-only`,
 `--replay` and `--resume` or `--resume-latest`. `--clarify-only` refuses
 `--plan-only`, `--answers` and `--replay`. Under `--jsonl`, the
@@ -303,6 +304,40 @@ extension's result, with the reason when images moved it: `images take part of
 the pages asked`, or `room was kept for 3 images, 1 used`. The `.json` saves
 `pdf_pages`, `report_spec.pages`, `report_cut_off` and `images.planned` (how
 many images room was kept for).
+
+### Tables with your own columns
+
+```bash
+drsh -p "Compare the open source feature flag servers" --columns "License,Storage,SDK languages"
+```
+
+With `--columns` the program writes the comparison table itself, from the
+checked claims, after the answer: a row for each option, and your columns in
+your order. The analysis is told to look for each of them. A cell says one of:
+
+- what the supported claims state, with links to the pages the fact-check found
+  them on;
+- `Disputed`, with every side and its source, when the sources disagree;
+- `Not confirmed`, when the claims found did not pass the fact-check;
+- `Not found in sources`, when the run has no claim on it.
+
+A run whose analysis failed or stated no claims has the table with your columns and no
+rows, in the report, the `.json` and the CSV.
+
+Names are separated by commas, at most 8 of them and 60 characters each.
+`--columns` selects `--format table`, and is refused beside another `--format`,
+`--tables none`, `--mode instant` or a replayed instant run. Without it, the model writes the tables of
+a `--format table` report. Both kinds of run keep the rows in the `.json` as
+`table`, and [`drsh export --csv`](#export) writes them as CSV.
+
+### Short reports
+
+For `--format brief`, or a length of 600 words or less (what `--pages` leaves
+for the explanation included), the report is written from a pick of the claims:
+those behind the approved statements, then the ones with the strongest
+[evidence](fact-checking.md#how-strong-the-evidence-is), about one per 25 words.
+Claims that conflict are kept or left out together, and the model is asked to
+name both sides. The Audit and the `.json` keep every claim.
 
 ### Instant answers
 
@@ -515,7 +550,7 @@ A resume reuses the plan and finished searches, searches the rest live, and
 reruns every model phase with a fresh `run_timeout`. It refuses `-p`, `--mode`,
 `--sources` (and `--depth`), `--topics`, `--no-follow-ups`,
 `--resolve-conflicts`, `--academic`, `--format`, `--words`, `--pages`,
-`--tables`, `--images`, `--domains`, `--revisit`, `--clarify`, `--clarify-only`,
+`--tables`, `--columns`, `--images`, `--domains`, `--revisit`, `--clarify`, `--clarify-only`,
 `--answers`, `--plan`, `--plan-only`, `--refine` and `--replay`;
 `--concurrency` and `--effort` override the checkpoint's. A running run locks
 its checkpoint (`.<name>.<id>.partial.json.lock`). After rate limits, wait a
@@ -549,7 +584,7 @@ run by a page. It refuses `-p`, `--topics`, `--no-follow-ups`,
 `--answers`, `--plan`, `--plan-only`, `--refine`, `--resume`, `--resume-latest`
 and `--concurrency`.
 
-`--format`, `--words`, `--pages` and `--tables` reshape a checked replay,
+`--format`, `--words`, `--pages`, `--tables` and `--columns` reshape a checked replay,
 which still reruns the analysis; for a rewrite only, use
 [`drsh reshape`](#reshape). `--images on` looks for no new images and makes
 no vision calls: it reuses the [images](#report-images) the traced run saved,
@@ -1007,6 +1042,7 @@ drsh reshape reports/<run>/<run>.json --effort high     # the same shape, writte
 | Flag | Default | Meaning |
 |---|---|---|
 | `--format`, `--words`, `--pages`, `--tables` | the run's | the new shape; `--words 0` returns to the format's length, `--pages` replaces words and `--words` replaces pages (both positive are refused) |
+| `--columns "A,B"` | the run's | the [table's columns](#tables-with-your-own-columns); `--columns ""` for none |
 | `--effort LEVEL` | `auto` | cap the call's reasoning |
 | `--jsonl`, `--silent`, `--no-color` | off | as for a run |
 
@@ -1014,6 +1050,9 @@ Rewrites a finished run's report in one model call, keeping its verdicts,
 sources and confidence. It is saved as `<name>-2` and so on, in its own
 folder, with `reshaped_from`, and listed as a run of the question. Saved edits are not
 carried over. It also writes a report for a run whose report call failed.
+The claims are not analyzed again, so `--columns` finds only the criteria the
+run's claims already have: it warns about a column none has, and is refused when
+none of the columns is there, naming the ones that are.
 Refused for instant runs, unanalyzed runs and runs with no page text.
 `/reshape` at `ask ▸` does the same: alone it asks for the format, words,
 pages and tables in turn, or type them after it without flags, `10p` meaning
@@ -1025,21 +1064,30 @@ pages and tables in turn, or type them after it without flags, `10p` meaning
 drsh export --latest --reports ~/research
 drsh export reports/<run>/<run>.json                      # its .md and .pdf, made again
 drsh export reports/<run>/<run>.json --pdf ~/report.pdf   # only this file
+drsh export reports/<run>/<run>.json --csv ~/table.csv    # the table of a --format table run
 ```
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `--md FILE` | | write the Markdown to FILE, with its charts and images beside it |
 | `--pdf FILE` | | write the PDF to FILE |
+| `--csv FILE` | | write the table of a `--format table` run to FILE |
 
 Makes a finished run's Markdown and PDF again from what it saved, with no
 key, network or model call: after changing
 [`pdf_font`](#pdf-fonts-and-scripts), or to get a newer drsh's PDF layout.
 The report's text stays the same; to rewrite it, use [`reshape`](#reshape).
 
+`--csv` makes the table from the run's checked claims, whatever the report's
+own tables or a saved edit say: a row for each option and, for each column, its
+text, `status` (`supported`, `disputed`, `not_confirmed` or `missing`), `claims`
+(their IDs) and `sources`. The columns are those of `--columns`, or else what the
+claims are about. A cell a spreadsheet would run as a formula gets a leading `'`.
+A run in another format is refused.
+
 Without flags it writes over the run's own `<name>.md` and `<name>.pdf`, and
 over `<name>.r<N>.md` and `.pdf` when a
-[saved edit](#editing-the-report) is in effect. With `--md` or `--pdf` it
+[saved edit](#editing-the-report) is in effect. With `--md`, `--pdf` or `--csv` it
 writes only the files named, over any already there, with the edited report
 when there is one. Each file written is printed on its own line; warnings go
 to stderr.
@@ -1991,6 +2039,11 @@ It holds `title`, `model`, `provider`, `harness`, `served_by`, the full
 - `evidence_strength`: a 0 to 100 score for each claim and approved statement
   ([how it is worked out](fact-checking.md#how-strong-the-evidence-is)).
 - `staleness`: the conflicts whose sides were published a year or more apart.
+- `citation_repairs`: the markers and links taken out of the report for citing
+  none of the run's sources (`kind` `marker` or `link`, `text`, and a link's `url`),
+  and the links sent `to` the page the run read (`kind` `address`).
+- `table`: a `--format table` run's checked claims as `columns` and `rows`, each
+  cell with its `status` and the claims, texts and sources behind it (`values`).
 - `stages`: per stage (`Plan`, `Revisits`, `Research`, `Follow-ups`,
   `Analyze`, `Fact-Check`, `Revise`, `Summarize`, `Images`, `Answer`): `wall_ms`,
   `model_calls`, `attempts`, `retries`, `rate_limited`, `queued_ms`,

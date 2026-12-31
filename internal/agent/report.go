@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // ReportSpec is the shape a report is written in: a format preset and the
@@ -26,6 +27,11 @@ type ReportSpec struct {
 	// is derived from it when the report is written, from the real layout.
 	Pages  int  `json:"pages,omitempty"`
 	Images bool `json:"images,omitempty"`
+	// Columns are the columns asked for in the table format's table, comma
+	// separated: one string, so that specs still compare with ==. They are
+	// kept beside another format, where they do nothing (TableColumns): a
+	// format changed on review and changed back keeps them.
+	Columns string `json:"columns,omitempty"`
 }
 
 // ReportFormats are the format presets, the standard one first.
@@ -46,6 +52,42 @@ const MaxReportPages = 20
 // ErrTwoLengths is a spec with both a word and a page target: they are two
 // ways to ask for one length, and either would contradict the other.
 var ErrTwoLengths = errors.New("a report takes a length in words or in pages, not both: set the other to 0 (auto)")
+
+// MaxReportColumns and maxColumnChars bound the columns asked for: past them a
+// table does not fit a page.
+const (
+	MaxReportColumns = 8
+	maxColumnChars   = 60
+)
+
+// TableColumns are the columns the program's table has, nil when the spec has
+// none or asks for no table.
+func (s ReportSpec) TableColumns() []string {
+	if s.Columns == "" || s.Format != "table" || s.Tables == "none" {
+		return nil
+	}
+	return strings.Split(s.Columns, ",")
+}
+
+// parseColumns is a column list in its one spelling: names trimmed, empty and
+// repeated ones left out.
+func parseColumns(list string) (string, error) {
+	var out []string
+	for _, c := range strings.Split(list, ",") {
+		c = strings.Join(strings.Fields(c), " ")
+		if c == "" || slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, c) }) {
+			continue
+		}
+		if utf8.RuneCountInString(c) > maxColumnChars {
+			return "", fmt.Errorf("report column %q is longer than %d characters", c, maxColumnChars)
+		}
+		out = append(out, c)
+	}
+	if len(out) > MaxReportColumns {
+		return "", fmt.Errorf("%d report columns asked for: at most %d", len(out), MaxReportColumns)
+	}
+	return strings.Join(out, ","), nil
+}
 
 // Normalized is s checked and in its one spelling: "standard" and "auto" are
 // stored as "", so a default run's spec is the zero value whichever channel
@@ -68,11 +110,15 @@ func (s ReportSpec) Normalized() (ReportSpec, error) {
 	if s.Words > 0 && s.Pages > 0 {
 		return ReportSpec{}, ErrTwoLengths
 	}
+	columns, err := parseColumns(s.Columns)
+	if err != nil {
+		return ReportSpec{}, err
+	}
 	if f == ReportFormats[0] {
 		f = ""
 	}
 	if t == ReportTables[0] {
 		t = ""
 	}
-	return ReportSpec{Format: f, Words: s.Words, Tables: t, Pages: s.Pages, Images: s.Images}, nil
+	return ReportSpec{Format: f, Words: s.Words, Tables: t, Pages: s.Pages, Images: s.Images, Columns: columns}, nil
 }

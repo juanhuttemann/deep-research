@@ -435,6 +435,28 @@ test("a run with no contradiction to settle has no conflict section", async ({ p
   await expect(page.locator("#conflicts-wrap")).toBeHidden();
 });
 
+// What the citation linter took out of the report (meta.citation_repairs).
+test("the audit lists the citations taken out of the report", async ({ page }) => {
+  const citation_repairs = [{ kind: "link", text: "the <b>survey</b>", url: "https://stray.example/x" }, { kind: "marker", text: "[7]" },
+    { kind: "address", text: "the paper", url: "https://doi.org/10.1234/kiln.5", to: "https://arxiv.org/abs/2401.00001" }];
+  await openAudit(page, { ...saved, citation_repairs });
+  await expect(page.locator("#repairs-wrap h2")).toHaveText("Citation repairs 3");
+  const rows = page.locator("#repairs .row");
+  await expect(rows.nth(0)).toContainText("Link made plain text: the <b>survey</b>");
+  await expect(rows.nth(0)).toContainText("stray.example/x");
+  await expect(rows.nth(0).locator("a")).toHaveCount(0);
+  await expect(rows.nth(1)).toHaveText("Marker removed: [7]");
+  await expect(rows.nth(2)).toContainText("Link sent to the page the run read: the paper");
+  await expect(rows.nth(2)).toContainText("doi.org/10.1234/kiln.5");
+  await expect(rows.nth(2)).toContainText("→ ");
+  await expect(rows.nth(2)).toContainText("arxiv.org/abs/2401.00001");
+});
+
+test("a report with no citation taken out has no repairs section", async ({ page }) => {
+  await openAudit(page, saved);
+  await expect(page.locator("#repairs-wrap")).toBeHidden();
+});
+
 // drsh takes these for one page, so the revisit names no read_url.
 for (const [chosen, cited] of [
   ["https://www.tides.example/wiki/Café", "https://www.tides.example/wiki/Caf%C3%A9"],

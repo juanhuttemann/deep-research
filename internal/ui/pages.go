@@ -48,7 +48,8 @@ func pageBudgetFor(plan *Plan, analysis *agent.Analysis, fc *agent.FactCheckResu
 // pages left, and always for one: a target of a page or two can still be
 // passed by the one image it allows. It returns how many that is.
 func targetWords(pages int, plan *Plan, analysis *agent.Analysis, fc *agent.FactCheckResult, findings []agent.Finding, images []imageSpace) (words, placed int) {
-	skeleton := withFigures(withAnswer(&agent.Summary{}, analysis), analysis)
+	table := planTable(plan, analysis, fc, runPassages(fc, findings))
+	skeleton := withFigures(withComparison(withAnswer(&agent.Summary{}, analysis), analysis, table), analysis)
 	md := MarkdownReport(&agent.ResearchResult{
 		Question: plan.Question, Title: plan.Title, Findings: findings, Analysis: analysis, FactCheck: fc,
 		Summary: skeleton, Clarifications: plan.Clarifications,

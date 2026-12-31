@@ -243,7 +243,10 @@ cmd /c "drsh -p ""QUESTION"" --jsonl --reports ""$dir"" > ""$dir\events.jsonl"""
   and `--tables none|some|many` adjust it. `--pages N` (1-20) asks for a
   PDF of about N pages, citations included, in place of `--words` (one or
   the other): the report reaches it only where the checked evidence has
-  that much to say, so a narrow question comes back shorter. The answer,
+  that much to say, so a narrow question comes back shorter.
+  `--columns "Price,License"` (newer than drsh 0.100.0) has the program write
+  the comparison table from the checked claims, with those columns; it selects
+  the table format. The answer,
   fact-check and citations are in every format.
 - `--images on|off` overrides the `report_images` setting (off by default).
   Use `--images on` when the user wants illustrations in a checked report.
@@ -283,7 +286,7 @@ before the planner's, two if the model misreads the test image. With
 conflict setting (`resolve_conflicts`), paper search (`academic`), report shape (`report`), sites, pages
 to revisit and clarifications, so it takes no `-p` (`--prompt`), `--mode`,
 `--sources`, `--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`,
-`--academic`, `--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`,
+`--academic`, `--format`, `--words`, `--pages`, `--tables`, `--columns`, `--images`, `--domains`,
 `--revisit`, `--clarify`, `--clarify-only`, `--answers`, `--plan-only`,
 `--replay`, `--resume` or `--resume-latest`.
 
@@ -401,7 +404,7 @@ their count).
 The checkpoint carries the confirmed plan and its settings, so `--resume` and
 `--resume-latest` take no `-p` (`--prompt`), `--mode`, `--sources`,
 `--depth`, `--topics`, `--no-follow-ups`, `--resolve-conflicts`, `--academic`,
-`--format`, `--words`, `--pages`, `--tables`, `--images`, `--domains`, `--revisit`,
+`--format`, `--words`, `--pages`, `--tables`, `--columns`, `--images`, `--domains`, `--revisit`,
 `--clarify`,
 `--clarify-only`, `--answers`, `--plan`, `--plan-only`, `--refine` or
 `--replay`. Whether the report has images also comes from the checkpoint: a
@@ -427,7 +430,7 @@ as `cancelled` with its checkpoint kept.
 - `drsh view reports/<run>/<run>.json`: prints the run's report, offline, with its
   saved edit when one is in effect.
 - `drsh reshape reports/<run>/<run>.json --format brief`: the same run's report in
-  another shape (`--format`, `--words`, `--pages`, `--tables`), from its saved findings
+  another shape (`--format`, `--words`, `--pages`, `--tables`, `--columns`), from its saved findings
   in one model call. Use it, not a new run, when the user wants a finished
   report shorter, longer or in tables; also when a run ended with `report
   writing failed`. It is saved under a name of its own. `--jsonl` ends with
@@ -435,7 +438,8 @@ as `cancelled` with its checkpoint kept.
 - `drsh export reports/<run>/<run>.json`: makes the run's `.md` and `.pdf` again
   from its saved files, offline and with no model call, after a change of
   `pdf_font` or a drsh update. `--md FILE` and `--pdf FILE` write only those
-  files.
+  files. `--csv FILE` writes the table of a `--format table` run, with each
+  cell's status, claims and sources (newer than drsh 0.100.0).
 - `--replay TRACE` re-runs only the model phases on a run recorded with
   `--trace`. It is for comparing models or prompts on the same evidence, not
   for answering a question.

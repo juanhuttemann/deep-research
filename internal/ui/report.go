@@ -93,14 +93,23 @@ func reportShape(spec ReportSpec, budget int) string {
 	// --format table --tables none asked the summarizer both to lead with
 	// tables and to write none: the explicit amount wins, and the report is
 	// organized as the question needs.
-	if p.shape != "" && (!p.tabular || spec.Tables != "none") && (!p.short || !asked) {
+	columns := spec.TableColumns()
+	if columns != nil {
+		lines = append(lines, "The program writes a comparison table with these columns after the answer: "+strings.Join(columns, ", ")+
+			". Do not write that table or repeat its cells: explain what it shows, what decides between the rows and what the"+
+			" cells leave out.")
+	} else if p.shape != "" && (!p.tabular || spec.Tables != "none") && (!p.short || !asked) {
 		lines = append(lines, p.shape)
 	}
 	if l := lengthLine(spec, p, budget); l != "" {
 		lines = append(lines, l)
 	}
 	// A table amount given beside the format replaces the format's own.
-	if t := tableLines[cmp.Or(spec.Tables, p.tables)]; t != "" {
+	t := tableLines[cmp.Or(spec.Tables, p.tables)]
+	if columns != nil {
+		t = "No other table, unless it shows figures the program's does not."
+	}
+	if t != "" {
 		lines = append(lines, t)
 	}
 	lines = append(lines, "Whatever the shape: open with a ## heading and a sentence of prose under it, never"+

@@ -333,15 +333,12 @@ func newest(dates map[string]DatedSource, urls []string) DatedSource {
 // quoted against it. A disputed claim whose quotes are all on pages it cites
 // has its sides among those: the oldest and the newest.
 func quotedSides(c agent.Claim, fc *agent.FactCheckResult, dates map[string]DatedSource, passages []MetaPassage) (own, against DatedSource) {
-	cites := func(u string) bool {
-		return slices.ContainsFunc(c.Sources, func(s string) bool { return tools.CanonicalURL(s) == tools.CanonicalURL(u) })
-	}
 	var other, cited []string
 	for _, p := range passages {
 		if fc == nil || !p.Located || p.Verdict >= len(fc.Verdicts) || fc.Verdicts[p.Verdict].ID != c.ID {
 			continue
 		}
-		if cites(p.Page) {
+		if citesPage(c, p.Page) {
 			cited = append(cited, p.Page)
 		} else {
 			other = append(other, p.Page)

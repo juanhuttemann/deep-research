@@ -250,7 +250,7 @@ var errEmptyAnswer = errors.New("an empty answer")
 // would be one more, with retries of its own. A refusal or an answer cut off
 // before any text is the model's, and answered reports it.
 func (a *impl) emptyAfterSilence(t *tries, out *agent.Response) error {
-	if out.FinishReason == "length" || out.FinishReason == "content_filter" {
+	if out.FinishReason == "length" || declined(out) {
 		a.server.stopped.Store(false)
 		return nil
 	}

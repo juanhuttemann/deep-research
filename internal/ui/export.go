@@ -87,6 +87,12 @@ type Meta struct {
 	// EvidenceStrength rates the evidence behind each claim and approved
 	// statement by a fixed rubric; absent as SourceClusters is.
 	EvidenceStrength *EvidenceStrength `json:"evidence_strength,omitempty"`
+	// Table is the checked claims as rows and columns, for a run in the table
+	// format: what drsh export --csv writes.
+	Table *ReportTable `json:"table,omitempty"`
+	// CitationRepairs are the markers and links taken out of the report for
+	// citing none of the run's sources.
+	CitationRepairs []agent.CitationRepair `json:"citation_repairs,omitempty"`
 	// Staleness are the conflicts whose sides were published far apart.
 	Staleness []StaleConflict `json:"staleness,omitempty"`
 	// Pages are the stored texts of the pages the run fetched, keyed by the
@@ -743,7 +749,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 		PDFPages:         res.PDFPages,
 	}
 	if res.Summary != nil {
-		m.ReportCutOff = res.Summary.CutOff
+		m.ReportCutOff, m.CitationRepairs = res.Summary.CutOff, res.Summary.Repairs
 	}
 	if res.Analysis != nil {
 		m.Topics, m.Analysis = res.Analysis.Topics, res.Analysis
@@ -810,8 +816,8 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 
 // passages collects the fetched pages and resolves every fact-check quote to
 // one of them, keeping exactly the pages fetchedPages keeps: like it, a
-// quote's page is the one saved for its canonical URL (savedByCanon), and a
-// hostless URL is left out.
+// quote's page is the one saved for its canonical URL (savedByCanon), found as
+// the check finds it (lookupPage), and a hostless URL is left out.
 func passages(res *agent.ResearchResult) (map[string]string, []MetaPassage) {
 	pages := map[string]string{}
 	for u, f := range savedPages(res.Findings) {
@@ -826,7 +832,7 @@ func passages(res *agent.ResearchResult) (map[string]string, []MetaPassage) {
 	var out []MetaPassage
 	for i, v := range res.FactCheck.Verdicts {
 		for _, e := range v.Evidence {
-			page := byCanon[tools.CanonicalURL(resolveSource(e.Source, res.Findings))]
+			page, _ := lookupPage(tools.CanonicalURL(resolveSource(e.Source, res.Findings)), byCanon)
 			if page != "" && texts[page] == nil {
 				texts[page] = newPageText(pages[page])
 			}

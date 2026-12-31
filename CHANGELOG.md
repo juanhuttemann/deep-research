@@ -5,6 +5,12 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- `--columns "Price,License"` (runs, replays and `drsh reshape`) adds a comparison table with those columns, written from the checked claims. Its cells tell "Not found in sources", "Disputed" (with every side and its source) and "Not confirmed" apart.
+- `drsh export --csv FILE` writes the table of a `--format table` run as CSV, with each cell's status, claims and sources. The `.json` has the same rows as `table`.
+- Citation markers that match no source and links to pages the run did not read are now taken out of the report, and links to another address of a source go to the page the run read. The Audit and `citation_repairs` in the `.json` list them.
+- When the report call fails, or its answer is refused, empty or cut off at the model's output limit, the run now delivers a report put together from its checked claims, with quotes, links, disagreements and open questions. It is marked as such, and `drsh reshape` can still write the usual one.
+- Short reports (`--format brief`, or 600 words or less) are now written from the best-backed claims, and keep or leave out the sides of a conflict together.
+
 ## [0.100.0] - 2026-12-31
 
 - Simplified both README flow diagrams (`docs/images/pipeline.svg` and `docs/images/pi-cover.png`) to four stages with a focal fact-check gate, updated interfaces (`MCP`), and a non-crossing knowledge base loop.

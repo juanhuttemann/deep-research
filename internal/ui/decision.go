@@ -430,22 +430,26 @@ func quotesLocated(evidence []agent.Evidence, findings []agent.Finding, pages ma
 	return len(evidence) > 0
 }
 
-func lookupPage(canon string, pages map[string]*pageText) (*pageText, bool) {
+// lookupPage is what pages, by canonical URL, has for a page: under its own
+// address, or else the only one that differs in nothing but tracking
+// parameters.
+func lookupPage[T any](canon string, pages map[string]T) (T, bool) {
 	if p, ok := pages[canon]; ok {
 		return p, true
 	}
 	want := stripTrackingQuery(canon)
-	var match *pageText
+	var none, match T
+	found := false
 	for k, p := range pages {
 		if stripTrackingQuery(k) != want {
 			continue
 		}
-		if match != nil {
-			return nil, false
+		if found {
+			return none, false
 		}
-		match = p
+		match, found = p, true
 	}
-	return match, match != nil
+	return match, found
 }
 
 // pageText is a fetched page and the forms of it locate compares quotes
@@ -1664,7 +1668,12 @@ func cleanAnswerText(s string, pctx parser.Context) string {
 		return ""
 	}
 	info := answerProseMask([]byte(s), pctx)
-	locs := answerInternalRef.FindAllIndex(info.masked, -1)
+	return cutProse(s, info, answerInternalRef.FindAllIndex(info.masked, -1))
+}
+
+// cutProse removes locs, spans of s's prose as info masks it, with the space
+// and the emphasis they leave empty.
+func cutProse(s string, info proseMaskInfo, locs [][]int) string {
 	if len(locs) == 0 {
 		return s
 	}
@@ -2047,13 +2056,27 @@ var englishLabels = map[string]string{
 	"figure":            "Figure",
 	"value":             "Value",
 	"formula":           "Formula",
+	"comparison":        "Comparison",
+	"option":            "Option",
+	"row_general":       "General",
+	"cell_missing":      "Not found in sources",
+	"cell_disputed":     "Disputed",
+	"cell_unconfirmed":  "Not confirmed",
+	"table_empty":       "No checked claims to fill this table.",
+	"checked_claims":    "What the sources support",
+	"disagreements":     "Where the sources disagree",
+	"open_questions":    "What remains open",
 	"inputs":            "Inputs",
 }
 
 // label is the analysis's wording for key when it gave a plain one, the
 // English otherwise. A value is written into the report as it is, so one
 // with Markdown or a line break in it, or too long for a label, is not used.
+// a is nil for a run that ended before its analysis.
 func label(a *agent.Analysis, key string) string {
+	if a == nil {
+		return englishLabels[key]
+	}
 	v := strings.TrimSpace(a.Labels[key])
 	if v == "" || len(v) > 200 || strings.ContainsAny(v, "\n#*_[]`<>|") {
 		return englishLabels[key]

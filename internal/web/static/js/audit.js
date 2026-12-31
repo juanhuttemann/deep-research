@@ -208,6 +208,7 @@ function renderAudit(watched) {
   $("srcs-papers").hidden = !$("srcs-papers").textContent;
   auditRevisits(meta.revisits);
   auditConflicts(meta.conflict_round);
+  auditRepairs(meta.citation_repairs);
   auditFigures(a);
   auditSearches(a, watched);
   auditStages(meta.stages);
@@ -286,6 +287,22 @@ function auditConflicts(round) {
   }));
   $("c-conflicts").textContent = cs.length || "";
   $("conflicts-wrap").hidden = !cs.length;
+}
+// auditRepairs lists the citations taken out of the report for naming none of
+// the run's sources, or sent to the page the run read (auditWriter.repairs).
+const repairWords = { link: "Link made plain text: ", address: "Link sent to the page the run read: " };
+function auditRepairs(list) {
+  const rs = Array.isArray(list) ? list : [];
+  $("repairs").replaceChildren(...rs.map(r => {
+    const li = el("li"), row = el("div", "row static"), txt = el("span", "txt");
+    txt.append(el("span", "", (repairWords[r.kind] || "Marker removed: ") + r.text));
+    if (r.url) txt.append(el("span", "sub addr", seen(r.url)));
+    if (r.to) txt.append(el("span", "sub addr", "→ " + seen(r.to)));
+    row.append(txt); li.append(row);
+    return li;
+  }));
+  $("c-repairs").textContent = rs.length || "";
+  $("repairs-wrap").hidden = !rs.length;
 }
 // savedAs is the address the run saved a page's text or citation under,
 // null for a page it saved neither of. It can differ from the one asked for

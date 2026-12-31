@@ -465,11 +465,13 @@ func citeSupport(a *agent.Analysis, id string, v agent.Verdict, findings []agent
 	}
 	i := slices.IndexFunc(a.Claims, func(c agent.Claim) bool { return c.ID == id })
 	c := &a.Claims[i]
+	saved := evidenceURLs(findings)
+	c.Sources = slices.Clone(c.Sources)
 	for _, e := range v.Evidence {
-		u := resolveSource(e.Source, findings)
-		key := tools.CanonicalURL(u)
-		if !slices.ContainsFunc(c.Sources, func(s string) bool { return tools.CanonicalURL(s) == key }) {
-			c.Sources = append(slices.Clone(c.Sources), u)
+		// As the run saved the page: under the checker's spelling of its
+		// address the claim linked to a page no citation lists.
+		if u, ok := lookupPage(tools.CanonicalURL(resolveSource(e.Source, findings)), saved); ok {
+			c.Sources = appendNew(c.Sources, u)
 		}
 	}
 }

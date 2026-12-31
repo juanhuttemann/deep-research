@@ -40,6 +40,7 @@ func AuditText(m *Meta, o AuditOptions) string {
 	w.sources()
 	w.revisits()
 	w.conflicts()
+	w.repairs()
 	w.searches()
 	return w.sb.String()
 }

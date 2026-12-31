@@ -48,13 +48,19 @@ func figuresSourced(a *agent.Analysis, source func(*agent.Claim) string) *agent.
 			}
 		}
 	}
-	e := newEvaluator(&b, func(*agent.Claim) string { return "" })
-	for i := range b.Claims {
-		if c := &b.Claims[i]; c.Computed != "" {
+	sourceComputed(&b)
+	return &b
+}
+
+// sourceComputed gives a's computed claims the sources of the claims they rest
+// on.
+func sourceComputed(a *agent.Analysis) {
+	e := newEvaluator(a, func(*agent.Claim) string { return "" })
+	for i := range a.Claims {
+		if c := &a.Claims[i]; c.Computed != "" {
 			c.Sources = e.leafSources(c.Computed, map[string]bool{})
 		}
 	}
-	return &b
 }
 
 // overruledReason ends the reason of a point the approved answer was decided

@@ -20,7 +20,12 @@ import (
 // a MultiSink. It runs the research sub-topics in parallel, tracks running
 // token / source counters, and surfaces human-in-the-loop directives.
 type Driver struct {
-	imageSource    imageSource
+	imageSource imageSource
+	// savedPassages are the quotes of the saved run a reshape writes again:
+	// a verdict there may name its source by a number the .json lost.
+	savedPassages []MetaPassage
+	// keepCutOff has a report cut off at the output limit used as it is.
+	keepCutOff     bool
 	capturedImages *agent.ImageSelection
 	Agent          agent.Assistant
 	Sink           *MultiSink
@@ -678,17 +683,38 @@ func (d *Driver) writeReport(ctx context.Context, plan *Plan, analysis *agent.An
 	d.emit(Event{Type: Phase, Phase: "Summarize", Detail: "Writing the report"})
 	// The shape goes after either input, checked or prose, and is nothing
 	// for the standard report, whose input stays as it was.
-	prompt := summarizePrompt(statedQuestion(plan), analysis, fc, findings, sourcesRetrieved(findings)) + reportShape(plan.Report, budget.words)
-	summary, err := d.Agent.Summarize(d.stage(ctx, "Summarize"), prompt)
+	from, note := analysis, ""
+	if n := shortClaimCount(plan.Report, budget.words); n > 0 {
+		from = shortened(analysis, findings, n)
+		note = bothSidesNote(from)
+	}
+	prompt := summarizePrompt(statedQuestion(plan), from, fc, findings, sourcesRetrieved(findings)) + note + reportShape(plan.Report, budget.words)
+	ctx = d.stage(ctx, "Summarize")
+	summary, err := d.Agent.Summarize(ctx, prompt)
 	if err != nil {
 		return nil, err
 	}
-	// Its prompt cites claims by ID and findings by number; the reader has
-	// neither.
-	summary.Report, summary.Executive = readerText(summary.Report), readerText(summary.Executive)
-	summary = withFigures(withAnswer(summary, analysis), analysis)
+	// Most of a report is less than all of the checked claims.
+	if summary.CutOff && !d.keepCutOff && hasFallback(analysis, fc, nil) {
+		agent.Waste(ctx, summary.Billed)
+		return nil, errReportCutOff
+	}
+	if strings.TrimSpace(summary.Report) == "" {
+		return nil, errNoReport
+	}
+	summary.Report = strings.TrimSpace(summary.Report)
+	summary = withAnswer(summary, analysis)
+	d.lint(summary, "Summarize", decidedAnswer(analysis), findings)
+	passages := d.savedPassages
+	if passages == nil {
+		passages = runPassages(fc, findings)
+	}
+	// The program's part, whose quotes and links are its own.
+	table := planTable(plan, analysis, fc, passages)
+	written := withComparison(&agent.Summary{Report: decidedAnswer(analysis)}, analysis, table).Report
+	summary = withFigures(withComparison(summary, analysis, table), analysis)
 	summary.PagesAsked = plan.Report.Pages
-	d.checkQuotes(summary, plan.Question, pages, decidedAnswer(analysis))
+	d.checkQuotes(summary, plan.Question, pages, written)
 	if len(analysis.Claims) == 0 && !malformed(analysis) {
 		summary.Report = zeroClaimNotice(fc, nil) + summary.Report
 	}
@@ -718,6 +744,7 @@ func (d *Driver) answer(ctx context.Context, plan *Plan, findings []agent.Findin
 	if err != nil {
 		return d.partial(ctx, plan, findings, nil, nil, nil, "answer failed", err)
 	}
+	d.lint(summary, "Answer", "", findings)
 	cleanAnswerSummary(summary)
 	d.checkQuotes(summary, plan.Question, fetchedPages(findings), "")
 	summary.Report = instantNote(len(findings)) + summary.Report
@@ -789,6 +816,26 @@ func checkedDown(a *agent.Analysis, fc *agent.FactCheckResult, checkErr error) b
 // established printed "Confidence: high" beneath it.
 func nothingApproved(a *agent.Analysis) bool {
 	return len(units(a)) > 0 && len(approvedUnits(a)) == 0
+}
+
+// lint takes out of what the model wrote of a report, all but head, the
+// citations that name none of the run's sources, sends those that name one by
+// another address to the page the run read (lintCitations), and says how many
+// there were.
+func (d *Driver) lint(summary *agent.Summary, phase, head string, findings []agent.Finding) {
+	lintSummary(summary, head, findings)
+	moved := 0
+	for _, r := range summary.Repairs {
+		moved += btoi(r.Kind == repairAddress)
+	}
+	if moved > 0 {
+		d.emit(Event{Type: Info, Phase: phase, Detail: fmt.Sprintf(
+			"%d %s to another address of a source: now to the page the run read", moved, plural(moved, "link went", "links went"))})
+	}
+	if n := len(summary.Repairs) - moved; n > 0 {
+		d.emit(Event{Type: Info, Phase: phase, Detail: fmt.Sprintf(
+			"%d %s of the run's sources: taken out of the report", n, plural(n, "citation names none", "citations name none"))})
+	}
 }
 
 // checkQuotes holds the summarizer's quotations to the fetched pages (see
@@ -1337,6 +1384,13 @@ func hasProseVerdicts(fc *agent.FactCheckResult, checkErr error) bool {
 		(len(fc.Verdicts) > 0 || len(fc.Verified) > 0 || len(fc.Unverified) > 0 || len(fc.Contradictions) > 0)
 }
 
+// Why a run does not use what the report call gave: a report the provider did
+// not finish, or none.
+var (
+	errReportCutOff = errors.New("the model's answer was cut off at its output limit")
+	errNoReport     = errors.New("the model's answer was empty")
+)
+
 func zeroClaimNotice(fc *agent.FactCheckResult, checkErr error) string {
 	if hasProseVerdicts(fc, checkErr) {
 		return proseCheckedNote
@@ -1390,11 +1444,42 @@ func (d *Driver) partial(ctx context.Context, plan *Plan, findings []agent.Findi
 	}
 	reason := what + ": " + err.Error()
 	d.emit(Event{Type: Error, Detail: reason + " — delivering what the run gathered"})
-	report := "_The report could not be written (" + reason + ")._\n\n"
+	if what == reportFailed && hasFallback(analysis, fc, checkErr) {
+		sum := fallbackReport(plan, analysis, fc, findings)
+		note := "_The report could not be written (" + OneLine(reason) + "). The program put this one together from" +
+			" the checked claims, without the report call._\n\n"
+		if len(analysis.Claims) == 0 {
+			note += zeroClaimNotice(fc, checkErr)
+		}
+		sum.Report = note + sum.Report
+		sum.Confidence, sum.PagesAsked = runConfidence(analysis, fc, checkErr), plan.Report.Pages
+		return d.finish(&agent.ResearchResult{
+			Question: plan.Question, Title: plan.Title, Findings: findings, Analysis: analysis, FactCheck: fc,
+			Summary: sum, Error: reason, Clarifications: plan.Clarifications,
+		}), nil
+	}
+	report, confidence := noticeReport(plan, analysis, fc, checkErr, reason)
+	// An instant run is rated by nothing whether its answer call ended or not.
+	if plan.Instant {
+		confidence = ConfidenceUnchecked
+	}
+	return d.finish(&agent.ResearchResult{
+		Question: plan.Question, Title: plan.Title, Findings: findings, Analysis: analysis, FactCheck: fc,
+		// The target asked stays on the card of a run stopped short of its
+		// report, a spending cap's included, beside the PDF it did get.
+		Summary: &agent.Summary{Report: report, Confidence: confidence, PagesAsked: plan.Report.Pages}, Error: reason,
+		Clarifications: plan.Clarifications, Instant: plan.Instant,
+	}), nil
+}
+
+// noticeReport is what a run says in place of the report it has not got, with
+// nothing checked to make one of, and its confidence.
+func noticeReport(plan *Plan, analysis *agent.Analysis, fc *agent.FactCheckResult, checkErr error, reason string) (report, confidence string) {
+	report = "_The report could not be written (" + reason + ")._\n\n"
 	if analysis != nil && len(analysis.Claims) == 0 {
 		report += zeroClaimNotice(fc, checkErr)
 	}
-	confidence := "unknown"
+	confidence = "unknown"
 	switch {
 	// An analysis that made claims is delivered as its checked decision: its
 	// answer prose was written before the fact-check and would bypass it.
@@ -1414,17 +1499,10 @@ func (d *Driver) partial(ctx context.Context, plan *Plan, findings []agent.Findi
 	default:
 		report += "Only the sources the run gathered remain; the saved report lists them under its citations."
 	}
-	// An instant run is rated by nothing whether its answer call ended or not.
-	if plan.Instant {
-		confidence = ConfidenceUnchecked
+	if t := comparisonSection(analysis, planTable(plan, analysis, fc, nil)); t != "" {
+		report = strings.TrimRight(report, "\n") + "\n\n" + t
 	}
-	return d.finish(&agent.ResearchResult{
-		Question: plan.Question, Title: plan.Title, Findings: findings, Analysis: analysis, FactCheck: fc,
-		// The target asked stays on the card of a run stopped short of its
-		// report, a spending cap's included, beside the PDF it did get.
-		Summary: &agent.Summary{Report: report, Confidence: confidence, PagesAsked: plan.Report.Pages}, Error: reason,
-		Clarifications: plan.Clarifications, Instant: plan.Instant,
-	}), nil
+	return report, confidence
 }
 
 // research runs each sub-topic as a parallel sub-agent and collects findings.
@@ -2324,8 +2402,28 @@ func plannedEvidencePrompt(plan *Plan, findings []agent.Finding, uncovered []str
 	for _, sub := range plan.SubTopics {
 		b.WriteString("- " + agent.Untrusted(sub.Name+": "+sub.Notes) + "\n") // planned from search results
 	}
+	b.WriteString(columnsAsked(plan.Report.TableColumns()))
 	b.WriteString("Track coverage by substance, not by number of URLs. Prefer missing mechanisms, conditions, counterevidence and requested comparisons over repeated headline facts.\n")
 	return b.String()
+}
+
+// columnsAsked asks for claims the program's table can file (tableRows). ""
+// for a report with no columns asked for.
+func columnsAsked(columns []string) string {
+	if len(columns) == 0 {
+		return ""
+	}
+	quoted := make([]string, len(columns))
+	for i, c := range columns {
+		quoted[i] = strconv.Quote(c)
+	}
+	return "The report has a table with a row for each option compared and these columns: " + strings.Join(quoted, ", ") +
+		". Cover every option in every column the findings speak of, each in a claim of its own of at most 15 words:" +
+		" the option's name, spelled the same way throughout, in \"option\", and the column's name exactly as written here in" +
+		" \"criterion\". Where sources differ on one, give a claim for each side and name them in \"conflicts\". Make no claim" +
+		" for a column the findings say nothing of. Other claims keep criteria of their own. In \"labels\", also give these" +
+		" in the language of the question: \"comparison\":\"Comparison\", \"option\":\"Option\", \"row_general\":\"General\"," +
+		" \"cell_missing\":\"Not found in sources\", \"cell_disputed\":\"Disputed\", \"cell_unconfirmed\":\"Not confirmed\".\n"
 }
 
 // excerptQueries chooses what a page shows: the texts of the claims that cite

@@ -44,6 +44,7 @@ func reshapeCmd(load func() (Deps, error)) *cobra.Command {
 	cmd.Flags().Int("words", 0, "the report's explanation in about this many words, 0 for the format's (default: the run's); sets --pages to auto")
 	cmd.Flags().Int("pages", 0, fmt.Sprintf("the PDF in about this many pages, citations included, 1-%d, 0 for auto (default: the run's); sets --words to auto", agent.MaxReportPages))
 	cmd.Flags().String("tables", "", "how much of the report is in tables: "+strings.Join(agent.ReportTables, " | ")+" (default: the run's)")
+	cmd.Flags().String("columns", "", columnsHelp+" (default: the run's); empty for none")
 	cmd.Flags().String("effort", "auto", "cap how hard the report call reasons: "+strings.Join(agent.RunEffortChoices, " | "))
 	cmd.Flags().Bool("jsonl", false, "emit machine-readable JSONL events instead of the report")
 	cmd.Flags().BoolP("silent", "s", false, "print only the report")

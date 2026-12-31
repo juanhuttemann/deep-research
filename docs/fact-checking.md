@@ -94,6 +94,27 @@ lowers that) and applies code rules the model cannot override:
    - **Quotation check:** when pages were fetched, code strips quotation marks
      from any linked quote of six words or more not found in a fetched page (or
      the question).
+   - **Citation check:** code takes out of the model's prose each citation that
+     names none of the run's sources: markers such as `[3]`, `[c1]` or `[1.2]`,
+     and links to pages the run did not read, whose words stay as plain text. A
+     `never fetched` source counts as not read when the run fetched anything
+     else. Code blocks, numbers inside quotations and ranges such as "in [1, 5]"
+     are left alone. A link to another address of a source (a paper's DOI where
+     the run read its preprint, or the page without its tracking parameters) goes
+     to the page the run read; when two sources match, it is taken out. The Audit
+     and `citation_repairs` in the `.json` list what was taken out or changed.
+     Instant answers and `drsh reshape` get the same check.
+   - **Short reports** are written from a pick of the claims, in which
+     conflicting claims stay or go
+     [together](usage.md#short-reports).
+   - **When the report call fails** (a timeout, a refusal, a spending cap, an
+     empty answer, or one cut off at the model's output limit), code
+     puts a report together from the checked claims: `Answer`, the supported
+     claims with a quote and links to the pages the check found each on, every side of what the sources
+     disagree on, and the open questions. For an analysis with no claims it uses
+     the statements the check supported in its prose, and none of the rest. It says so at the top, the run is
+     still marked incomplete, and [`drsh reshape`](usage.md#reshape) can write
+     the usual report later.
    - **Low confidence:** report confidence drops to `low` in three cases — the
      analysis stated no claims (with a leading notice distinguishing fallback
      prose verdicts from an unchecked run), the check failed in part or whole,
@@ -182,7 +203,8 @@ drsh audit "reports/example-run/example-run.json"
   one-click `--revisit`.
 - **`.json` fields** store `analysis.claims`, `analysis.conclusions`,
   `analysis.recommendations`, `fact_check.verdicts`, `passages` (with
-  `located`), `source_clusters`, `evidence_strength`, `staleness`, and `pages`.
+  `located`), `source_clusters`, `evidence_strength`, `staleness`, `citation_repairs`,
+  `table`, and `pages`.
 
 [`drsh verify`](usage.md#verify) looks for a finished run's quotes again, in the
 saved text or with `--live` in the pages as they read now.
@@ -218,6 +240,6 @@ saved text or with `--live` in the pages as they read now.
   `never fetched` fallback URLs never enter the stored page set (`404`/`410`
   URLs are dropped). Clarifying passages in premise checks depend on analyzer
   `refs`. Outside a program-written `Answer`, code strips unfound linked quotes
-  of six or more words (when pages were fetched) rather than re-checking every
-  paraphrase. Follow-ups in `drsh ask` and `--mode instant` runs are not
+  of six or more words (when pages were fetched) and citations to pages the run
+  did not read, rather than re-checking every paraphrase. Follow-ups in `drsh ask` and `--mode instant` runs are not
   fact-checked.

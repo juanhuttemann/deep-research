@@ -107,6 +107,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 		" report meets only where the evidence has that much to say; sets --words to auto", agent.MaxReportPages))
 	root.Flags().String("images", "off", "include licensed, vision-verified report images: on | off")
 	root.Flags().String("tables", "auto", "how much of the report is in tables: auto (the --format's) | none | some | many")
+	root.Flags().String("columns", "", columnsHelp)
 	root.Flags().String("clarify", "auto", "before planning, ask what the question leaves open: auto (only when it does) | off")
 	root.Flags().Int("concurrency", 0, "searches at once, 1 up to the configured concurrency (0 = that value); below 3 it also limits model calls")
 	addBudgetFlags(root)
@@ -138,7 +139,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// flags as well would leave two answers to each, and a replay carries
 	// its recorded plan.
 	for _, other := range []string{"prompt", "replay", "mode", "sources", "depth", "plan-only", "topics", "no-follow-ups", "resolve-conflicts", "academic",
-		"format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
+		"format", "words", "pages", "tables", "columns", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("plan", other)
 	}
 	root.MarkFlagsMutuallyExclusive("plan-only", "replay")
@@ -166,7 +167,7 @@ func New(load func() (Deps, error)) *cobra.Command {
 	// A checkpoint carries the question, the confirmed plan, its tier and
 	// budget, and the searches already made.
 	for _, other := range []string{"prompt", "replay", "plan", "plan-only", "mode", "sources", "depth", "domains",
-		"topics", "no-follow-ups", "resolve-conflicts", "academic", "format", "words", "pages", "tables", "images", "clarify", "clarify-only", "answers"} {
+		"topics", "no-follow-ups", "resolve-conflicts", "academic", "format", "words", "pages", "tables", "columns", "images", "clarify", "clarify-only", "answers"} {
 		root.MarkFlagsMutuallyExclusive("resume", other)
 		root.MarkFlagsMutuallyExclusive("resume-latest", other)
 	}
@@ -1101,6 +1102,11 @@ func reportSpec(cmd *cobra.Command, base ui.ReportSpec) (ui.ReportSpec, error) {
 	if cmd.Flags().Changed("tables") {
 		base.Tables, _ = cmd.Flags().GetString("tables")
 	}
+	if cmd.Flags().Changed("columns") {
+		if err := setColumns(cmd, &base); err != nil {
+			return base, err
+		}
+	}
 	if cmd.Flags().Changed("images") {
 		v, _ := cmd.Flags().GetString("images")
 		if v != "on" && v != "off" {
@@ -1109,6 +1115,37 @@ func reportSpec(cmd *cobra.Command, base ui.ReportSpec) (ui.ReportSpec, error) {
 		base.Images = v == "on"
 	}
 	return base.Normalized()
+}
+
+// columnsHelp is --columns on every command that takes it.
+const columnsHelp = "the columns of the table format's table, comma-separated (\"Price,License\"): the program writes it from the" +
+	" checked claims; selects --format table"
+
+// setColumns puts --columns on base. They are the table format's, so that is
+// chosen with them; one given beside it that has no table is a contradiction.
+func setColumns(cmd *cobra.Command, base *ui.ReportSpec) error {
+	base.Columns, _ = cmd.Flags().GetString("columns")
+	if strings.Trim(base.Columns, ", \t") == "" {
+		return nil
+	}
+	flag := func(name string) string {
+		if !cmd.Flags().Changed(name) {
+			return ""
+		}
+		v, _ := cmd.Flags().GetString(name)
+		return strings.ToLower(strings.TrimSpace(v))
+	}
+	switch {
+	case flag("format") != "" && flag("format") != "table":
+		return fmt.Errorf("--columns is for --format table, not %s", flag("format"))
+	case flag("tables") == "none":
+		return errors.New("--columns asks for a table and --tables none for none")
+	}
+	base.Format = "table"
+	if base.Tables == "none" {
+		base.Tables = ""
+	}
+	return nil
 }
 
 // runSettings are the run's settings: the config's, with the flags over
@@ -2661,7 +2698,7 @@ func resolvesAt(c config.Config) func(ui.DepthMode) bool {
 // spent.
 func checkStart(cmd *cobra.Command, d Deps, question string, st start) ([]ui.Revisit, error) {
 	if err := cmp.Or(checkRefine(cmd, st), checkRun(cmd, d, question), checkConcurrency(cmd, d, st),
-		checkInstantImages(cmd, d, st), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st), checkBudget(cmd, d)); err != nil {
+		checkInstantImages(cmd, d, st), checkInstantColumns(cmd, d, st), checkInstant(cmd, d, st), checkReplayRevisits(cmd, st), checkBudget(cmd, d)); err != nil {
 		return nil, err
 	}
 	revisits, err := resolveRevisits(cmd)
@@ -2765,6 +2802,23 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// checkInstantColumns refuses --columns on a run that ends in an instant
+// answer, which has no table. A replay ends as the recorded run did, whatever
+// --mode says.
+func checkInstantColumns(cmd *cobra.Command, d Deps, st start) error {
+	on := runSettings(cmd, d).Instant()
+	if st.plan != nil {
+		on = st.plan.Instant
+	}
+	if columns, _ := cmd.Flags().GetString("columns"); on && strings.Trim(columns, ", \t") != "" {
+		if st.replay {
+			return errors.New("--columns needs a checked run: the replayed run is instant, and has no table")
+		}
+		return errors.New("--columns needs a checked run: an instant run has no table")
+	}
+	return nil
 }
 
 func checkInstantImages(cmd *cobra.Command, d Deps, st start) error {
