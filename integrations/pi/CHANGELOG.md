@@ -8,9 +8,13 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.36.2] - 2026-12-31
+
 ### Changed
 
 - Simplified the README cover diagram (`pi-cover.png`) to four stages with a focal fact-check gate and a cleaner knowledge base loop.
+- Updated the package description and README opening to lead with the Pi research workflow, moving the `drsh` introduction under Install.
+- Removed per-feature `drsh` minimum version callouts from the README, keeping a single `drsh update` note under Install.
 
 ## [0.36.1] - 2026-12-31
 

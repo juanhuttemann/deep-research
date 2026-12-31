@@ -1,9 +1,9 @@
-# Deep research for Pi, with fact-checking and citations (drsh)
+# Deep research for Pi, with fact-checking and citations
 
-Official [Pi](https://pi.dev) extension for [drsh](https://drsh.app/docs/pi/),
-a free, open-source deep research CLI. It uses Pi's own model by default to
-plan sub-topics, read the web in parallel, check claims against the pages it
-read, and save a cited Markdown, PDF and JSON report.
+Run multi-step web research inside [Pi](https://pi.dev) using Pi's own model
+by default: plan sub-topics, search and read pages in parallel, fact-check
+claims against the pages it read, and save a cited Markdown, PDF and JSON
+report.
 
 ![Deep research for Pi, on Pi’s own model by default: four stages — ask and approve or refine the plan in words, parallel sub-agents search and read pages, a focal fact-check gate marks claims supported, partial or contradicted so only supported claims back the cited Markdown, PDF and JSON report, and saved runs loop back through research_kb offline search and live page revisits](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
 
@@ -23,9 +23,9 @@ read, and save a cited Markdown, PDF and JSON report.
 pi install npm:@juanhuttemann/pi-deep-research
 ```
 
-The research is done by [drsh](https://github.com/juanhuttemann/deep-research),
-on Pi's own model by default. If `drsh` is missing, the extension
-offers to install it, or install it yourself:
+Under the hood, the extension runs [drsh](https://drsh.app/docs/pi/), a free,
+open-source deep research CLI, using Pi's own model by default. If `drsh` is
+missing, the extension offers to install it, or install it yourself:
 
 ```sh
 # Linux, macOS, WSL2
@@ -34,8 +34,7 @@ curl -fsSL https://drsh.app/install.sh | bash
 iex (irm https://drsh.app/install.ps1)
 ```
 
-Needs `drsh` 0.30.0 or newer; run `drsh update` for the latest features
-([version requirements](#compatibility)).
+Keep `drsh` up to date with `drsh update`.
 
 ## Use
 
@@ -118,7 +117,7 @@ fact-checked. The depth's help says what a run does at each depth.
 
 ## Deleting a run
 
-With drsh 0.77.0 or newer, `/research-delete` opens a filterable list of the
+`/research-delete` opens a filterable list of the
 newest 100 finished runs and the stopped checkpoints in Pi's runs folder.
 Type to filter, select a row and check the path before confirming.
 
@@ -160,8 +159,7 @@ For this, drsh copies each run's question and progress events to
 `~/.deep-research/live`, readable by you only, and a later run deletes those
 that ended over a day ago. To turn the copy and the command off, start Pi with
 `DEEP_RESEARCH_LIVE_RUNS=false` in its environment; `live_runs: false` in
-drsh's `config.yaml` does not. Live watching needs drsh 0.77.0 or newer.
-Opening saved reports needs drsh 0.80.0 or newer.
+drsh's `config.yaml` does not.
 
 ## Spending caps
 
@@ -179,7 +177,7 @@ run resumed in the session that started it keeps its caps; one from another
 session goes by your configured caps.
 
 On one of Pi's models, the default, the dollar cap goes by what Pi says each
-call cost. This needs a `drsh` newer than 0.94.0 (`drsh update`).
+call cost.
 
 **The dollar cap cannot stop a run on a model with no known price**, such as a
 local one, or one a subscription pays for: a subscription sign-in in Pi, or the
@@ -226,8 +224,7 @@ accept `reports/ice` and `reports/ice/` for
 Without a path, reshape uses the session's last report.
 With neither, `/research-reshape` lists the finished reports of earlier
 sessions, newest first, to pick one from: type to filter, Esc to cancel. Runs
-that cannot be reshaped are left out, and only the newest 100 are checked. The
-list needs drsh 0.76.0 or newer.
+that cannot be reshaped are left out, and only the newest 100 are checked.
 The new `.md`, `.pdf` and `.json` are saved beside the run, which is not
 changed, and follow-up questions then go to the new report. `/research-stop`
 stops it. It is written on your `/research-model` choice; if the agent names
@@ -256,9 +253,6 @@ You can also ask Pi ("why was that recommendation blocked?"): its
 `research_audit` tool reads the same audit. The audit joins the conversation,
 so it counts toward the context of later turns. One over 40,000 characters is
 cut, and says so.
-
-The audit needs drsh 0.58.0 or newer, its filters 0.77.0 and the list of
-reports 0.76.0.
 
 ## When the agent asks first
 
@@ -307,13 +301,13 @@ for `/research-reshape`, `/research-watch` and `/research-audit`.
 - **Narrow that search** to some sites, to sources a report cites, or to those
   saved with the page's text: ask Pi for it, or put the flags before the
   words, as in `/research-kb --domains go.dev,github.com --cited --full-text
-  generics`. A source must pass every filter given. Needs drsh 0.75.0 or newer.
+  generics`. A source must pass every filter given.
 - **List or search one finished run** with `--run <run-folder | run.json>` (or
   the `run` parameter of `research_kb` with `action: "search"`): omit the query
   to list the run's captures in citation order (up to 100, or set `limit` in
   `research_kb`), or add a query and
   filters to search only inside it. Quote paths with spaces, as in
-  `/research-kb --run "saved runs/ice.json"`. Needs drsh 0.86.0 or newer.
+  `/research-kb --run "saved runs/ice.json"`.
   In place of a path, `--latest` (or `latest: true`) takes this session's last
   finished run, or the newest saved one when it has none, as in
   `/research-kb --latest --cited glacier`. Failed runs and reshaped reports are
@@ -321,10 +315,10 @@ for `/research-reshape`, `/research-watch` and `/research-audit`.
 - **List the runs themselves** ("what have I researched lately?"), from any
   session, with their dates, states and files, to ask about, reshape or resume
   one. `/research-kb list` takes `--state complete|failed|stopped` and
-  `--limit N` (1–100, default 20) with drsh 0.76.0 or newer. To search for
+  `--limit N` (1–100, default 20). To search for
   the word, type `/research-kb -- list`.
-  With drsh 0.78.0 or newer, the list also accepts these filters together.
-  `research_kb` with `action: "list"` takes the same options as parameters.
+  The list also accepts these filters together (`research_kb` with
+  `action: "list"` takes the same options as parameters):
   - `--query TEXT` or `-q TEXT` matches every word in the title or question,
     ignoring case.
   - `--mode` selects `quick`, `standard`, `deep` or `instant`.
@@ -332,10 +326,8 @@ for `/research-reshape`, `/research-watch` and `/research-audit`.
     or `unknown` (no confidence recorded).
   - `--blocked` selects runs with a conclusion or recommendation the
     fact-check did not approve. In the tool, set `blocked` to `true`.
-
-  With an up-to-date drsh, `--model NAME` (tool parameter `model`) also
-  matches any part of the saved model name, ignoring case. It leaves out
-  runs without a recorded model. If drsh rejects the flag, run `drsh update`.
+  - `--model NAME` (tool parameter `model`) matches any part of the saved
+    model name, ignoring case, leaving out runs without a recorded model.
 
   For example, `/research-kb list -q "ice blue" --mode deep --confidence low --blocked`
   lists deep runs that match both words, have low confidence and have a
@@ -396,18 +388,6 @@ session totals. With a Pi model, drsh needs no key of its own.
 On drsh's own configured model (`/research-model`) Pi counts nothing: the
 run's card shows the tokens drsh counted and, when drsh knows the model's
 price, the estimated cost.
-
-## Compatibility
-
-The extension needs `drsh` 0.30.0 or newer, plus newer releases for later
-features: 0.44.0 to search earlier runs or revisit saved pages, 0.46.0 to
-refine a plan, 0.56.0 to reshape a report (0.66.0 by PDF pages), 0.58.0 to
-audit one, 0.63.0 to cap a run's spending (newer than 0.94.0 for dollar caps on
-Pi models), 0.75.0 for knowledge base filters, 0.76.0 to list saved runs or
-pick one from a list, 0.77.0 to watch a run in the browser or filter an audit,
-0.78.0 for run list filters, 0.80.0 to open a saved report in the browser, and
-0.86.0 for `--run` / `--latest` in `/research-kb`. Run `drsh update` to stay
-current.
 
 ## Development
 

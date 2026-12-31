@@ -85,7 +85,7 @@ this anytime with `/research-confirm`.
 | `/research-confirm` | Choose when agent-started runs ask before starting. |
 | `/research-doctor` | Check the model, search backend and page/PDF readers. |
 
-For every flag, tool parameter, spending-cap rule and version requirement, see
+For every flag, tool parameter and spending-cap rule, see
 the [Pi extension README](../integrations/pi/README.md).
 
 ## Search and PDF reading
