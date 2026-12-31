@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-12-31
+
 ### Changed
 
 - Updated package metadata (`description`, `keywords`, and `homepage` pointing to `https://drsh.app/docs/pi/`) and refreshed the README title, summary, and compatibility section.
