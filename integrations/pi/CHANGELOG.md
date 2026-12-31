@@ -8,6 +8,10 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- With a drsh that prices them, a run's cost and its dollar cap include paid searches and page reads.
+
 ### Fixed
 
 - The expanded result card shows how each revisited page went even when its address is very long.

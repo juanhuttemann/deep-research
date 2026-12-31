@@ -333,7 +333,7 @@ try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark"
             </div>
             <details id="stages-wrap" class="stages" hidden>
               <summary>Time and tokens <span id="c-stages" class="count"></span></summary>
-              <p class="muted">What each stage of the run took and cost, as its <code>.json</code> records it under <code>stages</code>. Tokens include failed attempts; wasted are those of attempts and answers paid for and thrown away. A dash is a count the provider did not report. Cost is the estimated US dollars, shown only where the model's price is known.</p>
+              <p class="muted">What each stage of the run took and cost, as its <code>.json</code> records it under <code>stages</code>. Tokens include failed attempts; wasted are those of attempts and answers paid for and thrown away. A dash is a count the provider did not report. Cost is the estimated US dollars, paid searches and page reads included; a model with no known price adds none.</p>
               <div class="facts-wrap"><table id="stage-time" class="facts" aria-label="Time by stage"></table></div>
               <div class="facts-wrap"><table id="stage-tokens" class="facts" aria-label="Tokens by stage"></table></div>
             </details>

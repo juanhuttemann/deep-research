@@ -88,6 +88,9 @@ type Config struct {
 	// phaseSettings are the models.<phase> settings as written, resolved into
 	// PhaseModels.
 	phaseSettings []phaseSetting
+	// searchRatesSet are the rates search_pricing itself gives, for drsh
+	// config to tell from the defaults in SearchPricing.
+	searchRatesSet map[string]map[string]float64
 	// FactCheckMaxCalls is the most calls the fact-check is split into
 	// (fact_check_max_calls); 0 leaves it to the check.
 	FactCheckMaxCalls int
@@ -1040,6 +1043,9 @@ func loadModelCalls(cfg *Config, v *viper.Viper) (err error) {
 		return err
 	}
 	if cfg.Budget, err = loadBudget(v); err != nil {
+		return err
+	}
+	if err := loadPricing(cfg, v); err != nil {
 		return err
 	}
 	if cfg.phaseSettings, err = loadPhaseModels(v); err != nil {

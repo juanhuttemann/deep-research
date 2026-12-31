@@ -104,9 +104,16 @@ type Config struct {
 	DoctorConcurrency int
 	// Effort is each phase's reasoning effort; a phase left "" sends none.
 	Effort Effort
-	// Pricing is the model's price, resolved from the provider catalog by
-	// the CLI; zero when unknown, and a run shows no cost then.
+	// Pricing is the model's price, resolved from ModelPricing and the
+	// provider catalog by the CLI; zero when unknown, and a run shows no cost
+	// for its calls then.
 	Pricing Pricing
+	// ModelPricing are the user's own prices (model_pricing), by model ID or
+	// provider:model, in lower case.
+	ModelPricing map[string]Pricing
+	// SearchPricing is what each hosted search and page service charges
+	// (search_pricing); a service it leaves out is not counted.
+	SearchPricing map[string]tools.PaidRates
 	// Budget caps a research run's spending (max_tokens, max_cost_usd).
 	// A conversation about a finished run (NewChat) is not capped.
 	Budget Budget
@@ -750,14 +757,17 @@ type ResearchResult struct {
 	Title  string `json:"title,omitempty"`
 	Tokens int    `json:"tokens"`
 	// CostUSD is the run's estimated cost in US dollars, from the model's
-	// catalog price (Pricing); absent when the price is unknown and from
-	// older records.
-	CostUSD   float64          `json:"cost_usd,omitempty"`
-	Findings  []Finding        `json:"findings"`
-	Analysis  *Analysis        `json:"analysis"`
-	FactCheck *FactCheckResult `json:"fact_check"`
-	Summary   *Summary         `json:"summary"`
-	Timestamp time.Time        `json:"timestamp"`
+	// price (Pricing) and its paid searches; absent when neither has a price
+	// and from older records.
+	CostUSD float64 `json:"cost_usd,omitempty"`
+	// SearchCostUSD is the part of CostUSD that paid searches and page reads
+	// cost; absent when there was none.
+	SearchCostUSD float64          `json:"search_cost_usd,omitempty"`
+	Findings      []Finding        `json:"findings"`
+	Analysis      *Analysis        `json:"analysis"`
+	FactCheck     *FactCheckResult `json:"fact_check"`
+	Summary       *Summary         `json:"summary"`
+	Timestamp     time.Time        `json:"timestamp"`
 	// Error is set when a late phase failed and the run was delivered from
 	// what it had gathered; empty for a complete run.
 	Error string `json:"error,omitempty"`
@@ -877,6 +887,7 @@ func New(cfg Config) (Assistant, error) {
 		if err != nil {
 			return nil, err
 		}
+		st.Meter, impl.paysForSearch = impl, cfg.paysForSearch()
 		impl.searchTools = st
 		impl.github = tools.NewGitHubClient(impl.timeout)
 		impl.github.HTTPClient.Transport = tools.Transport(cfg.Env)
@@ -886,6 +897,7 @@ func New(cfg Config) (Assistant, error) {
 	if err != nil {
 		return nil, err
 	}
+	reader.Meter, impl.paysForSearch = impl, cfg.paysForSearch()
 	impl.reader = reader
 	return impl, nil
 }
@@ -912,7 +924,7 @@ func connect(cfg Config, withTools bool) (*impl, newAgentFunc, error) {
 		timeout = DefaultModelCallTimeout
 	}
 	impl := &impl{timeout: timeout, retries: max(cfg.ModelCallRetries, 0), keySource: cfg.KeySource, effort: cfg.Effort,
-		pricing: cfg.Pricing}
+		pricing: cfg.Pricing, searchPricing: cfg.SearchPricing}
 	if !withTools {
 		// Only a research run is capped: a conversation's questions are
 		// asked one by one, each by the reader.
@@ -1107,6 +1119,12 @@ type impl struct {
 	// reads it while usageMu is held.
 	costMu sync.Mutex
 	cost   float64
+	// searchCost is what the paid searches and page reads cost, apart from
+	// cost and under costMu too; searchPricing prices them, and
+	// paysForSearch is whether the run can make one.
+	searchCost    float64
+	searchPricing map[string]tools.PaidRates
+	paysForSearch bool
 	// subscription is the Claude Code transport when a run goes through
 	// it: its calls are paid by the plan, until its limit sends them to
 	// the API key.
@@ -2559,7 +2577,7 @@ func (a *impl) usageOf(ctx context.Context, resp *agent.Response, viaAPI bool) (
 	case openCodeGo(a.activeBaseURL(ctx)):
 		return tokens, openCodeCost(resp.RawRepresentation)
 	}
-	return tokens, a.activePricing(ctx, viaAPI).cost(u.InputTokenCount, u.OutputTokenCount)
+	return tokens, a.activePricing(ctx, viaAPI).cost(u.InputTokenCount, u.CachedInputTokenCount, u.OutputTokenCount)
 }
 
 // ModelInfo names the configured model and the provider's host. The host is

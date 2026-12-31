@@ -805,7 +805,10 @@ func wireProgress(a agent.Assistant, emit func(Event)) {
 		s.SetCalls(func(part string, st agent.CallState) { emit(Event{Type: Call, Part: part, Call: &st}) })
 	}
 	if s, ok := a.(interface{ SetUsage(func(int)) }); ok {
-		s.SetUsage(func(total int) { emit(Event{Type: Token, Tokens: total, CostUSD: spentUSD(a)}) })
+		s.SetUsage(func(total int) {
+			usd, search := spentUSD(a)
+			emit(Event{Type: Token, Tokens: total, CostUSD: usd, SearchCostUSD: search})
+		})
 	}
 	if s, ok := a.(interface{ SetThrottle(func(agent.Throttle)) }); ok {
 		s.SetThrottle(func(t agent.Throttle) { emit(ThrottleEvent(t)) })

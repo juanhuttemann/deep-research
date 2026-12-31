@@ -46,6 +46,11 @@ type StageStats struct {
 	// transport that served it; absent when none was priced. A plan's cost
 	// hands it on to the run made from the plan, which counts it as spent.
 	CostUSD float64 `json:"cost_usd,omitempty"`
+	// SearchCostUSD is the part of CostUSD that the stage's PaidSearches and
+	// PaidPages cost; absent for a stage with none.
+	SearchCostUSD float64 `json:"search_cost_usd,omitempty"`
+	PaidSearches  int64   `json:"paid_searches,omitempty"`
+	PaidPages     int64   `json:"paid_pages,omitempty"`
 	// Models are the models that answered the stage's calls, in the order
 	// they first did: provider:model for a phase model or a backup, the ID
 	// alone for the main model. Only a run with phase models has them.
@@ -121,6 +126,9 @@ func (s StageStats) Plus(o StageStats) StageStats {
 	out.OutputTokens = sat(s.OutputTokens, o.OutputTokens)
 	out.WastedTokens = sat(s.WastedTokens, o.WastedTokens)
 	out.CostUSD = s.CostUSD + o.CostUSD
+	out.SearchCostUSD = s.SearchCostUSD + o.SearchCostUSD
+	out.PaidSearches = sat(s.PaidSearches, o.PaidSearches)
+	out.PaidPages = sat(s.PaidPages, o.PaidPages)
 	out.Searches = sat(s.Searches, o.Searches)
 	out.SearchRateLimited = sat(s.SearchRateLimited, o.SearchRateLimited)
 	out.SearchQueuedMS = sat(s.SearchQueuedMS, o.SearchQueuedMS)
@@ -181,7 +189,7 @@ func satPtr(a, b *int64) *int64 {
 func (s StageStats) Check() error {
 	for _, n := range []int64{s.WallMS, s.ModelCalls, s.Attempts, s.Retries, s.RateLimited,
 		s.QueuedMS, s.CallMS, s.InputTokens, s.OutputTokens, s.WastedTokens, s.Searches,
-		s.SearchRateLimited, s.SearchQueuedMS, s.LimitMin, s.LimitMax} {
+		s.SearchRateLimited, s.SearchQueuedMS, s.PaidSearches, s.PaidPages, s.LimitMin, s.LimitMax} {
 		if n < 0 {
 			return errors.New("a stage's counts and times are never negative")
 		}
@@ -254,6 +262,20 @@ func (s *Stage) SearchDone(queued time.Duration, rateLimited int) {
 	s.update(func(st *StageStats) {
 		*st = st.Plus(StageStats{Searches: 1, SearchQueuedMS: queued.Milliseconds(), SearchRateLimited: int64(rateLimited)})
 	})
+}
+
+// paid records one paid request, a search or a page read, that cost usd.
+func (s *Stage) paid(c tools.PaidCall, usd float64) {
+	s.update(func(st *StageStats) {
+		*st = st.Plus(StageStats{CostUSD: usd, SearchCostUSD: usd, PaidSearches: b2i(!c.Page), PaidPages: b2i(c.Page)})
+	})
+}
+
+func b2i(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // SearchWaited records a wait for the search limit that ended before the

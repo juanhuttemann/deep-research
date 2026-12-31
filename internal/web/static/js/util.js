@@ -101,7 +101,16 @@ function fmtNum(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? 
 // fmtCost is an estimated cost as the terminal prints it (ui.FormatCost):
 // "~$0.14", "<$0.01" under a cent, "" for a price nobody knows, never $0.00.
 function fmtCost(usd) { return !(usd > 0) ? "" : usd < 0.01 ? "<$0.01" : "~$" + usd.toFixed(2); }
-function showCost(usd) { const c = fmtCost(usd); $("n-cost").textContent = c ? " · " + c : ""; }
+// fmtCosts adds the part paid searches and page reads cost, as ui.FormatCosts
+// does: "~$0.21 (search ~$0.07)", or "(search only)" when the model has no
+// known price.
+function fmtCosts(usd, search) {
+  const total = fmtCost(usd);
+  if (!total || !(search > 0)) return total;
+  return total + (searchOnly(usd, search) ? " (search only)" : " (search " + fmtCost(search) + ")");
+}
+function searchOnly(usd, search) { return search > 0 && usd - search < 0.5e-6; }
+function showCost(usd, search) { const c = fmtCosts(usd, search); $("n-cost").textContent = c ? " · " + c : ""; }
 function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = String(s % 60).padStart(2, "0");
   return h ? h + ":" + String(m).padStart(2, "0") + ":" + ss : m + ":" + ss;

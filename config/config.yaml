@@ -132,14 +132,34 @@ live_runs: false
 pdf_font: []
 # Spending caps for one research run, 0 for none. max_tokens counts every
 # token the provider reports; max_cost_usd is in US dollars, estimated from
-# the model's price in the provider catalog, so it cannot stop a model with
+# the model's price in model_pricing or the provider catalog, so it cannot stop a model with
 # no known price, and does not count calls a model_fallback backup with none
 # answers (a run says so when it starts). A provider reports usage
 # when a call ends: the call that crosses a cap finishes, no call starts
 # after it, and the run delivers a report from what it gathered, marked
 # incomplete. --max-tokens and --max-cost-usd set them for one run.
+# max_cost_usd also counts paid searches and page reads (search_pricing
+# below). The last 15% of either cap, and of run_timeout, is kept for the
+# report: follow-ups and rechecks are skipped once it is reached.
 max_tokens: 0
 max_cost_usd: 0
+# Your own model prices, in US dollars per million tokens, for models the
+# catalog does not list or lists at another price. Each is a model ID, or
+# provider:model to hold at that provider alone (custom for an address of your
+# own). cached_input is optional: without it cached tokens cost as input. As
+# JSON in the environment: DEEP_RESEARCH_MODEL_PRICING='{"my-model": {"input": 0.5, "output": 2}}'
+# model_pricing:
+#   my-model: {input: 0.5, output: 2, cached_input: 0.05}
+#   openrouter:lab/model: {input: 1, output: 4}
+# What the hosted search and page services charge, in US dollars per search
+# and per page. These are the defaults, the services' list prices; name only
+# the ones to change, and 0 is not counted. Firecrawl counts only at
+# firecrawl.dev. In the environment: DEEP_RESEARCH_SEARCH_PRICING, as JSON.
+# search_pricing:
+#   exa: {search: 0.007, page: 0.001}
+#   tavily: {search: 0.008, page: 0.0016}
+#   brave: {search: 0.005}
+#   firecrawl: {page: 0.002}
 
 # LLM provider. `drsh setup` (or `drsh login`) picks one from a list and
 # stores its key; what it picks wins over the settings below, and the

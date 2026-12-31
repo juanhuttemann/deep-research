@@ -9,10 +9,13 @@ import (
 	"sync/atomic"
 
 	"github.com/microsoft/agent-framework-go/agent"
+
+	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
 // Pricing is what the configured model costs, in US dollars per million
-// tokens, as the provider catalog lists it. The CLI resolves it: the agent
+// tokens, as model_pricing gives it or the provider catalog lists it. The CLI
+// resolves it: the agent
 // does not know the catalog, only the price. The zero value is a price
 // nobody knows (a subscription, a custom endpoint, a model the catalog does
 // not list or lists at 0, which is free and unknown alike there). OpenCode
@@ -21,16 +24,24 @@ import (
 type Pricing struct {
 	InPer1M  float64
 	OutPer1M float64
+	// CachedPer1M is the price of cached input, when CachedKnown.
+	CachedPer1M float64
+	CachedKnown bool
 }
 
 // Known reports whether the price is known.
 func (p Pricing) Known() bool { return p.InPer1M > 0 || p.OutPer1M > 0 }
 
-// cost is what in input and out output tokens cost at p. The catalog has no
-// price for cached input, so cached tokens are priced as input: the figure
-// is an estimate that errs high.
-func (p Pricing) cost(in, out int64) float64 {
-	return float64(in)*p.InPer1M/1e6 + float64(out)*p.OutPer1M/1e6
+// cost is what in input tokens, cached of them read from the provider's
+// cache, and out output tokens cost at p. The catalog has no price for cached
+// input, so without one in model_pricing it is priced as input: the figure is
+// an estimate that errs high.
+func (p Pricing) cost(in, cached, out int64) float64 {
+	usd := float64(in)*p.InPer1M/1e6 + float64(out)*p.OutPer1M/1e6
+	if p.CachedKnown {
+		usd += float64(min(max(cached, 0), in)) * (p.CachedPer1M - p.InPer1M) / 1e6
+	}
+	return usd
 }
 
 // Budget caps what one research run spends (max_tokens, max_cost_usd);
@@ -49,9 +60,13 @@ var ErrBudgetExceeded = errors.New("spending cap reached")
 // Spending is what a run has spent so far and the cap it runs under.
 type Spending struct {
 	Tokens int64
-	// CostUSD is the cost of the run's priced calls, those of the steps
-	// before it included; 0 when none was priced.
+	// CostUSD is the cost of the run's priced calls and paid searches, those
+	// of the steps before it included; 0 when none was priced.
 	CostUSD float64
+	// SearchUSD is the part of CostUSD that paid searches and page reads
+	// cost, and SearchPriced whether the run can make one that is priced.
+	SearchUSD    float64
+	SearchPriced bool
 	// Priced is whether the main model's next call is priced, and so whether
 	// a dollar cap can stop the run from here: a plan carried from a paid API
 	// into a run on a local model brings its cost, not a price for what
@@ -93,6 +108,10 @@ func micros(usd float64) int64 { return int64(math.Round(usd * 1e6)) }
 // first event and the setup beside the model (Setup.CostNote) say it.
 const UnpricedCapNotice = "max_cost_usd is set, but this model's price is unknown: only max_tokens can stop the run"
 
+// searchOnlyNotice is UnpricedCapNotice for a run whose searches or page
+// reads are priced: they alone can take it to the cap.
+const searchOnlyNotice = "this model's price is unknown: max_cost_usd counts only paid searches and page reads, and only max_tokens counts the model's calls"
+
 // unpricedBackupNotice says what a cost cap leaves out when the main model
 // has a price and the backups named do not: the cap still stops the run on
 // the main model's calls, so UnpricedCapNotice would be false of it.
@@ -113,8 +132,11 @@ func unpricedPhaseNotice(phases, backups string) string {
 
 // unpricedMainNotice is for a main model with no known price beside phase
 // models that have one: the cap can stop the run, on their calls alone.
-func unpricedMainNotice(phases string) string {
+func unpricedMainNotice(phases string, search bool) string {
 	s := "max_cost_usd counts only the phase models' calls: the main model's price is unknown"
+	if search {
+		s = "max_cost_usd counts only the phase models' calls and paid searches and page reads: the main model's price is unknown"
+	}
 	if phases != "" {
 		s += ", as is that of the phase models on " + phases
 	}
@@ -145,7 +167,13 @@ func (c Config) costNote() string {
 		reported, priced = true, false
 	}
 	return (Spending{Budget: c.Budget, Priced: priced, ReportedCost: reported, UnpricedBackups: unpricedBackups(backups),
-		UnpricedPhases: phases.unpriced, PricedPhases: phases.priced}).CostNote()
+		UnpricedPhases: phases.unpriced, PricedPhases: phases.priced, SearchPriced: c.paysForSearch()}).CostNote()
+}
+
+// paysForSearch reports whether a run can make a search or a page read that
+// search_pricing prices.
+func (c Config) paysForSearch() bool {
+	return tools.Pays(c.SearchOptions(), c.SearchEnabled(), c.SearchPricing)
 }
 
 // Unenforced reports a cost cap set for a main model with no fixed price.
@@ -158,7 +186,9 @@ func (s Spending) CostNote() string {
 	case s.Unenforced() && s.ReportedCost:
 		return OpenCodeCapNotice + s.uncountedPhases()
 	case s.Unenforced() && s.PricedPhases:
-		return unpricedMainNotice(s.UnpricedPhases)
+		return unpricedMainNotice(s.UnpricedPhases, s.SearchPriced)
+	case s.Unenforced() && s.SearchPriced:
+		return searchOnlyNotice + s.uncountedPhases()
 	case s.Unenforced():
 		return UnpricedCapNotice + s.uncountedPhases()
 	case s.Budget.MaxCostUSD > 0 && s.UnpricedPhases != "":
@@ -190,9 +220,10 @@ func (a *impl) Spending() Spending {
 		reportedFB = reportedFB || a.modelChain.hasReportedFallback()
 	}
 	priced := (a.harnessCosts || a.pricingNow().Known()) && !reportedFB
-	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost, Budget: a.budget,
+	return Spending{Tokens: a.tokens.Load(), CostUSD: a.cost + a.searchCost, SearchUSD: a.searchCost, Budget: a.budget,
 		Priced: priced, ReportedCost: a.reportedCost || reportedFB, UnpricedBackups: backups,
-		UnpricedPhases: a.phaseSpend.unpriced, PricedPhases: a.phaseSpend.priced}
+		UnpricedPhases: a.phaseSpend.unpriced, PricedPhases: a.phaseSpend.priced,
+		SearchPriced: a.paysForSearch}
 }
 
 // pricingNow is the price of the transport the next call goes to: none on
@@ -253,7 +284,51 @@ func (a *impl) price(usd float64) float64 {
 // have lost what the plan cost. It is called before the run's first call.
 func (a *impl) CarrySpending(s StageStats) {
 	a.tokens.Add(s.InputTokens + s.OutputTokens)
-	a.price(s.CostUSD)
+	search := min(max(s.SearchCostUSD, 0), max(s.CostUSD, 0))
+	a.price(s.CostUSD - search)
+	a.costMu.Lock()
+	defer a.costMu.Unlock()
+	a.searchCost += search
+}
+
+// paidRate is what search_pricing charges for c, 0 for what it does not count.
+func (a *impl) paidRate(c tools.PaidCall) float64 {
+	r := a.searchPricing[c.Service]
+	if c.Page {
+		return r.Page
+	}
+	return r.Search
+}
+
+// AdmitPaid refuses a paid request once the run is at max_cost_usd
+// (tools.PaidMeter). As with a model call, the one that crosses the cap is
+// sent. max_tokens does not hold it back: a search uses no tokens.
+func (a *impl) AdmitPaid(c tools.PaidCall) error {
+	if a.budget.MaxCostUSD <= 0 || a.paidRate(c) <= 0 {
+		return nil
+	}
+	s := a.Spending()
+	s.Budget.MaxTokens = 0
+	return s.Exceeded()
+}
+
+// PaidDone counts an answered paid request in the run's cost and its stage's
+// (tools.PaidMeter).
+func (a *impl) PaidDone(ctx context.Context, c tools.PaidCall) {
+	usd := a.paidRate(c)
+	if usd <= 0 {
+		return
+	}
+	stageOf(ctx).paid(c, usd)
+	// As in addUsage: the totals go out in the order they were reached.
+	a.usageMu.Lock()
+	defer a.usageMu.Unlock()
+	a.costMu.Lock()
+	a.searchCost += usd
+	a.costMu.Unlock()
+	if a.usagef != nil {
+		a.usagef(int(a.tokens.Load()))
+	}
 }
 
 // viaAPIKey carries the marker an attempt's transport sets when the API key

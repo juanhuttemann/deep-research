@@ -184,7 +184,7 @@ local one, or one a subscription pays for: a subscription sign-in in Pi, or the
 `kimi-coding`, `opencode-go`, `zai` and `zai-coding-cn` providers. Use max
 tokens there. The settings screen, the run's view and Pi's answer say so. On
 drsh's own model (`/research-model`) it works when drsh knows the model's
-price.
+price. Paid searches and page reads count toward the cap on every model.
 
 With a [`model_fallback`](https://github.com/juanhuttemann/deep-research/blob/main/docs/configuration.md#falling-back-to-another-model-provider)
 backup that has no known price, the cap still counts the calls of a main model

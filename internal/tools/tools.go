@@ -251,6 +251,12 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 	if err := checkScrapeTarget(fetchURL); err != nil {
 		return nil, err
 	}
+	call, hosted := PaidCall{Service: ScraperFirecrawl, Page: true}, hostedFirecrawl(c.BaseURL)
+	if hosted {
+		if err := admitPaid(ctx, call); err != nil {
+			return nil, err
+		}
+	}
 	payload := map[string]any{
 		"url":     fetchURL,
 		"formats": []string{"markdown"},
@@ -307,6 +313,9 @@ func (c *FirecrawlClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scra
 
 	if !data.Success {
 		return nil, fmt.Errorf("scrape failed for %s", fetchURL)
+	}
+	if hosted && firecrawlCharged(data.Data.Metadata.StatusCode) {
+		paidDone(ctx, call)
 	}
 	// The API call can succeed while the target page returns an error.
 	// Preserve the target status so callers fall back to a search snippet
@@ -390,6 +399,8 @@ type SearchTools struct {
 	// OnSwitch receives each switch between the engines of chain made by a
 	// search before the research (saySwitch); nil logs it like any other line.
 	OnSwitch func(string)
+	// Meter counts the run's requests to paid services; nil counts none.
+	Meter PaidMeter
 	// Scraper is nil when none is configured, and every result without a Body
 	// then keeps its search snippet.
 	Scraper         Scraper
@@ -628,6 +639,9 @@ func scrapeCode(err error) string {
 	if errors.Is(err, errRobots) {
 		return CodeRobots
 	}
+	if errors.Is(err, ErrPaidRefused) {
+		return "spending_cap"
+	}
 	if errors.Is(err, errNoScraper) {
 		return "noservice"
 	}
@@ -677,7 +691,7 @@ func (s *SearchTools) scrape(ctx context.Context, url string) (*ScrapedContent, 
 			return page, err
 		}
 	}
-	return s.Scraper.ScrapeURL(ctx, url)
+	return s.Scraper.ScrapeURL(s.metered(ctx), url)
 }
 
 // litPDF is url's text as LiteParse read it, or nil with no error when the
@@ -1204,7 +1218,7 @@ func (s *SearchTools) revisitFallback(ctx context.Context, fallback Scraper, url
 	if fresh {
 		ctx = withFreshScrape(ctx)
 	}
-	page, fErr := fallback.ScrapeURL(ctx, url)
+	page, fErr := fallback.ScrapeURL(s.metered(ctx), url)
 	if fErr != nil {
 		return nil, fErr
 	}

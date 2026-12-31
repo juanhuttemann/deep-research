@@ -44,6 +44,12 @@ func (d *Driver) recheckContradictions(ctx context.Context, a *agent.Analysis, f
 	if len(claims) == 0 {
 		return
 	}
+	ctx, done, ok := d.optional(ctx, "Fact-Check", recheckPart)
+	if !ok {
+		withholdAll(claims, "the recheck was skipped: "+errReserved.Error())
+		return
+	}
+	defer done()
 	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 		"re-checking %d contradicted or disputed %s", len(claims), plural(len(claims), "claim", "claims"))})
 	ctx = agent.WithPart(agent.AsRecheck(ctx), recheckPart)
@@ -74,6 +80,13 @@ func (d *Driver) recheckContradictions(ctx context.Context, a *agent.Analysis, f
 	}
 	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 		"recheck: %d upheld, %d changed, %d withheld", upheld, len(claims)-upheld-withheld, withheld)})
+}
+
+// withholdAll withholds every claim, for the same reason.
+func withholdAll(claims []contested, why string) {
+	for _, c := range claims {
+		c.settle(withheldVerdict(c.first, why))
+	}
 }
 
 // contestedClaims are the claims a recheck judges. Those the program decides

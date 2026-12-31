@@ -325,7 +325,7 @@ const COMPARED = [
   }],
   ["sources", m => String(m.sources || (m.citations || []).length)],
   ["tokens", m => fmtNum(m.tokens)],
-  ["cost", m => fmtCost(num(m.cost_usd)) || "–"],
+  ["cost", m => fmtCosts(num(m.cost_usd), num(m.search_cost_usd)) || "–"],
   ["time", m => m.stages && m.stages.length ? clock(m.stages.reduce((t, s) => t + (s.wall_ms || 0), 0)) : "–"],
 ];
 // ofAnother is what is wrong when the responses (get) are not all of the run

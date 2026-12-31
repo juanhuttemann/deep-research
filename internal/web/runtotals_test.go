@@ -26,6 +26,7 @@ func TestRunsTotalsCoverRunsPastTheCut(t *testing.T) {
 	}
 	add("moss-one", `"model":"Lab/Spruce","confidence":"low","tokens":500,`, 100*time.Hour)
 	add("moss-two", `"model":"Lab/Spruce","confidence":"low",`, 101*time.Hour)
+	add("tide-search", `"model":"Lab/Tide","confidence":"unchecked","tokens":10,"cost_usd":0.5,"search_cost_usd":0.5,`, 102*time.Hour)
 	reports["stopped.ab12.partial.json"] = &fstest.MapFile{ModTime: now.Add(time.Minute), Data: sampleCheckpointJSON}
 	s := New(context.Background(), reports, nil)
 	s.RunFilters = RunFilters{Confidences: []string{"high", "low"}}
@@ -37,8 +38,10 @@ func TestRunsTotalsCoverRunsPastTheCut(t *testing.T) {
 		listed                      int
 		count, tokens, priced, cost string
 	}{
-		{"", 50, "62", "60500", "60", "15"},
-		{"q=about", 50, "62", "60500", "60", "15"},
+		{"", 50, "63", "60510", "60", "15.5"},
+		{"q=about", 50, "63", "60510", "60", "15.5"},
+		// Paid searches of an unpriced model cost, and leave it unpriced.
+		{"model=tide", 1, "1", "10", "0", "0.5"},
 		{"model=atlas", 50, "60", "60000", "60", "15"},
 		{"q=filler-07&confidence=high", 1, "1", "1000", "1", "0.25"},
 		// No known price is no cost header, never a cost of 0.
@@ -70,13 +73,14 @@ func TestRunsTotalsCoverRunsPastTheCut(t *testing.T) {
 
 func TestReadSpend(t *testing.T) {
 	for in, want := range map[string]spend{
-		`{"tokens":7,"cost_usd":0.5,"sources":1}`: {7, 0.5},
-		`{"tokens":7,"sources":1,"report":"r"}`:   {7, 0},
-		`{"report":"r","tokens":7}`:               {7, 0},
-		`{"tokens":"many","cost_usd":0.5}`:        {0, 0.5},
-		`{"report":"r"}`:                          {},
-		`{"tokens":7,"cost_usd":`:                 {7, 0},
-		`[]`:                                      {},
+		`{"tokens":7,"cost_usd":0.5,"search_cost_usd":0.2,"sources":1}`: {tokens: 7, costUSD: 0.5, searchUSD: 0.2},
+		`{"tokens":7,"cost_usd":0.5,"sources":1}`:                       {tokens: 7, costUSD: 0.5},
+		`{"tokens":7,"sources":1,"report":"r"}`:                         {tokens: 7, costUSD: 0},
+		`{"report":"r","tokens":7}`:                                     {tokens: 7, costUSD: 0},
+		`{"tokens":"many","cost_usd":0.5}`:                              {tokens: 0, costUSD: 0.5},
+		`{"report":"r"}`:                                                {},
+		`{"tokens":7,"cost_usd":`:                                       {tokens: 7, costUSD: 0},
+		`[]`:                                                            {},
 	} {
 		if got := readSpend(strings.NewReader(in)); got != want {
 			t.Errorf("readSpend(%s) = %+v, want %+v", in, got, want)

@@ -169,7 +169,7 @@ func (s *SearchTools) chainSearch(ctx context.Context, query string, domains []s
 			s.sayBack(ctx, i)
 			return res, m.engine, nil
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || errors.Is(err, ErrPaidRefused) {
 			// The run's own end, not the engine's answer.
 			return nil, m.engine, err
 		}

@@ -264,6 +264,7 @@ async function serveMany(page, runs, stopped = []) {
         "X-Total-Count": String(found.length), "X-Priced-Runs": String(priced.length),
         "X-Total-Tokens": String(found.reduce((n, r) => n + (r.tokens || 0), 0)),
       };
+      if (st.search) headers["X-Total-Search-Cost-USD"] = String(st.search);
       if (priced.length) headers["X-Total-Cost-USD"] = String(priced.reduce((n, r) => n + r.cost, 0));
       return route.fulfill({ headers, json: (p.size ? found : [...st.stopped, ...found]).slice(0, 50) });
     }
@@ -288,6 +289,10 @@ test("a line over the list counts and totals the runs past the 50 listed", async
   await expect(summary(page)).toHaveText("Showing 49 of 81 runs · 1.2M tokens · ~$3.00 (61 of 81 runs priced)");
   await confidence(page).selectOption("high");
   await expect(summary(page)).toHaveText("Showing 50 of 60 matching runs · 1.2M tokens · ~$3.00");
+  st.search = 1.2;
+  await confidence(page).selectOption("");
+  await expect(summary(page)).toHaveText("Showing 49 of 81 runs · 1.2M tokens · ~$3.00 (search ~$1.20) (61 of 81 runs priced)");
+  st.search = 0;
   // Filtered, it shows with nothing cut too; no known price is no cost.
   await confidence(page).selectOption("low");
   await expect(summary(page)).toHaveText("20 matching runs · 2.0k tokens");

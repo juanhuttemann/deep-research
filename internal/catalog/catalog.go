@@ -317,6 +317,22 @@ func Price(ps []Provider, baseURL, model string) (in, out float64, ok bool) {
 	return 0, 0, false
 }
 
+// IDsAt are the providers of ps whose endpoint is baseURL, or custom for an
+// address none of them has.
+func IDsAt(ps []Provider, baseURL string) []string {
+	var ids []string
+	want := sameEndpoint(baseURL)
+	for _, p := range ps {
+		if p.BaseURL != "" && sameEndpoint(p.BaseURL) == want {
+			ids = append(ids, p.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return []string{Custom}
+	}
+	return ids
+}
+
 // subscriptions are the catalog's providers paid by a monthly plan with an
 // allowance, whose listed per-token prices are not what a call costs.
 // OpenCode Go bills per token only past the allowance, and only with its

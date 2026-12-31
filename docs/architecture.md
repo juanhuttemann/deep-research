@@ -288,12 +288,19 @@ therefore ends the way it started.
 
 ## Cost and spending caps
 
-`cli` looks up the model's price in the cached provider catalog and passes it
-to `agent`, which never imports `catalog`. A price of zero means unknown, and
+`cli` takes the model's price from `model_pricing`, or looks it up in the cached
+provider catalog (`config.PriceOf`), and passes it to `agent`, which never
+imports `catalog`. A price of zero means unknown, and
 every surface then shows no cost rather than $0.00. OpenCode Go has no list
 price, so its cost comes from the billing fields in its responses. A harness
 that sets `harness_costs` (the Pi extension's bridge) reports each call's cost
-as `usage.cost`, which replaces the catalog price for calls it answers.
+as `usage.cost`, which replaces the model's price for calls it answers.
+
+The clients of the hosted search and page services report each request they had
+answered to the run's meter (`tools.PaidMeter`), which `agent` implements: it
+prices the request from `search_pricing`, adds it to the run's cost and its
+stage's, and refuses the next one once `max_cost_usd` is reached. Calls outside
+a run carry no meter, so they are not counted.
 
 `max_tokens` and `max_cost_usd` are checked before every attempt, retries
 included, and again once the rate limiter admits it. Usage is known only when
@@ -302,6 +309,11 @@ delivers what the run gathered. Questions about a finished run are not capped,
 except through `drsh mcp`, where an agent asks them (`Chat.SetBudget`): there
 the cap is also checked between the requests of the tool loop, which are all
 one attempt (`collectWhole`).
+
+The Driver keeps the last 15% of each cap and of the run's time for the report
+(`ui/reserve.go`). An optional step starts through `Driver.optional`, which
+skips it once only that is left and ends its context when the report's time
+starts. A new step that a run can do without must start there too.
 
 A run made in steps (clarify, plan, then run) counts as one. Each step hands
 its recorded cost to the next. A cost cap that cannot be enforced, because the

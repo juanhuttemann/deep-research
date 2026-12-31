@@ -118,8 +118,10 @@ type Event struct {
 	Tokens  int `json:"tokens,omitempty"`
 	Sources int `json:"sources,omitempty"`
 	// CostUSD is the run's estimated cost so far in US dollars (Token and
-	// Report only); absent when the model's price is unknown.
-	CostUSD float64 `json:"cost_usd,omitempty"`
+	// Report only); absent when nothing it used has a known price.
+	// SearchCostUSD is the part paid searches and page reads cost.
+	CostUSD       float64 `json:"cost_usd,omitempty"`
+	SearchCostUSD float64 `json:"search_cost_usd,omitempty"`
 
 	// SubAgent node identity/state.
 	SubID    string `json:"sub_id,omitempty"`
@@ -190,6 +192,8 @@ type MultiSink struct {
 	// tokens and cost are the highest totals sent so far.
 	tokens int
 	cost   float64
+	// searchCost is the part of cost that paid searches cost.
+	searchCost float64
 	// sources is the latest count of sources sent.
 	sources int
 }
@@ -214,6 +218,8 @@ func (m *MultiSink) Emit(e Event) {
 	if e.CostUSD > 0 {
 		m.cost = max(m.cost, e.CostUSD)
 		e.CostUSD = m.cost
+		m.searchCost = max(m.searchCost, e.SearchCostUSD)
+		e.SearchCostUSD = m.searchCost
 	}
 	m.Timeline = append(m.Timeline, e)
 	for _, s := range m.Sinks {

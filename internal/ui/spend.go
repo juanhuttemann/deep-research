@@ -18,10 +18,11 @@ func spendingOf(a agent.Assistant) (agent.Spending, bool) {
 	return s.Spending(), true
 }
 
-// spentUSD is a's estimated cost so far, 0 when its price is unknown.
-func spentUSD(a agent.Assistant) float64 {
+// spentUSD is a's estimated cost so far, 0 when nothing it used has a known
+// price, and the part paid searches and page reads cost.
+func spentUSD(a agent.Assistant) (total, search float64) {
 	s, _ := spendingOf(a)
-	return s.CostUSD
+	return s.CostUSD, s.SearchUSD
 }
 
 // FormatCost is an estimated cost as both surfaces print it: "~$0.14",
@@ -35,6 +36,27 @@ func FormatCost(usd float64) string {
 		return "<$0.01"
 	}
 	return fmt.Sprintf("~$%.2f", usd)
+}
+
+// SearchOnly reports whether a run's cost is its paid searches' alone: its
+// model has no known price, and it is not a priced run.
+func SearchOnly(usd, search float64) bool {
+	return search > 0 && usd-search < 0.5e-6 // sums of call costs drift
+}
+
+// FormatCosts is FormatCost of a run's total with the part paid searches and
+// page reads cost: "~$0.21 (search ~$0.07)", "~$0.07 (search only)" with no
+// price for the model, the total alone without paid searches. web's fmtCosts
+// reads the same.
+func FormatCosts(usd, search float64) string {
+	total := FormatCost(usd)
+	switch {
+	case total == "" || search <= 0:
+		return total
+	case SearchOnly(usd, search):
+		return total + " (search only)"
+	}
+	return total + " (search " + FormatCost(search) + ")"
 }
 
 // UnpricedCapNotice is said as the run's first event when its cost cap
@@ -73,7 +95,7 @@ func startSpending(a agent.Assistant, sink Sink, handed agent.StageStats) {
 func sayTotals(a agent.Assistant, emit func(Event)) {
 	s, ok := spendingOf(a)
 	if ok && (s.Tokens > 0 || s.CostUSD > 0) {
-		emit(Event{Type: Token, Tokens: int(s.Tokens), CostUSD: s.CostUSD})
+		emit(Event{Type: Token, Tokens: int(s.Tokens), CostUSD: s.CostUSD, SearchCostUSD: s.SearchUSD})
 	}
 }
 
@@ -141,8 +163,8 @@ func nextPhase(plan *Plan) string {
 
 // costSuffix is the cost beside a token count, " · ~$0.14", or nothing when
 // the price is unknown.
-func costSuffix(usd float64) string {
-	if c := FormatCost(usd); c != "" {
+func costSuffix(usd, search float64) string {
+	if c := FormatCosts(usd, search); c != "" {
 		return " · " + c
 	}
 	return ""

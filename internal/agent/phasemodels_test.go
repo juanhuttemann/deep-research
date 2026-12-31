@@ -286,7 +286,7 @@ func TestCostNoteNamesUnpricedPhaseModels(t *testing.T) {
 		"all priced":              {priced, phase(priced), nil, ""},
 		"phase unpriced":          {priced, phase(free), nil, unpricedPhaseNotice("nvidia", "")},
 		"phase and backup":        {priced, phase(free), backup, unpricedPhaseNotice("nvidia", "ollama")},
-		"main unpriced":           {free, phase(priced), nil, unpricedMainNotice("")},
+		"main unpriced":           {free, phase(priced), nil, unpricedMainNotice("", false)},
 		"none priced":             {free, phase(free), nil, UnpricedCapNotice + "; nor does it count the calls of phase models with no known price (nvidia)"},
 		"main unpriced alone":     {free, []PhaseModel{{Phase: PhaseRecheck, Main: true}}, nil, UnpricedCapNotice},
 		"phase is the main model": {priced, []PhaseModel{{Phase: PhaseRecheck, Main: true}}, nil, ""},

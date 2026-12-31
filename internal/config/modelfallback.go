@@ -227,7 +227,7 @@ func resolveModelFallback(cfg *Config, store *auth.Store, ps []catalog.Provider,
 			return agent.ModelFallback{}, false, err
 		}
 		fb.APIKey = key
-		fb.Pricing = fallbackPricing(ps, p.BaseURL, model, key)
+		fb.Pricing = PriceOf(cfg.ModelPricing, ps, p.BaseURL, model, key)
 	}
 	return fb, false, nil
 }
@@ -289,16 +289,6 @@ func readFallbackEntry(ps []catalog.Provider, rawEntry string, n int, hide bool)
 			why: fmt.Sprintf("has no default model; specify one as %s:<model>", provID)}
 	}
 	return p, model, nil
-}
-
-func fallbackPricing(ps []catalog.Provider, baseURL, model, key string) agent.Pricing {
-	if catalog.PlanKey(ps, baseURL, key) {
-		return agent.Pricing{}
-	}
-	if in, out, priced := catalog.Price(ps, baseURL, model); priced {
-		return agent.Pricing{InPer1M: in, OutPer1M: out}
-	}
-	return agent.Pricing{}
 }
 
 func fallbackAPIKey(cfg *Config, store *auth.Store, p catalog.Provider, model string, address bool) (string, error) {

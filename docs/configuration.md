@@ -287,9 +287,10 @@ needed. `scraper: exa` or `tavily` uses their extract endpoints
 (`/contents`, `/extract`) behind any engine.
 
 The engine is never inferred from an exported key, and every query spends
-that company's credit (October 2026: Exa $0.007 per search, ~$0.001 per
-extracted page; Tavily one credit per basic search and per five extracted
-pages). A missing key fails at start; a rejected key or used-up credit is
+that company's credit (December 2026: Exa $0.007 per search, $0.001 per
+extracted page; Tavily one $0.008 credit per basic search and per five
+extracted pages). A run counts it: see
+[Your own prices](#your-own-prices). A missing key fails at start; a rejected key or used-up credit is
 `unauthorized` or `quota`, with no fallback to SearXNG.
 
 `search_engine: brave` returns snippets only, so the scraper reads the pages
@@ -564,7 +565,7 @@ variables that replace its values.
 | `data_file` | `~/.deep-research/research.jsonl` | append-only run history |
 | `model_call_timeout` | `120s` | how long a streaming model call may send nothing; an attempt stops at five times this and is not retried (twice this on `openrouter/free`, which fails over to another free model), unless it is a call to a local server that never started ([Local models](local-models.md#common-problems)) |
 | `model_call_retries` | `2` | extra attempts for a failed call, each with double the timeout; not for 401s, and 429s don't count ([Rate limits](#rate-limits)). A local server that sends nothing at all is asked only once more, or not at all with `0` ([Local models](local-models.md#common-problems)) |
-| `run_timeout` | `30m` | the whole run. Durations need a unit (`1800s`); a bare number is refused |
+| `run_timeout` | `30m` | the whole run, its end [kept for the report](usage.md#spending-caps). Durations need a unit (`1800s`); a bare number is refused |
 | `sources_per_topic` | `0` | sources per sub-agent; `0` lets `--mode` decide. Old name `max_depth` (`DEEP_RESEARCH_MAX_DEPTH`) still works |
 | `sub_topics` | `0` | sub-topics per plan: `0` lets the planner choose up to the tier's count (3, 4, 6); 1–8 fixes it |
 | `follow_ups` | `true` | run the follow-up round |
@@ -585,7 +586,9 @@ variables that replace its values.
 | `live_runs` | `false` | a run started with `--jsonl` (the skill, Pi, a script) or by `drsh mcp` also copies its events to `~/.deep-research/live` for `drsh serve` to show, watch-only; read when serve starts. The Pi extension turns it on for its own runs whatever this says; `DEEP_RESEARCH_LIVE_RUNS=false` in the environment Pi starts in keeps it off (`DEEP_RESEARCH_LIVE_RUNS`; [Watching runs started elsewhere](usage.md#watching-runs-started-elsewhere)) |
 | `pdf_font` | empty | font files (`.ttf`, `.otf`, `.ttc`) the PDF draws characters from that its bundled fonts lack, tried in order before the system's. A list, or one path; `DEEP_RESEARCH_PDF_FONT` joins paths with `:` (`;` on Windows); `~` is expanded. An unusable file or face (missing, CFF2 variable outlines) is reported and skipped ([Output and exports](usage.md#output-and-exports)) |
 | `max_tokens` | `0` (no cap) | stop a run's model calls once it has used this many tokens and deliver what it gathered, marked incomplete. Earlier steps (clarify, `--plan-only`, the serve page's review, its vision probe included) count. Questions about a finished run are uncapped, except those asked through [`drsh mcp`](usage.md#mcp). `--max-tokens` or a start screen's own cap replaces it for a run ([Spending caps](usage.md#spending-caps)) |
-| `max_cost_usd` | `0` (no cap) | the same cap in US dollars on the estimated cost (catalog prices; `1.5` or `$1.5`). On Pi's models it is the cost Pi reports. A model with no known price, or the Claude subscription, can't be held to it, and calls answered by a `model_fallback` backup or a `models.<phase>` model with no known price are not counted; the run says so before any call. `--max-cost-usd` |
+| `max_cost_usd` | `0` (no cap) | the same cap in US dollars on the estimated cost, paid searches and page reads included ([prices](#your-own-prices); `1.5` or `$1.5`). On Pi's models it is the cost Pi reports. A model with no known price, or the Claude subscription, can't be held to it, and calls answered by a `model_fallback` backup or a `models.<phase>` model with no known price are not counted; the run says so before any call. `--max-cost-usd` |
+| `model_pricing` | empty | [your own model prices](#your-own-prices) (`DEEP_RESEARCH_MODEL_PRICING`, as JSON) |
+| `search_pricing` | the services' list prices | [what hosted searches and page reads cost](#your-own-prices) (`DEEP_RESEARCH_SEARCH_PRICING`, as JSON) |
 | `browser_path` | off | [a local browser](#script-built-pages-a-local-browser) |
 | `respect_robots` | `false` | [keep to each site's `robots.txt`](#reading-a-site-politely-host-limit-and-robotstxt) |
 | `liteparse_path`, `liteparse_max_pages`, `liteparse_timeout` | off, `50`, `60s` | [PDFs](#pdfs-built-in-fallback-and-liteparse) |
@@ -600,6 +603,58 @@ The run-shape keys are the defaults for the [run flags](usage.md#flags) of
 the same meaning. Model and search keys are under
 [Environment variables](#environment-variables-ci-and-one-off-overrides) and
 [Claude](#claude). A value outside a key's choices fails the load.
+
+### Your own prices
+
+A run's cost, and so `max_cost_usd`, comes from two sets of prices.
+
+`model_pricing` prices models the catalog does not list, or lists at another
+price than you pay, in US dollars per million tokens:
+
+```yaml
+model_pricing:
+  my-model: {input: 0.5, output: 2, cached_input: 0.05}
+  openrouter:lab/model: {input: 1, output: 4}
+```
+
+- A name is a model ID, or `provider:model` with the provider's ID as
+  `drsh login` lists it (`custom` for an address of your own). The one that
+  names the provider wins. Upper and lower case are the same.
+- `input` and `output` are required. Without `cached_input`, cached tokens are
+  priced as input. A model with both at `0` shows no cost, as one with no
+  known price.
+- It replaces the catalog's price for the main model, `model_fallback` backups
+  and `models.<phase>` models, at an endpoint a coding plan pays for too. It
+  never prices calls the Claude subscription pays for, or replaces the costs
+  that OpenCode Go or a harness (`harness_costs`) reports.
+
+`search_pricing` is what the hosted search and page services charge, in US
+dollars. The defaults are their list prices, checked December 2026. Name only
+the rates to change; `0` leaves one out of the count:
+
+| Service | per `search` | per `page` read |
+| --- | --- | --- |
+| `exa` | 0.007 | 0.001 |
+| `tavily` | 0.008 | 0.0016 |
+| `brave` | 0.005 | |
+| `firecrawl` | | 0.002 |
+
+Each request a service answers during a run counts, every part of a split
+Brave query too. Firecrawl counts only when `firecrawl_url` is on
+`firecrawl.dev`. The figure is an estimate: it knows nothing of free monthly
+credit, of a plan's cheaper credits, or of Firecrawl's extra charge per PDF
+page. `drsh doctor`'s checks are not counted.
+
+In the environment both take the same map as JSON, which replaces the one in
+`config.yaml`:
+
+```bash
+DEEP_RESEARCH_MODEL_PRICING='{"my-model": {"input": 0.5, "output": 2}}'
+DEEP_RESEARCH_SEARCH_PRICING='{"brave": {"search": 0}}'
+```
+
+`drsh config` shows every rate in force and where it comes from. A negative
+price, or one that is not a number, stops the load.
 
 ### Reasoning effort
 

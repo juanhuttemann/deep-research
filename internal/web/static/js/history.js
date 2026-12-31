@@ -74,7 +74,7 @@ function runsSummary(headers, shown, query) {
   const tokens = Number(headers.get("X-Total-Tokens")), priced = Number(headers.get("X-Priced-Runs"));
   // No tokens is said, as `drsh list --totals` does: only a cost is unknown.
   const parts = [(shown < total ? "Showing " + shown + " of " : "") + total + " " + noun, fmtNum(tokens) + " tokens"];
-  const cost = fmtCost(Number(headers.get("X-Total-Cost-USD")));
+  const cost = fmtCosts(Number(headers.get("X-Total-Cost-USD")), Number(headers.get("X-Total-Search-Cost-USD")));
   if (cost) parts.push(cost + (priced < total ? " (" + priced + " of " + total + " runs priced)" : ""));
   return parts.join(" · ");
 }

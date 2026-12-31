@@ -62,10 +62,15 @@ func (c *ExaClient) SearchIn(ctx context.Context, query string, domains []string
 	if len(domains) > 0 {
 		body["includeDomains"] = domains
 	}
+	call := PaidCall{Service: EngineExa}
+	if err := admitPaid(ctx, call); err != nil {
+		return nil, err
+	}
 	err := c.post(ctx, "/search", body, &data)
 	if err != nil {
 		return nil, err
 	}
+	paidDone(ctx, call)
 	out := make([]SearchResult, 0, len(data.Results))
 	for _, r := range data.Results {
 		out = append(out, SearchResult{
@@ -118,6 +123,10 @@ func (c *ExaClient) ScrapeURL(ctx context.Context, fetchURL string) (*ScrapedCon
 		// most of what a search result links to and cheaper than always crawling.
 		payload["livecrawl"] = "fallback"
 	}
+	call := PaidCall{Service: EngineExa, Page: true}
+	if err := admitPaid(ctx, call); err != nil {
+		return nil, err
+	}
 	err := c.post(ctx, "/contents", payload, &data)
 	if err != nil {
 		return nil, err
@@ -134,6 +143,7 @@ func (c *ExaClient) ScrapeURL(ctx context.Context, fetchURL string) (*ScrapedCon
 	if len(data.Results) == 0 {
 		return nil, errEmptyScrape
 	}
+	paidDone(ctx, call)
 	r := data.Results[0]
 	return &ScrapedContent{URL: fetchURL, FinalURL: strings.TrimSpace(r.URL), Title: r.Title, Content: truncateUTF8(r.Text, c.ContentLimit), Reader: ReaderExaContents}, nil
 }

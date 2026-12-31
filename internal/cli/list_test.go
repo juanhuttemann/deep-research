@@ -806,6 +806,22 @@ func seedTotalsHistory(t *testing.T) string {
 	return dataFile
 }
 
+// Paid searches are part of the total and named beside it; a run with no other
+// cost leaves its model unpriced, and is not counted as a priced one.
+func TestListTotalsNameTheSearchCost(t *testing.T) {
+	runs := []listed{{CostUSD: 0.21, SearchCostUSD: 0.07}, {CostUSD: 0.05, SearchCostUSD: 0.05}, {}}
+	got := sumListed(runs)
+	if got.PricedRuns != 1 {
+		t.Errorf("priced runs = %d, want 1", got.PricedRuns)
+	}
+	if line := listTotalsLine(*got); !strings.Contains(line, "Cost: ~$0.26 (search ~$0.12) (1 of 3 runs priced)") {
+		t.Errorf("line = %q", line)
+	}
+	if line := listTotalsLine(*sumListed(runs[1:2])); !strings.Contains(line, "Cost: ~$0.05 (search only) (0 of 1 runs priced)") {
+		t.Errorf("search only: %q", line)
+	}
+}
+
 func TestListTotalsCoverEveryMatch(t *testing.T) {
 	dataFile := seedTotalsHistory(t)
 	hint := "\n" + hiddenDeletedHint(1) + "\n"

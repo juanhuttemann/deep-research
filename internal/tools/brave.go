@@ -65,9 +65,14 @@ func (c *BraveClient) Search(ctx context.Context, query string) ([]SearchResult,
 		// <strong>, which the relevance ranker and the prompts would read.
 		"text_decorations": {"false"},
 	}
+	call := PaidCall{Service: EngineBrave}
+	if err := admitPaid(ctx, call); err != nil {
+		return nil, err
+	}
 	if err := c.get(ctx, "/web/search", params, &data); err != nil {
 		return nil, err
 	}
+	paidDone(ctx, call)
 	out := make([]SearchResult, 0, len(data.Web.Results))
 	for _, r := range data.Web.Results {
 		out = append(out, SearchResult{

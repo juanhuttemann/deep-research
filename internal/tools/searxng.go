@@ -1204,6 +1204,9 @@ func SearchStatus(err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, ErrPaidRefused) {
+		return "stopped at the spending cap"
+	}
 	if ce, ok := errors.AsType[*chainError](err); ok {
 		return ce.status()
 	}

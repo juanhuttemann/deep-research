@@ -136,6 +136,8 @@ type Renderer struct {
 	sources int
 	// cost is the run's estimated cost so far, 0 when its price is unknown.
 	cost float64
+	// searchCost is the part paid searches and page reads cost.
+	searchCost float64
 	// costNote is the cost-cap notice once the run said it, kept under the
 	// tree, above the limit lines (costLines).
 	costNote string
@@ -461,6 +463,7 @@ func (r *Renderer) apply(e Event) {
 	case Token:
 		r.tokens = e.Tokens
 		r.cost = max(r.cost, e.CostUSD)
+		r.searchCost = max(r.searchCost, e.SearchCostUSD)
 		r.countSources(e)
 	case SubAgent:
 		r.applySubAgent(e)
@@ -1651,7 +1654,7 @@ func (r *Renderer) footerLines() []string {
 	total := r.T.bold(fmt.Sprintf("%d sources", r.sources)) + r.T.dim(sourceSplit(r.sources, r.revisited, r.followUpTotal(), r.roundTotal(isConflict)))
 	counters := fmt.Sprintf("  %s   %s",
 		total,
-		r.T.dim(fmt.Sprintf("%s tokens", formatCount(r.tokens))+costSuffix(r.cost)))
+		r.T.dim(fmt.Sprintf("%s tokens", formatCount(r.tokens))+costSuffix(r.cost, r.searchCost)))
 	out := []string{counters}
 	switch {
 	case r.promptLabel != "":
@@ -1706,7 +1709,7 @@ func (r *Renderer) reportLines() []string {
 	// beside it, which is the distinction the rest of the UI already draws.
 	counters := fmt.Sprintf("  %s  %d%s      %s  %s",
 		r.T.dim("sources"), r.sources, r.T.dim(sourceQuality(r.result)),
-		r.T.dim("tokens"), formatCount(r.tokens)+r.T.dim(costSuffix(r.result.CostUSD)))
+		r.T.dim("tokens"), formatCount(r.tokens)+r.T.dim(costSuffix(r.result.CostUSD, r.result.SearchCostUSD)))
 	out := []string{r.heading("RESEARCH COMPLETE", formatDuration(r.clock().Sub(r.startTime)))}
 	// The question the report answers, and the reading it was answered in:
 	// the card replaces the live frame that showed them, and the report

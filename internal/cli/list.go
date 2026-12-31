@@ -66,12 +66,15 @@ type listOutput struct {
 // so that Runs is always the envelope's total.
 type listTotals struct {
 	Runs int `json:"runs"`
-	// PricedRuns counts the runs CostUSD covers: one with no known price
-	// has no cost to add, which must not read as free.
+	// PricedRuns counts the runs whose model's price is known: one without
+	// has no cost to add but its paid searches', which must not read as all.
 	PricedRuns int     `json:"priced_runs"`
 	Tokens     int64   `json:"tokens"`
 	CostUSD    float64 `json:"cost_usd,omitempty"`
-	DurationMS int64   `json:"duration_ms"`
+	// SearchCostUSD is the part of CostUSD that paid searches and page reads
+	// cost, those of runs whose model has no known price included.
+	SearchCostUSD float64 `json:"search_cost_usd,omitempty"`
+	DurationMS    int64   `json:"duration_ms"`
 }
 
 // listed is what drsh list prints of a run, all it keeps of one while
@@ -92,11 +95,13 @@ type listed struct {
 	Fetched  int  `json:"fetched"`
 	Tokens   int  `json:"tokens"`
 	// CostUSD is the run's estimated cost; absent when no price was known.
-	CostUSD    float64 `json:"cost_usd,omitempty"`
-	DurationMS int64   `json:"duration_ms,omitempty"`
-	JSONPath   string  `json:"json_path,omitempty"`
-	Deleted    bool    `json:"deleted,omitempty"`
-	Error      string  `json:"error,omitempty"`
+	CostUSD float64 `json:"cost_usd,omitempty"`
+	// SearchCostUSD is the part paid searches and page reads cost.
+	SearchCostUSD float64 `json:"search_cost_usd,omitempty"`
+	DurationMS    int64   `json:"duration_ms,omitempty"`
+	JSONPath      string  `json:"json_path,omitempty"`
+	Deleted       bool    `json:"deleted,omitempty"`
+	Error         string  `json:"error,omitempty"`
 }
 
 func listCmd(load func() (Deps, error)) *cobra.Command {
@@ -244,8 +249,11 @@ func sumListed(runs []listed) *listTotals {
 		t.Tokens = addCount(t.Tokens, int64(r.Tokens))
 		t.DurationMS = addCount(t.DurationMS, r.DurationMS)
 		if r.CostUSD > 0 {
-			t.PricedRuns++
+			if !ui.SearchOnly(r.CostUSD, r.SearchCostUSD) {
+				t.PricedRuns++
+			}
 			t.CostUSD += r.CostUSD
+			t.SearchCostUSD += r.SearchCostUSD
 		}
 	}
 	return t
@@ -259,21 +267,22 @@ func addCount(total, n int64) int64 {
 
 func toListed(r store.ResearchResult) listed {
 	l := listed{
-		ID:         r.ID,
-		Timestamp:  r.Timestamp,
-		Question:   r.Question,
-		Title:      ui.OneLine(r.Title),
-		Model:      r.Model,
-		Provider:   r.Provider,
-		Depth:      listDepth(r),
-		Confidence: unknownConfidence,
-		Findings:   len(r.Findings),
-		Tokens:     r.Tokens,
-		CostUSD:    r.CostUSD,
-		DurationMS: stagesDurationMS(r.Stages),
-		JSONPath:   r.JSONPath,
-		Deleted:    reportGone(r.JSONPath, r.Timestamp),
-		Error:      r.Error,
+		ID:            r.ID,
+		Timestamp:     r.Timestamp,
+		Question:      r.Question,
+		Title:         ui.OneLine(r.Title),
+		Model:         r.Model,
+		Provider:      r.Provider,
+		Depth:         listDepth(r),
+		Confidence:    unknownConfidence,
+		Findings:      len(r.Findings),
+		Tokens:        r.Tokens,
+		CostUSD:       r.CostUSD,
+		SearchCostUSD: r.SearchCostUSD,
+		DurationMS:    stagesDurationMS(r.Stages),
+		JSONPath:      r.JSONPath,
+		Deleted:       reportGone(r.JSONPath, r.Timestamp),
+		Error:         r.Error,
 	}
 	if r.Summary != nil && r.Summary.Confidence != "" {
 		l.Confidence = r.Summary.Confidence
@@ -441,7 +450,7 @@ func listTotalsLine(t listTotals) string {
 		noun = "run"
 	}
 	line := fmt.Sprintf("Total: %d %s | Tokens: %d", t.Runs, noun, t.Tokens)
-	if cost := ui.FormatCost(t.CostUSD); cost != "" {
+	if cost := ui.FormatCosts(t.CostUSD, t.SearchCostUSD); cost != "" {
 		line += " | Cost: " + cost
 		if t.PricedRuns < t.Runs {
 			line += fmt.Sprintf(" (%d of %d runs priced)", t.PricedRuns, t.Runs)
@@ -484,7 +493,7 @@ func printListEntry(w io.Writer, r listed, cwd string) {
 	if r.Blocked != nil && *r.Blocked > 0 {
 		blocked = fmt.Sprintf(" | Blocked: %d", *r.Blocked)
 	}
-	cost := ui.FormatCost(r.CostUSD)
+	cost := ui.FormatCosts(r.CostUSD, r.SearchCostUSD)
 	if cost != "" {
 		cost = " | Cost: " + cost
 	}

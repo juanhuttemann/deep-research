@@ -2,6 +2,7 @@ package config
 
 import (
 	"cmp"
+	"encoding/json"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -90,7 +91,7 @@ const (
 )
 
 // ResolvedSetting is a setting with the value a run takes: a string, bool,
-// int, int64, float64 or []string.
+// int, int64, float64, []string, ModelPrices or ServiceRates.
 type ResolvedSetting struct {
 	Key, Group string
 	Value      any
@@ -234,6 +235,8 @@ func configKeys() []configKey {
 		{key: "max_cost_usd", group: GroupLimits,
 			read:  readCap(func(s string) (float64, error) { return strconv.ParseFloat(strings.TrimPrefix(s, "$"), 64) }),
 			value: func(c Config) any { return c.Budget.MaxCostUSD }},
+		{key: modelPricingKey, group: GroupLimits, value: func(c Config) any { return c.shownModelPrices() }, same: sameRates},
+		{key: searchPricingKey, group: GroupLimits, value: func(c Config) any { return c.shownSearchRates() }, same: sameRates},
 
 		{key: "data_file", group: GroupApp, read: readPath, value: func(c Config) any { return c.DataFile }},
 		{key: "pdf_font", group: GroupApp, kind: kindPaths, value: func(c Config) any { return nonNil(c.PDFFonts) }},
@@ -519,6 +522,13 @@ func (k configKey) fileName(file *viper.Viper) string {
 // inFile is k's value in config.yaml as text, "" when it has none.
 func (k configKey) inFile(file *viper.Viper) string {
 	name := k.fileName(file)
+	if m, ok := file.Get(name).(map[string]any); ok {
+		b, err := json.Marshal(m)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
 	if _, ok := file.Get(name).([]any); !ok {
 		return strings.TrimSpace(file.GetString(name))
 	}

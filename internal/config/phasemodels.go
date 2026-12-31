@@ -87,7 +87,7 @@ func loadPhaseModels(v *viper.Viper) ([]phaseSetting, error) {
 
 // strayPhaseVar is a variable set for a phase there is none of.
 func strayPhaseVar(env []string) string {
-	others := []string{"FALLBACK", "CALL_TIMEOUT", "CALL_RETRIES"}
+	others := []string{"FALLBACK", "PRICING", "CALL_TIMEOUT", "CALL_RETRIES"}
 	for _, e := range env {
 		name, value, _ := strings.Cut(e, "=")
 		phase, ok := strings.CutPrefix(name, EnvPrefix+"_MODELS_")
@@ -140,7 +140,7 @@ func applyPhaseModels(cfg *Config, store *auth.Store, keys storedKeys) error {
 			if pm.APIKey == "" {
 				return missingPhaseKey(s.phase, p, model)
 			}
-			pm.Pricing = fallbackPricing(ps, p.BaseURL, model, pm.APIKey)
+			pm.Pricing = PriceOf(cfg.ModelPricing, ps, p.BaseURL, model, pm.APIKey)
 		}
 		cfg.PhaseModels = append(cfg.PhaseModels, pm)
 	}

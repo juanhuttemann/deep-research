@@ -61,10 +61,15 @@ func (c *TavilyClient) SearchIn(ctx context.Context, query string, domains []str
 	if len(domains) > 0 {
 		body["include_domains"] = domains
 	}
+	call := PaidCall{Service: EngineTavily}
+	if err := admitPaid(ctx, call); err != nil {
+		return nil, err
+	}
 	err := c.post(ctx, "/search", body, &data)
 	if err != nil {
 		return nil, err
 	}
+	paidDone(ctx, call)
 	out := make([]SearchResult, 0, len(data.Results))
 	for _, r := range data.Results {
 		out = append(out, SearchResult{
@@ -95,6 +100,10 @@ func (c *TavilyClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scraped
 	}
 	// Tavily /extract fetches live pages directly (no cache-bypass parameter
 	// is needed when freshScrape(ctx) is set).
+	call := PaidCall{Service: EngineTavily, Page: true}
+	if err := admitPaid(ctx, call); err != nil {
+		return nil, err
+	}
 	err := c.post(ctx, "/extract", map[string]any{
 		"urls": []string{fetchURL}, "format": "markdown",
 	}, &data)
@@ -107,6 +116,7 @@ func (c *TavilyClient) ScrapeURL(ctx context.Context, fetchURL string) (*Scraped
 	if len(data.Results) == 0 {
 		return nil, errEmptyScrape
 	}
+	paidDone(ctx, call)
 	r := data.Results[0]
 	return &ScrapedContent{URL: fetchURL, FinalURL: strings.TrimSpace(r.URL), Content: truncateUTF8(r.RawContent, c.ContentLimit), Reader: ReaderTavilyExtract}, nil
 }

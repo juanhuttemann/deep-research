@@ -183,13 +183,20 @@ A plan carries its settings, so `--plan` refuses `-p`, `--mode`, `--sources`
 
 A run shows its estimated cost beside its tokens (`42.3k tokens · ~$0.14`,
 or `<$0.01`) in the live frame, on the completion card and on the serve
-page. It is the model's catalog price per million input and output tokens
-(the catalog `drsh setup` lists) times the tokens the provider reported;
-cached input is priced as input, so it errs high. A base URL matches the
+page. It is the model's price per million input and output tokens (yours in
+[`model_pricing`](configuration.md#your-own-prices), else the one in the
+catalog `drsh setup` lists) times the tokens the provider reported; cached
+input is priced as input unless you give its price, so it errs high. A base URL matches the
 catalog with or without a final `/v1`. The `.json`, the history and the
 `token` and `report` events carry it as `cost_usd`, absent when unknown.
 
-No cost is shown for a model with no known price (a local or custom
+Paid searches and page reads (Exa, Tavily, Brave, hosted Firecrawl) are part of
+it, at the rates in [`search_pricing`](configuration.md#your-own-prices), and
+named beside the total: `~$0.21 (search ~$0.07)`, or `~$0.07 (search only)`
+when the model has no known price. `search_cost_usd` is that part, beside
+`cost_usd`.
+
+No model cost is shown for one with no known price (a local or custom
 endpoint, one the catalog lists at 0 or not at all), for calls on the Claude
 Code subscription, or for plans that pay per call: the GLM Coding Plan (Z.AI
 and Zhipu Coding entries) and MiniMax with an M Plan key (`sk-cp-…`).
@@ -204,7 +211,18 @@ no subscription pays for it ([`harness_costs`](configuration.md)).
 that crosses a cap finishes and no call starts after it, including queued
 ones. The run then delivers a report from what it gathered (the checked
 analysis if there is one), marked incomplete with the cap as the reason; a
-run that gathered nothing fails and keeps its checkpoint. A run made in
+run that gathered nothing fails and keeps its checkpoint. At `max_cost_usd`
+no paid search or page read starts either.
+
+The last 15% of each cap, and of `run_timeout` (at least 2 minutes, at most
+half of it), is kept for the report. Once only that is left, the run skips what
+it can do without, saying why: the follow-up round, the recheck of
+contradictions, the quote and premise rechecks, and the repair pass. One of
+these still running when the report's time starts is cut short. The planned
+searches, the analysis and the fact-check may use all of it, so a cap they reach
+still ends the run without a written report. The 15% is not a setting.
+
+A run made in
 steps counts as one: what `--clarify-only`, `--plan-only` or the serve
 page's review spent, handed on with the answers or plan, is where its
 tokens, cost and caps start (sent as a `token` event before the first
@@ -250,8 +268,8 @@ image check and the run. It covers resuming an interrupted run too, but not
 a reshape. `/api/info` carries the caps in force as `max_tokens` and
 `max_cost_usd`, `0` for none.
 
-A dollar cap can't be enforced on calls with no price (an unpriced model,
-the subscription), and depends on billing fields for OpenCode Go. When the
+A dollar cap can't be enforced on model calls with no price (an unpriced
+model, the subscription), where it counts only paid searches and page reads, and depends on billing fields for OpenCode Go. When the
 main model has a price and a
 [`model_fallback`](configuration.md#falling-back-to-another-model-provider)
 backup has none, the cap still stops the run on the main model's calls, but
@@ -648,8 +666,9 @@ tail -n 1 "$dir/events.jsonl"   # progress, and at the end the outcome
   or for the resource `papers` the API's name
   ([Rate limits](configuration.md#rate-limits)), or the `model` when it is a
   phase model's.
-- `token`: the run's total `tokens` after each call, and `cost_usd` when
-  the price is known (the `report` event carries both for the whole run).
+- `token`: the run's total `tokens` after each call, `cost_usd` when a
+  price is known, and `search_cost_usd`, the part of it paid searches and page
+  reads cost (the `report` event carries them for the whole run).
 - `phase`, `subagent`, `search`, `read`, `verify`, `citation`, `report`,
   `error`. Every field is in the `Event` struct in
   `internal/ui/events.go`.
@@ -760,7 +779,7 @@ full report address and `opened` says whether the browser opened it.
   selectors show each question and the model when recorded. The two reports
   appear side by side with their questions under a table of
   each run's model, date, format, confidence, blocked statements, supported
-  claims, sources, tokens, estimated cost (when either run's price was known)
+  claims, sources, tokens, estimated cost (when either run has one)
   and time. **Blocked** counts conclusions and recommendations the fact-check
   blocked. Compare shows – for this count on instant runs or runs without an
   analysis, and for the date when the run has no timestamp. Use **citations** in
@@ -802,10 +821,12 @@ full report address and `opened` says whether the browser opened it.
   counts all the matching finished runs with their tokens and estimated cost,
   such as
   `Showing 50 of 127 matching runs · 1.2M tokens · ~$3.40 (100 of 127 runs priced)`.
-  The cost covers only the runs with a known price, and is left out when none
-  has one. `GET /api/runs` sends the same in the headers `X-Total-Count`,
-  `X-Total-Tokens`, `X-Priced-Runs` and, when a run is priced,
-  `X-Total-Cost-USD`; its body is still the array of up to 50 runs.
+  The cost is left out when no run has one. A run whose model has no known
+  price adds only its paid searches, and is not one of the runs priced.
+  `GET /api/runs` sends the same in the headers `X-Total-Count`,
+  `X-Total-Tokens`, `X-Priced-Runs` and, when there is a cost,
+  `X-Total-Cost-USD` and `X-Total-Search-Cost-USD` for the paid searches' part;
+  its body is still the array of up to 50 runs.
   **delete** removes a run's folder (files you added by hand stay) and its
   [knowledge base](#kb) pages after asking; the history keeps a `[deleted]`
   record (`DELETE /api/runs/<name>%2F<name>.json`).
@@ -1264,15 +1285,16 @@ after `--until`, is an error and prints no list.
 
 Each `--json` entry has `timestamp`, `question`, `confidence`, `findings`,
 `fetched` and `tokens`, and when known `id`, `title`, `model`, `provider`,
-`depth`, `cost_usd`, `duration_ms`, `json_path`, `blocked`, `deleted` and
+`depth`, `cost_usd`, `search_cost_usd`, `duration_ms`, `json_path`, `blocked`, `deleted` and
 `error`.
 
 `--totals` ends the list with one line, such as
 `Total: 3 runs | Tokens: 7000 | Cost: ~$0.75 (2 of 3 runs priced) | Duration: 1m42s`.
-The cost covers only the runs with a known price, and is left out when none
-has one. With `--json` it adds
-`"totals": {"runs", "priced_runs", "tokens", "cost_usd", "duration_ms"}`,
-without `cost_usd` when no run is priced. Runs whose `.json` was deleted
+The cost is left out when no run has one, and names the part of paid searches
+and page reads: `~$0.75 (search ~$0.12)`. A run whose model has no known price
+adds only that part, and is not one of the runs priced. With `--json` it adds
+`"totals": {"runs", "priced_runs", "tokens", "cost_usd", "search_cost_usd", "duration_ms"}`,
+without the costs there are none of. Runs whose `.json` was deleted
 count only with `--all`.
 
 History records keep 4000 characters of each page; the full text is
@@ -2049,11 +2071,13 @@ It holds `title`, `model`, `provider`, `harness`, `served_by`, the full
   `model_calls`, `attempts`, `retries`, `rate_limited`, `queued_ms`,
   `call_ms`, `input_tokens`, `output_tokens`, `reasoning_tokens`,
   `cached_tokens`, `wasted_tokens`, `searches`, `search_rate_limited`,
-  `search_queued_ms`, `limit_min`, `limit_max`, `cost_usd`, and `models`, the
+  `search_queued_ms`, `limit_min`, `limit_max`, `cost_usd`, its part
+  `search_cost_usd` for the `paid_searches` and `paid_pages`, and `models`, the
   models that answered, when [`models.<phase>`](configuration.md#a-model-for-one-phase)
   is set. A plan made
   earlier adds its `cost` to Plan (`plan_cost` in a checkpoint).
-- `cost_usd`: the run's estimated cost, absent when unknown
+- `cost_usd`: the run's estimated cost, absent when unknown, and
+  `search_cost_usd`, the part of it paid searches and page reads cost
   ([Spending caps](#spending-caps)).
 
 ### Report evidence and reading order

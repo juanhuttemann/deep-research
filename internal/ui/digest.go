@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
@@ -137,28 +138,41 @@ func readFailureKind(code string) string {
 type resource struct {
 	name string
 	left float64
+	// reserve is the share kept for the report (reportReserve).
+	reserve float64
 }
 
 // runway is what is left of the caps the run has and of its time.
 func (d *Driver) runway(ctx context.Context) []resource {
 	var out []resource
-	add := func(name string, left float64) { out = append(out, resource{name, min(max(left, 0), 1)}) }
+	add := func(name string, left, reserve float64) {
+		out = append(out, resource{name, min(max(left, 0), 1), reserve})
+	}
 	if a, ok := d.Agent.(interface{ Spending() agent.Spending }); ok {
 		s := a.Spending()
 		if b := s.Budget.MaxTokens; b > 0 {
-			add("max_tokens", 1-float64(s.Tokens)/float64(b))
+			add("max_tokens", 1-float64(s.Tokens)/float64(b), reportReserve)
 		}
 		// With no price to count by, the share left would read as untouched.
 		if b := s.Budget.MaxCostUSD; b > 0 && (s.CostUSD > 0 || !s.Unenforced()) {
-			add("max_cost_usd", 1-s.CostUSD/b)
+			add("max_cost_usd", 1-s.CostUSD/b, reportReserve)
 		}
 	}
-	if end, ok := ctx.Deadline(); ok {
-		if total := cmp.Or(d.runTimeout, end.Sub(d.startTime)); total > 0 {
-			add("run_timeout", float64(end.Sub(d.now()))/float64(total))
-		}
+	if end, total, ok := d.timeLimit(ctx); ok {
+		add("run_timeout", float64(end.Sub(d.now()))/float64(total), float64(reportTime(total))/float64(total))
 	}
 	return out
+}
+
+// timeLimit is when the run ends and the time it was given; ok is false for
+// one with no deadline.
+func (d *Driver) timeLimit(ctx context.Context) (end time.Time, total time.Duration, ok bool) {
+	end, ok = ctx.Deadline()
+	if !ok {
+		return end, 0, false
+	}
+	total = cmp.Or(d.runTimeout, end.Sub(d.startTime))
+	return end, total, total > 0
 }
 
 // digest is where the research stands, for a prompt that chooses what to

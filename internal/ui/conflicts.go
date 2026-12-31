@@ -112,6 +112,12 @@ func (d *Driver) resolveConflicts(ctx context.Context, plan *Plan, a *agent.Anal
 		d.sayConflicts("contradictions not searched: " + round.Skipped)
 		return findings, pages
 	}
+	ctx, done, ok := d.optional(ctx, "Fact-Check", "search for contradictions")
+	if !ok {
+		round.Skipped = errReserved.Error()
+		return findings, pages
+	}
+	defer done()
 	d.emit(Event{Type: Phase, Phase: "Fact-Check", Detail: fmt.Sprintf("Searching to settle %d contradicted or disputed %s",
 		len(claims), plural(len(claims), "claim", "claims"))})
 	subs, err := d.conflictSearches(ctx, plan, a, claims, findings, round)
@@ -235,7 +241,8 @@ func (d *Driver) conflictSkip(ctx context.Context) string {
 			return fmt.Sprintf("less than %.0f%% of %s is left", conflictReserve*100, l.name)
 		}
 	}
-	return ""
+	// The time kept for a short run's report is more than that share.
+	return d.reserved(ctx)
 }
 
 func (d *Driver) replaying() bool {

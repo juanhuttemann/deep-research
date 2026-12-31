@@ -417,7 +417,7 @@ const STAGE_TOKENS = [
   ["cached", s => { const c = optional(s.cached_tokens); return [c === null ? "–" : fmtNum(c), c, ""]; }],
   ["wasted", tokenCell("wasted_tokens")],
 ];
-const STAGE_COST = ["cost", s => [fmtCost(num(s.cost_usd)), null, ""]];
+const STAGE_COST = ["cost", s => [fmtCosts(num(s.cost_usd), num(s.search_cost_usd)), null, "cost"]];
 function stageTable(table, cols, ss, total) {
   if (!ss.length) { table.replaceChildren(); return; }
   const hr = el("tr");
@@ -446,9 +446,9 @@ function optional(v) { return typeof v === "number" && Number.isFinite(v) && v >
 // report them, and the reasoning share only over their output.
 function stageTotals(ss) {
   const t = { wall_ms: 0, queued_ms: 0, model_calls: 0, retries: 0, rate_limited: 0, searches: 0,
-    input_tokens: 0, output_tokens: 0, wasted_tokens: 0, reasoning_tokens: null, cached_tokens: null, reasoning_output: 0, cost_usd: 0 };
+    input_tokens: 0, output_tokens: 0, wasted_tokens: 0, reasoning_tokens: null, cached_tokens: null, reasoning_output: 0, cost_usd: 0, search_cost_usd: 0 };
   for (const s of ss) {
-    for (const k of ["wall_ms", "queued_ms", "model_calls", "retries", "rate_limited", "searches", "input_tokens", "output_tokens", "wasted_tokens", "cost_usd"]) t[k] += num(s[k]);
+    for (const k of ["wall_ms", "queued_ms", "model_calls", "retries", "rate_limited", "searches", "input_tokens", "output_tokens", "wasted_tokens", "cost_usd", "search_cost_usd"]) t[k] += num(s[k]);
     const r = optional(s.reasoning_tokens), c = optional(s.cached_tokens);
     if (r !== null) { t.reasoning_tokens = (t.reasoning_tokens || 0) + r; t.reasoning_output += num(s.output_tokens); }
     if (c !== null) t.cached_tokens = (t.cached_tokens || 0) + c;

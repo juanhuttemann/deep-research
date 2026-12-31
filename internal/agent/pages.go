@@ -66,7 +66,7 @@ func (a *impl) searchOrNamed(ctx context.Context, query string, terms []string) 
 			return det, nil
 		}
 	}
-	if ctx.Err() != nil || errors.Is(err, tools.ErrSearchConfig) || tools.FetchesSpent(ctx) {
+	if ctx.Err() != nil || errors.Is(err, tools.ErrPaidRefused) || errors.Is(err, tools.ErrSearchConfig) || tools.FetchesSpent(ctx) {
 		return det, err
 	}
 	var why string

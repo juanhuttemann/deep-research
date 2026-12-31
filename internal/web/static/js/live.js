@@ -625,7 +625,7 @@ function handle(e) {
   // at the analysis's 21k while the run's report said 89k.
   if (e.sources) $("n-sources").textContent = e.sources;
   if (e.tokens) $("n-tokens").textContent = fmtNum(e.tokens);
-  if (e.cost_usd) showCost(e.cost_usd);
+  if (e.cost_usd) showCost(e.cost_usd, e.search_cost_usd);
   if (e.sources || e.type === "citation") footer();
   switch (e.type) {
   case "start":

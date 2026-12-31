@@ -518,6 +518,8 @@ button.step:hover, button.step.open { text-decoration: underline; text-underline
 .stages td.n, .stages th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .stages tfoot td { font-weight: 700; }
 .stages td.wasted { color: var(--yellow); }
+/* The searches' part of a cost goes under it, or the table outgrows the Audit. */
+.stages td.cost { white-space: normal; }
 .stages th, .stages td { padding-right: 0; padding-left: 1.5ch; }
 .stages th:first-child, .stages td:first-child { padding-left: 0; }
 .unit { padding: 8px 2ch; margin-bottom: 8px; overflow-wrap: anywhere; }

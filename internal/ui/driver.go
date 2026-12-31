@@ -917,6 +917,11 @@ func (d *Driver) rescueQuotes(ctx context.Context, a *agent.Analysis, fc *agent.
 	if len(missed) == 0 {
 		return
 	}
+	ctx, done, ok := d.optional(ctx, "Fact-Check", "quote recheck")
+	if !ok {
+		return
+	}
+	defer done()
 	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 		"re-checking %d supported %s whose quote was not located verbatim",
 		len(missed), plural(len(missed), "claim", "claims"))})
@@ -1036,6 +1041,12 @@ func (d *Driver) recoverMissingPremises(ctx context.Context, a *agent.Analysis, 
 	if len(ids) == 0 {
 		return false
 	}
+	ctx, done, ok := d.optional(ctx, "Fact-Check", "premise recheck")
+	if !ok {
+		restoreRecoveredPremises(a, ids, origClaims, origBlocked)
+		return false
+	}
+	defer done()
 	d.emit(Event{Type: Info, Phase: "Fact-Check", Detail: fmt.Sprintf(
 		"re-checking %d %s with additional supported premises from this run",
 		len(ids), plural(len(ids), "statement", "statements"))})
@@ -1104,6 +1115,11 @@ func (d *Driver) repair(ctx context.Context, question string, a *agent.Analysis,
 	if fc == nil || n == 0 || len(supportedClaims(a)) == 0 || ctx.Err() != nil {
 		return false
 	}
+	ctx, done, started := d.optional(ctx, "Fact-Check", "repair pass")
+	if !started {
+		return false
+	}
+	defer done()
 	ctx = d.stage(ctx, "Revise")
 	d.emit(Event{Type: Phase, Phase: "Fact-Check", Detail: fmt.Sprintf("Revising %d statements the check did not approve", n)})
 	rev, err := d.Agent.Analyze(ctx, repairPrompt(question, a))
@@ -1347,7 +1363,7 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 		}
 	}
 	result.Tokens, result.Timestamp = tokens, d.now()
-	result.CostUSD = spentUSD(d.Agent)
+	result.CostUSD, result.SearchCostUSD = spentUSD(d.Agent)
 	result.Domains = d.domains
 	result.Stages = d.stageStats()
 	if m, ok := d.Agent.(interface{ ModelInfo() (string, string) }); ok {
@@ -1363,7 +1379,7 @@ func (d *Driver) finish(result *agent.ResearchResult) *agent.ResearchResult {
 	// and a line more can move its end onto another page.
 	result.PDFPages = reportPages(result)
 	d.emit(Event{Type: Report, Phase: "Report", Detail: "Research complete",
-		Tokens: tokens, Sources: sources, CostUSD: result.CostUSD})
+		Tokens: tokens, Sources: sources, CostUSD: result.CostUSD, SearchCostUSD: result.SearchCostUSD})
 	return result
 }
 
@@ -1624,6 +1640,11 @@ func (d *Driver) followUp(ctx context.Context, plan *Plan, findings []agent.Find
 		d.emit(Event{Type: Info, Phase: "Research", Detail: "follow-up round off: analysing what the plan found"})
 		return findings, uncovered
 	}
+	ctx, done, ok := d.optional(ctx, "Research", "follow-up round")
+	if !ok {
+		return findings, uncovered
+	}
+	defer done()
 	links := d.candidateLinks(plan, findings, uncovered)
 	allowSearch := !d.isSearchDown()
 	if !allowSearch && len(links) == 0 {
@@ -1983,6 +2004,10 @@ func (d *Driver) search(ctx context.Context, query string, terms []string) (*age
 		det = &agent.ResearchDetail{}
 	}
 	err = searchOutcome(det, err)
+	if err != nil && cutForReport(ctx) {
+		// Counted, it could make the evidence read as thin.
+		return det, err
+	}
 	d.noteSearch(seq, err, det)
 	return det, err
 }

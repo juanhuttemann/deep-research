@@ -467,6 +467,16 @@ test("[counts] a saved run shows its cost, and one with no price none", async ({
   await expect(page.locator("#n-cost")).toHaveText("");
 });
 
+test("[counts] a cost with paid searches says their part, as the terminal's", async ({ page }) => {
+  await serve(page, before(e => e.type === "report"), [{ type: "token", tokens: 42300, cost_usd: 0.21, search_cost_usd: 0.07, time: run[0].time }]);
+  await expect(page.locator("#n-cost")).toHaveText(" · ~$0.21 (search ~$0.07)");
+  expect(await page.evaluate(() => [fmtCosts(0, 0), fmtCosts(0.21, 0), fmtCosts(0.21, 0.004), fmtCosts(0.1 + 0.2, 0.3)]))
+    .toEqual(["", "~$0.21", "~$0.21 (search <$0.01)", "~$0.30 (search only)"]);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await openSaved(page, { tokens: 42300, cost_usd: 0.07, search_cost_usd: 0.07 });
+  await expect(page.locator("#n-cost")).toHaveText(" · ~$0.07 (search only)");
+});
+
 test("[counts] a reviewed plan's run starts from the planning's spend, before any model answers", async ({ page }) => {
   // Start research resets the counters; the run's first event gives them
   // back the planning's tokens and cost, which a run stopped at its cap

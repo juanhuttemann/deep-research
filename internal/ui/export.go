@@ -42,9 +42,12 @@ type Meta struct {
 	Domains    []string `json:"domains,omitempty"`
 	Confidence string   `json:"confidence"`
 	Tokens     int      `json:"tokens"`
-	// CostUSD is the run's estimated cost in US dollars, absent when the
-	// model's price is unknown.
+	// CostUSD is the run's estimated cost in US dollars, its paid searches
+	// included, absent when nothing it used has a known price. SearchCostUSD
+	// is the paid searches' and page reads' part. web's readSpend reads them
+	// where they are, right after the tokens.
 	CostUSD          float64 `json:"cost_usd,omitempty"`
+	SearchCostUSD    float64 `json:"search_cost_usd,omitempty"`
 	Sources          int     `json:"sources"`
 	ExecutiveSummary string  `json:"executive_summary"`
 	Report           string  `json:"report"`
@@ -734,6 +737,7 @@ func BuildMeta(res *agent.ResearchResult, timeline []Event, depth string, tokens
 		Confidence:       condStr(res.Summary, "confidence"),
 		Tokens:           tokens,
 		CostUSD:          res.CostUSD,
+		SearchCostUSD:    res.SearchCostUSD,
 		Sources:          sources,
 		ExecutiveSummary: condStr(res.Summary, "executive"),
 		Report:           condStr(res.Summary, "report"),

@@ -533,7 +533,7 @@ func (s *SearchTools) homepageNote(ctx context.Context, domain string) string {
 	if s.Scraper == nil {
 		return ""
 	}
-	if _, err := s.Scraper.ScrapeURL(ctx, "https://"+domain+"/"); err != nil {
+	if _, err := s.Scraper.ScrapeURL(s.metered(ctx), "https://"+domain+"/"); err != nil {
 		return fmt.Sprintf(", and its home page did not load (%s)", scrapeCode(err))
 	}
 	return ", though its home page loads"

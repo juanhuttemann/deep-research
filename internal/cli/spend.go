@@ -9,30 +9,24 @@ import (
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/catalog"
+	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/web"
 )
 
-// pricing is the configured model's price from the provider catalog, zero
-// when it is unknown: a custom or local endpoint, a model the catalog does
-// not list. A run with no price shows no cost and cannot be held to
+// pricing is the configured model's price, from model_pricing or else the
+// provider catalog, zero when it is unknown: a custom or local endpoint, a
+// model neither lists. A run with no price shows no cost and cannot be held to
 // max_cost_usd. Provider claude gets the API's price even on the
 // subscription: the agent leaves the calls the plan pays for unpriced and
 // prices those that fall back to the API key. A plan's key on an endpoint
 // that takes pay-as-you-go keys too (MiniMax's M Plan) leaves the run
-// unpriced.
+// unpriced, unless model_pricing has the model.
 func pricing(c agent.Config, ps []catalog.Provider) agent.Pricing {
 	base, model, key := c.OpenAIBaseURL, c.OpenAIModel, c.OpenAIAPIKey
 	if c.Provider == catalog.TransportClaude {
 		base, model, key = c.AnthropicBaseURL, c.ClaudeModel, c.AnthropicAPIKey
 	}
-	if catalog.PlanKey(ps, base, key) {
-		return agent.Pricing{}
-	}
-	in, out, ok := catalog.Price(ps, base, model)
-	if !ok {
-		return agent.Pricing{}
-	}
-	return agent.Pricing{InPer1M: in, OutPer1M: out}
+	return config.PriceOf(c.ModelPricing, ps, base, model, key)
 }
 
 // addBudgetFlags adds the flags that cap one run's spending over the

@@ -67,7 +67,7 @@ if (permalink) {
     showRunReading(meta.clarifications);
     $("n-sources").textContent = meta.sources || (meta.citations || []).length;
     $("n-tokens").textContent = fmtNum(meta.tokens);
-    showCost(meta.cost_usd);
+    showCost(meta.cost_usd, meta.search_cost_usd);
     $("mode-label").textContent = meta.instant ? "instant" : (meta.depth || "standard") + " mode";
     if (meta.timestamp) $("elapsed").textContent = new Date(meta.timestamp).toLocaleString();
   });

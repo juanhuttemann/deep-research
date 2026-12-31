@@ -282,17 +282,17 @@ test("the audit shows each stage's time, calls and tokens, with totals", async (
 });
 
 test("a priced run's stages show their estimated cost, and the total", async ({ page }) => {
-  // Research's calls went through a subscription its plan pays for: no
-  // cost there, a blank, never $0.00.
-  const priced = [{ ...stages[0], cost_usd: 0.004 }, stages[1], { ...stages[2], cost_usd: 0.1372 }];
+  // Research's calls went through a subscription its plan pays for: only its
+  // paid searches cost anything there.
+  const priced = [{ ...stages[0], cost_usd: 0.004 }, { ...stages[1], cost_usd: 0.07, search_cost_usd: 0.07 }, { ...stages[2], cost_usd: 0.1372 }];
   await openAudit(page, { ...saved, stages: priced });
   await page.locator("#stages-wrap summary").click();
   expect(await rowsOf(page, "stage-tokens")).toEqual([
     ["stage", "input", "output", "reasoning", "cached", "wasted", "cost"],
     ["Plan", "400", "200", "50 (25%)", "0", "0", "<$0.01"],
-    ["Research", "12.0k", "3.0k", "1.5k (50%)", "2.0k", "800", ""],
+    ["Research", "12.0k", "3.0k", "1.5k (50%)", "2.0k", "800", "~$0.07 (search only)"],
     ["Analyze", "9.0k", "1.0k", "–", "–", "0", "~$0.14"],
-    ["Total", "21.4k", "4.2k", "1.6k (48%)", "2.0k", "800", "~$0.14"],
+    ["Total", "21.4k", "4.2k", "1.6k (48%)", "2.0k", "800", "~$0.21 (search ~$0.07)"],
   ]);
   for (const w of await page.locator("#stages-wrap .facts-wrap").evaluateAll(ws => ws.map(e => e.scrollWidth - e.clientWidth))) expect(w).toBe(0);
 });

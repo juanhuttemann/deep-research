@@ -147,7 +147,7 @@ func (s *SearchTools) searchOn(ctx context.Context, t *turn, engine Searcher, li
 	if slot != nil {
 		seen.queued = slot.Queued
 	}
-	res, err := searchIn(context.WithValue(ctx, refusalsKey{}, seen), engine, query, domains)
+	res, err := searchIn(context.WithValue(s.metered(ctx), refusalsKey{}, seen), engine, query, domains)
 	if t != nil {
 		err = inChain(err)
 	}
