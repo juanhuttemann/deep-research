@@ -447,6 +447,22 @@ test("list filters travel together, and omitted filters need no new drsh flags",
 	}
 });
 
+test("a quoted --model is one value without its quotes, and an open quote is refused", () => {
+	for (const typed of ["--model Atlas", "--model=Atlas", '--model "Atlas"', '--model="Atlas"', "--model 'Atlas'", "--model='Atlas'", '--model " Atlas "']) {
+		assert.deepEqual(parseList(`list ${typed}`), { action: "list", model: "Atlas" }, typed);
+	}
+	for (const typed of ['--model "Atlas 2"', "--model='Atlas 2'"]) {
+		const r = parseList(`list ${typed} --mode deep -q "ice blue"`)!;
+		assert.deepEqual(r, { action: "list", model: "Atlas 2", mode: "deep", query: "ice blue" }, typed);
+		assert.ok(kbArgs(r, "/runs").includes("--model=Atlas 2"), typed);
+	}
+	for (const typed of ['--model "Atlas', "--model='Atlas 2 --mode deep", '--model "', '--model "Atlas --query "ice blue"', `--model "Atlas'`]) {
+		assert.throws(() => parseList(`list ${typed}`), /--model needs a closing quote/, typed);
+	}
+	for (const typed of ['--model ""', "--model=' '"]) assert.throws(() => parseList(`list ${typed}`), /--model needs a model name/, typed);
+	assert.throws(() => parseList("list --model Atlas 2"), /list does not take 2/);
+});
+
 test("list alone or before options lists runs; before other words it is searched", () => {
 	assert.deepEqual(parseList(" list "), { action: "list" });
 	assert.deepEqual(parseList("list --state failed --limit=5"), { action: "list", state: "failed", limit: 5 });

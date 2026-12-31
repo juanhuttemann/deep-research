@@ -2393,7 +2393,15 @@ test("research_kb and /research-kb list the saved runs of any session", async ()
 		assert.deepEqual(logged(log).at(-1), args);
 		await run("list -q ice blue --model Atlas --mode deep --confidence low --blocked", f.ctx);
 		assert.deepEqual(logged(log).at(-1), args);
+		for (const model of ["--model Atlas", "--model=Atlas", '--model "Atlas"', '--model="Atlas"', "--model 'Atlas'", "--model='Atlas'"]) {
+			await run(`list -q "ice blue" ${model} --mode deep --confidence low --blocked`, f.ctx);
+			assert.deepEqual(logged(log).at(-1), args, model);
+		}
+		await run('list --model "Atlas 2" --mode deep', f.ctx);
+		assert.deepEqual(logged(log).at(-1), ["kb", "list", `--reports=${root}`, "--json", "--model=Atlas 2", "--mode=deep", "--limit=20"]);
 		const calls = logged(log).length;
+		await run('list --model "Atlas --mode deep', f.ctx);
+		assert.equal(f.notes.at(-1), "--model needs a closing quote");
 		for (const invalid of ["-q --blocked", '--query " "', "--model", "--mode slow", "--confidence unsure", "--blocked=maybe", "--blocked="]) {
 			await run(`list ${invalid}`, f.ctx);
 			assert.match(f.notes.at(-1) ?? "", /needs/);

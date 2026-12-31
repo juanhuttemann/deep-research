@@ -328,6 +328,7 @@ for `/research-reshape`, `/research-watch` and `/research-audit`.
     fact-check did not approve. In the tool, set `blocked` to `true`.
   - `--model NAME` (tool parameter `model`) matches any part of the saved
     model name, ignoring case, leaving out runs without a recorded model.
+    In the command, put a name with spaces in quotes: `--model "Atlas 2"`.
 
   For example, `/research-kb list -q "ice blue" --mode deep --confidence low --blocked`
   lists deep runs that match both words, have low confidence and have a

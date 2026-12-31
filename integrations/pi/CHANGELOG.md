@@ -11,6 +11,7 @@ notice when a session starts. Versions before 0.3.0 are listed under
 ### Fixed
 
 - The expanded result card shows how each revisited page went even when its address is very long.
+- `/research-kb list --model` accepts a quoted name, with or without spaces, instead of searching for the quotes too.
 
 ## [0.37.0] - 2026-12-31
 

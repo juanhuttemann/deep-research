@@ -813,6 +813,9 @@ drshTest("drsh lists saved runs by the filters and limit the extension passes, a
 	assert.deepEqual(paths(await list("list --state failed")), [join(reports, "run-2", "b.json")]);
 	assert.deepEqual(paths(await list("list --state=stopped")), [join(reports, "run-3", "c.abc1.partial.json")]);
 	assert.deepEqual(paths(await list('list -q "fjords glaciers" --model TLAs --mode deep --confidence low --blocked')), [join(reports, "run-1", "a.json")]);
+	for (const model of ["--model Atlas", "--model=Atlas", '--model "Atlas"', '--model="Atlas"', "--model 'Atlas'", "--model='Atlas'"]) {
+		assert.deepEqual(paths(await list(`list ${model}`)), [join(reports, "run-1", "a.json")], model);
+	}
 	assert.deepEqual(paths(await list("list --model atlas --state stopped")), []);
 	assert.deepEqual(paths(await list("list --query glaciers --confidence high")), []);
 	assert.deepEqual(paths(await list("list --confidence unknown --state stopped")), [join(reports, "run-3", "c.abc1.partial.json")]);

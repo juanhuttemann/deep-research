@@ -162,22 +162,37 @@ export function parseList(input: string): KBList | undefined {
 	const [head, ...words] = input.trim().split(/\s+/);
 	const nextIsOption = () => words[0]?.startsWith("--") || /^-q(?:=|$)/.test(words[0] ?? "");
 	if (head !== "list" || (words.length && !nextIsOption())) return undefined;
+	// Pi passes the command as text. unquoted keeps the words of a value that
+	// opens with a quote together up to the closing one, and drops both; a
+	// value without a quote gives undefined.
+	const unquoted = (name: string, value: string): string | undefined => {
+		const quote = /^["']/.exec(value)?.[0];
+		if (!quote) return undefined;
+		let text = value.slice(1);
+		while (words.length && !text.endsWith(quote)) text += ` ${words.shift()}`;
+		if (!text.endsWith(quote)) throw new Error(`${name} needs a closing quote`);
+		return text.slice(0, -1).trim();
+	};
 	const r: KBList = { action: "list" };
 	while (words.length) {
 		const [, name, joined] = /^([^=]*)(?:=(.*))?$/.exec(words.shift()!)!;
 		const value = joined ?? (nextIsOption() ? "" : (words.shift() ?? ""));
 		if (name === "--query" || name === "-q") {
-			// Pi passes the command as text. Keep the words up to the next option together.
-			const quote = /^["']/.exec(value)?.[0];
-			let query = quote ? value.slice(1) : value;
-			while (words.length && (quote ? !query.endsWith(quote) : !nextIsOption())) query += ` ${words.shift()}`;
-			if (quote && !query.endsWith(quote)) throw new Error(`${name} needs a closing quote`);
-			query = (quote ? query.slice(0, -1) : query).trim();
+			let query = unquoted(name, value);
+			if (query === undefined) {
+				// Without quotes, the words up to the next option are the query.
+				query = value;
+				while (words.length && !nextIsOption()) query += ` ${words.shift()}`;
+				query = query.trim();
+			}
 			if (!query) throw new Error(`${name} needs words to look for`);
 			r.query = query;
 		} else if (name === "--model") {
-			if (!value.trim()) throw new Error("--model needs a model name or part of one");
-			r.model = value.trim();
+			const model = unquoted(name, value) ?? value.trim();
+			// A quote left open runs on to a later option's quote: no model name has one.
+			if (/^["']/.test(value) && model.includes(value[0])) throw new Error("--model needs a closing quote");
+			if (!model) throw new Error("--model needs a model name or part of one");
+			r.model = model;
 		} else if (name === "--blocked") {
 			const on = joined === undefined && !value ? "true" : parseBool(value);
 			if (!on) throw new Error("--blocked needs true or false");
