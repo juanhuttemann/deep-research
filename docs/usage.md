@@ -630,7 +630,8 @@ is `true` when `drsh serve` has [a page for one run](#a-page-for-one-run), and
 this list, not a copy.
 
 [`integrations/pi`](../integrations/pi/README.md) is a [Pi](https://pi.dev)
-extension built on this contract (a `deep_research` tool), and
+extension built on this contract (a `deep_research` tool; see the
+[Pi setup guide](pi.md)), and
 [`skills/deep-research`](../skills/deep-research/SKILL.md) an
 [Agent Skill](https://agentskills.io) for coding agents: install with
 `/plugin install deep-research --marketplace juanhuttemann/deep-research`

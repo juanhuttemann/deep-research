@@ -157,7 +157,7 @@ h2{font-size:30px;letter-spacing:-.03em;color:#edf0f5}
 .note{font:14px/1.6 Geist;color:var(--dim);padding:0 16px 14px}
 .note code{color:var(--fg)}
 #p-win code.sh:before{content:"PS> "}
-.install:has(#p-win[hidden]) .win,.install:has(#p-unix[hidden]) .unix,.install:has(#p-cc[hidden]) .cc,.install:has(#p-cc:not([hidden])) .start{display:none}
+.install:has(#p-win[hidden]) .win,.install:has(#p-unix[hidden]) .unix,.install:has(#p-cc[hidden]) .cc,.install:has(#p-pi[hidden]) .pi,.install:has(#p-cc:not([hidden]),#p-pi:not([hidden])) .start{display:none}
 .start{border-top:1px solid var(--rule);padding:14px 16px;font:15px/1.7 Geist;color:var(--dim)}
 .start code{display:block;color:#e3e7ee;font-size:14px}
 .start .fine{margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--dim)}
@@ -226,6 +226,7 @@ article .tag{letter-spacing:.05em}
         <button role="tab" id="t-unix" aria-controls="p-unix" aria-selected="true">Linux / macOS</button>
         <button role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">Windows</button>
         <button role="tab" id="t-cc" aria-controls="p-cc" aria-selected="false" tabindex="-1">Claude Code</button>
+        <button role="tab" id="t-pi" aria-controls="p-pi" aria-selected="false" tabindex="-1">Pi</button>
       </div>
       <div class="panel" role="tabpanel" id="p-unix" aria-labelledby="t-unix">
         <code class="sh">curl -fsSL https://drsh.app/install.sh | bash</code>
@@ -239,9 +240,14 @@ article .tag{letter-spacing:.05em}
         <code>/plugin install deep-research --marketplace juanhuttemann/deep-research</code>
         <button class="copy" type="button">copy</button>
       </div>
+      <div class="panel" role="tabpanel" id="p-pi" aria-labelledby="t-pi" hidden>
+        <code class="sh">pi install npm:@juanhuttemann/pi-deep-research</code>
+        <button class="copy" type="button">copy</button>
+      </div>
 <div class="note unix">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.sh">installer</a> verifies the release binary’s checksum.</div>
 <div class="note win">The <a href="https://github.com/juanhuttemann/deep-research/blob/main/scripts/install.ps1">PowerShell installer</a> verifies the binary’s checksum. The live terminal UI needs Windows 10 or later; <code>drsh serve</code> shows progress in your browser.</div>
 <div class="note cc"><a href="/docs/claude-code/">Read the Claude Code setup guide →</a></div>
+<div class="note pi">Uses Pi’s own model by default. <a href="/docs/pi/">Read the Pi setup guide →</a></div>
 <div class="start">Try a bundled sample offline with no API key (<code>drsh demo</code>, <code>--audit</code> or <code>--serve</code>), or run setup with a model key. A <a href="https://openrouter.ai/settings/keys">free OpenRouter key</a> works.
 <code>drsh demo</code><code>drsh setup</code><code>drsh -p "Can AI agents do real software engineering work yet?"</code>
 <p class="fine">Free OpenRouter keys allow <a href="https://openrouter.ai/docs/api_reference/limits">50 requests/day</a> (20/min; 1,000/day after buying 10 credits) — about 2 to 3 runs/day at the 17-request planned maximum, fewer with failed searches or retries.</p>
@@ -305,7 +311,7 @@ article .tag{letter-spacing:.05em}
       <dt>Models</dt>
       <dd><a href="/docs/getting-started/#models">OpenRouter</a><a href="/docs/getting-started/#models">NVIDIA NIM</a><a href="/docs/getting-started/#models">Google AI Studio</a><a href="/docs/getting-started/#models">OpenAI</a><a href="/docs/getting-started/#models">Anthropic</a><a href="/docs/getting-started/#models">Claude subscription</a><a href="/docs/ollama/">Ollama</a><a href="/docs/local-models/">vLLM, llama.cpp, LM Studio</a></dd>
       <dt>Agents</dt>
-      <dd><a href="/docs/claude-code/">Claude Code</a><a href="https://github.com/juanhuttemann/deep-research/blob/main/integrations/pi/README.md">Pi</a><a href="/docs/getting-started/#use-it-from-an-agent">Codex</a><a href="/docs/getting-started/#use-it-from-an-agent">Cursor</a><a href="/docs/getting-started/#use-it-from-an-agent">Gemini CLI</a><a href="/docs/getting-started/#use-it-from-an-agent">OpenCode</a></dd>
+      <dd><a href="/docs/claude-code/">Claude Code</a><a href="/docs/pi/">Pi</a><a href="/docs/getting-started/#use-it-from-an-agent">Codex</a><a href="/docs/getting-started/#use-it-from-an-agent">Cursor</a><a href="/docs/getting-started/#use-it-from-an-agent">Gemini CLI</a><a href="/docs/getting-started/#use-it-from-an-agent">OpenCode</a></dd>
     </dl>
   </section>
 <section class="block"><h2>Frequently asked questions</h2><details><summary>Can I run drsh for free?</summary><p>Yes. The default setup uses OpenRouter's free models and public web search with no extra setup (<a href="/examples/default-setup-trial/">10/10 runs completed on v0.93.0 →</a>). <a href="https://openrouter.ai/docs/api_reference/limits">OpenRouter's free tier</a> allows 50 requests a day and 20 a minute (1,000 a day after buying 10 credits) — about 2 to 3 runs a day at drsh's 17-request planned maximum, fewer when retries, failed searches, images or more sub-topics add requests. You can also add free keys from NVIDIA NIM or Google AI Studio as backups via <code>model_fallback</code>. Default public search operators can see your queries (<a href="/docs/services/">optional self-hosted search →</a>). Paid models incur provider charges.</p></details><details><summary>Can I use a local model?</summary><p>Yes. Point drsh setup at a local server such as Ollama, llama.cpp, vLLM or LM Studio. Web searches still go to your configured search service. <a href="/docs/ollama/">Set up Ollama →</a> <a href="/docs/local-models/">Use another local server →</a></p></details><details><summary>Does every answer get fact-checked?</summary><p>Instant answers skip fact-checking. For research reports, inspect the audit to see which claims passed, which were blocked and what evidence was available. <a href="/docs/fact-checking/">How drsh fact-checks AI research →</a></p></details><details><summary>Can I use drsh on Windows?</summary><p>Yes. Install with PowerShell and run drsh in Windows Terminal for the live terminal UI, or drsh serve for the browser interface.</p></details><details><summary>Can I search past reports offline?</summary><p>Yes. Run drsh kb search with a search term to find material in saved runs without a model call.</p></details><br><a href="#install">↑ Back to installation</a></section></main>

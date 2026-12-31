@@ -18,8 +18,7 @@ import (
 const origin = "https://drsh.app"
 const output = "dist/site"
 
-// description is the one the README, the plugin manifest and the Pi package
-// give too.
+// description is the one the README and the plugin manifest give too.
 const description = "Free, open-source deep research CLI that checks claims against the pages it read and saves a cited report."
 
 // guide is one docs page. title is its navigation label, and its H1 when h1
@@ -34,6 +33,7 @@ func (d guide) mdURL() string   { return strings.TrimSuffix(d.url, "/") + ".md" 
 var guides = []guide{
 	{"README.md", "/docs/getting-started/", "Getting started", "Install the drsh deep research CLI", "Install drsh: deep research CLI setup", "Install drsh on Linux, macOS or Windows, choose a free or paid model and run your first cited, fact-checked research question.", ""},
 	{"docs/claude-code.md", "/docs/claude-code/", "Claude Code", "Deep research in Claude Code with drsh", "Use drsh with Claude Code: plugin and skill setup", "Install the drsh plugin so Claude Code can run web research and answer with a fact-checked, cited report.", ""},
+	{"docs/pi.md", "/docs/pi/", "Pi", "Deep research in Pi with drsh", "Deep research in Pi: fact-checked web research with drsh", "Install @juanhuttemann/pi-deep-research in Pi to run fact-checked web research on Pi's own model and save cited Markdown, PDF and JSON reports.", ""},
 	{"docs/local-models.md", "/docs/local-models/", "Local models", "Run deep research with local models", "Run drsh with local models: llama.cpp, vLLM, Ollama", "Point the drsh research CLI at llama.cpp, vLLM, LM Studio or Ollama, with context, timeout and troubleshooting advice.", ""},
 	{"docs/ollama.md", "/docs/ollama/", "Ollama", "Run deep research locally with Ollama", "Run deep research locally with Ollama and drsh", "Set up Ollama with drsh step by step: pull a model, raise the context window, choose a search and run a first question.", ""},
 	{"docs/usage.md", "/docs/usage/", "CLI usage", "", "drsh commands and flags: CLI reference", "Every drsh command and flag, with report formats, JSONL events, the web UI, the knowledge base and keyboard shortcuts.", ""},

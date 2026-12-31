@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Added a dedicated [Deep research in Pi](https://drsh.app/docs/pi/) guide on `drsh.app` and a **Pi** install tab on the landing page.
+
 ## [0.99.0] - 2026-12-30
 
 - When the fact-check finds claims contradicted or disputed, a deep run now makes up to 2 more searches for what would settle them and judges those claims again, in 2 more model requests. `--resolve-conflicts auto|on|off` (`resolve_conflicts`, `DEEP_RESEARCH_RESOLVE_CONFLICTS`, and the start screens) turns it on at every checked depth or off.

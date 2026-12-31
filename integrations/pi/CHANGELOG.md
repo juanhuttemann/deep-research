@@ -8,6 +8,14 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+### Changed
+
+- Updated package metadata (`description`, `keywords`, and `homepage` pointing to `https://drsh.app/docs/pi/`) and refreshed the README title, summary, and compatibility section.
+
+### Fixed
+
+- Fixed three command table rows in the README where unescaped `|` characters split table columns on `pi.dev`.
+
 ## [0.36.0] - 2026-12-30
 
 ### Added

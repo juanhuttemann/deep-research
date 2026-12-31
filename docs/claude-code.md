@@ -109,4 +109,4 @@ npx skills add juanhuttemann/deep-research
 ```
 
 Or copy `skills/deep-research/` into the agent's skills directory. Pi has a
-[native extension](../integrations/pi/README.md).
+[native extension](pi.md).

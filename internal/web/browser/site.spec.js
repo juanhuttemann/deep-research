@@ -66,12 +66,21 @@ test("a link to the install guide's Search section opens it", async ({ page }) =
 
 test("fact-checking guide, sample Article JSON-LD, links and mobile layout", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of ["/", "/docs/", "/docs/fact-checking/", "/examples/fact-check-test/", "/examples/copilot-55-percent/", "/examples/moe/", "/examples/gpt4-bar-exam/"]) {
+  for (const path of ["/", "/docs/", "/docs/pi/", "/docs/fact-checking/", "/examples/fact-check-test/", "/examples/copilot-55-percent/", "/examples/moe/", "/examples/gpt4-bar-exam/"]) {
     await page.goto(origin + path);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow, `horizontal overflow on ${path}`).toBe(false);
     await expect(page.locator('a[href="/docs/fact-checking/"]').first()).toBeAttached();
   }
+  await page.goto(origin + "/");
+  await page.locator("#t-pi").click();
+  await expect(page.locator("#p-pi")).toBeVisible();
+  await expect(page.locator(".note.pi")).toBeVisible();
+  await expect(page.locator(".start")).toBeHidden();
+  await page.goto(origin + "/docs/pi/");
+  await expect(page.locator("h1")).toHaveText("Deep research in Pi with drsh");
+  const piCrumbs = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+  expect(piCrumbs["@type"]).toBe("BreadcrumbList");
   await page.goto(origin + "/docs/fact-checking/");
   await expect(page.locator("h1")).toHaveText("How drsh fact-checks AI research");
   const crumbs = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());

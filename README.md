@@ -321,7 +321,8 @@ use in Pi, so drsh needs no model setup of its own:
 pi install npm:@juanhuttemann/pi-deep-research
 ```
 
-See the [Pi extension's README](integrations/pi/README.md).
+See the [Pi setup guide](https://drsh.app/docs/pi/) or the
+[Pi extension's README](integrations/pi/README.md).
 
 ## Configuration
 
@@ -342,6 +343,7 @@ Timeouts, retries, spending caps, concurrency and every variable are in the
 
 - [Install the drsh deep research CLI](https://drsh.app/docs/getting-started/)
 - [Deep research in Claude Code with drsh](https://drsh.app/docs/claude-code/)
+- [Deep research in Pi with drsh](https://drsh.app/docs/pi/)
 - [Run deep research with local models](https://drsh.app/docs/local-models/)
 - [Run deep research locally with Ollama](https://drsh.app/docs/ollama/)
 - [CLI usage: every command and flag](https://drsh.app/docs/usage/)

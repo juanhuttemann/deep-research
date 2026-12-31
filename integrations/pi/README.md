@@ -1,11 +1,21 @@
-# @juanhuttemann/pi-deep-research
+# Deep research for Pi, with fact-checking and citations (drsh)
 
-drsh is a free, open-source deep research CLI that checks claims against the
-pages it read and saves a cited report. This extension runs it inside
-[Pi](https://pi.dev): review the plan, watch it work, ask follow-ups, and
-search what your earlier research found.
+Official [Pi](https://pi.dev) extension for [drsh](https://drsh.app/docs/pi/),
+a free, open-source deep research CLI. It uses Pi's own model by default to
+plan sub-topics, read the web in parallel, check claims against the pages it
+read, and save a cited Markdown, PDF and JSON report.
 
 ![Deep research for Pi: you ask, you approve the settings and the plan, or refine it in words, sub-agents search and read in parallel, the fact-check judges each claim against the pages, and Pi answers with citations, on Pi’s own model by default. Saved runs form a knowledge base that research_kb searches; a new run tries the pages you tick again, live](https://raw.githubusercontent.com/juanhuttemann/deep-research/main/docs/images/pi-cover.png)
+
+- **Uses Pi's model by default:** no separate model API key needed, and usage
+  counts in Pi's session totals.
+- **Fact-checks claims against read pages:** verifies quotes against saved page
+  text, marks contradicted or unconfirmed claims, and keeps an offline audit
+  (`/research-audit`).
+- **Interactive plan and live view:** review settings, refine the plan in plain
+  words, and follow progress in Pi or in your browser (`/research-watch`).
+- **Offline knowledge base:** search earlier runs without calling a model
+  (`/research-kb`), ask follow-ups, or revisit saved pages live (`--revisit`).
 
 ## Install
 
@@ -24,11 +34,8 @@ curl -fsSL https://drsh.app/install.sh | bash
 iex (irm https://drsh.app/install.ps1)
 ```
 
-It needs drsh 0.30.0 or newer, 0.44.0 to search earlier runs or read their
-pages again, 0.46.0 to refine a plan, 0.56.0 to reshape a report (0.66.0 by
-PDF pages), 0.58.0 to audit one, 0.63.0 to cap a run's spending, 0.76.0 to
-list saved runs or pick one from a list, 0.77.0 to watch a run in the
-browser or filter an audit, and 0.80.0 to open a saved report there.
+Needs `drsh` 0.30.0 or newer; run `drsh update` for the latest features
+([version requirements](#compatibility)).
 
 ## Use
 
@@ -99,14 +106,14 @@ fact-checked. The depth's help says what a run does at each depth.
 | --- | --- |
 | `/research [flags] question` | Runs a research. |
 | `/research-stop` | Stops the run. |
-| `/research-watch [run-folder | run.json]` | Opens a live run or a saved report in the browser ([below](#watching-in-the-browser)). `/research-watch stop` closes the servers. |
+| `/research-watch [run-folder or run.json]` | Opens a live run or a saved report in the browser ([below](#watching-in-the-browser)). `/research-watch stop` closes the servers. |
 | `/research-resume [checkpoint]` | Continues a stopped, failed or incomplete run: the session's last one, or one you pick from a list ([below](#resuming-a-stopped-run)). |
 | `/research-delete [path]` | Deletes a finished run or discards a stopped checkpoint after you confirm ([below](#deleting-a-run)). |
-| `/research-reshape [flags] [run-folder | run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
+| `/research-reshape [flags] [run-folder or run.json]` | Writes a finished report again in another format or length: the session's last one, or one you pick from a list ([below](#reshaping-a-report)). |
 | `/research-model` | Picks the model runs use: Pi's current one (the default), another of Pi's, or drsh's own. |
 | `/research-confirm` | Picks when a run the agent starts asks you first. |
 | `/research-kb [flags] [query]` | Searches what earlier runs saved ([filters](#earlier-research)), or lists and searches one run with `--run` or `--latest`. Also `show <id>`, `check <question>` and [`list`](#earlier-research). |
-| `/research-audit [flags] [run-folder | run.json]` | Shows a finished run's fact-check: the session's last one, or one you pick from a list ([below](#auditing-a-report)). |
+| `/research-audit [flags] [run-folder or run.json]` | Shows a finished run's fact-check: the session's last one, or one you pick from a list ([below](#auditing-a-report)). |
 | `/research-doctor` | Checks the model, search and the scraper. |
 
 ## Deleting a run
@@ -389,6 +396,18 @@ session totals. With a Pi model, drsh needs no key of its own.
 On drsh's own configured model (`/research-model`) Pi counts nothing: the
 run's card shows the tokens drsh counted and, when drsh knows the model's
 price, the estimated cost.
+
+## Compatibility
+
+The extension needs `drsh` 0.30.0 or newer, plus newer releases for later
+features: 0.44.0 to search earlier runs or revisit saved pages, 0.46.0 to
+refine a plan, 0.56.0 to reshape a report (0.66.0 by PDF pages), 0.58.0 to
+audit one, 0.63.0 to cap a run's spending (newer than 0.94.0 for dollar caps on
+Pi models), 0.75.0 for knowledge base filters, 0.76.0 to list saved runs or
+pick one from a list, 0.77.0 to watch a run in the browser or filter an audit,
+0.78.0 for run list filters, 0.80.0 to open a saved report in the browser, and
+0.86.0 for `--run` / `--latest` in `/research-kb`. Run `drsh update` to stay
+current.
 
 ## Development
 

@@ -1,18 +1,20 @@
 {
   "name": "@juanhuttemann/pi-deep-research",
   "version": "0.36.0",
-  "description": "Free, open-source deep research CLI that checks claims against the pages it read and saves a cited report. This extension runs it inside Pi.",
+  "description": "Deep research extension for Pi (drsh): uses Pi's model to search the web, fact-check claims against read pages, and write cited Markdown/PDF reports.",
   "keywords": [
     "pi-package",
     "pi-extension",
+    "deep-research",
     "research",
     "web-search",
     "fact-check",
-    "citations"
+    "citations",
+    "drsh"
   ],
   "type": "module",
   "license": "MIT",
-  "homepage": "https://drsh.app",
+  "homepage": "https://drsh.app/docs/pi/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/juanhuttemann/deep-research.git",
