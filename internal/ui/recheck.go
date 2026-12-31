@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/juanhuttemann/deep-research/internal/agent"
@@ -204,11 +205,11 @@ func writeContested(sb *strings.Builder, a *agent.Analysis, contested []conteste
 	writeClaims(sb, claims)
 	sb.WriteString("\nFirst verdicts:\n")
 	for i, c := range contested {
-		fmt.Fprintf(sb, "  %s %s: %s\n", c.claim.ID, c.first.Status, nameFindings(c.first.Reason, findings))
+		fmt.Fprintf(sb, "  %s %s: %s\n", c.claim.ID, c.first.Status, agent.Untrusted(nameFindings(c.first.Reason, findings)))
 		claims[i].Sources = slices.Clone(c.claim.Sources)
 		for _, e := range c.first.Evidence {
 			src := resolveSource(e.Source, findings)
-			fmt.Fprintf(sb, "    %q (%s)\n", e.Quote, src)
+			fmt.Fprintf(sb, "    %s\n", agent.Untrusted(fmt.Sprintf("%s (%s)", strconv.Quote(e.Quote), src)))
 			claims[i].Sources = append(claims[i].Sources, src)
 		}
 	}

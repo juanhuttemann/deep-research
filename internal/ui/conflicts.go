@@ -521,7 +521,7 @@ func conflictCheckPrompt(a *agent.Analysis, claims []contested, added map[string
 	sb.WriteString("\nPages found since:\n")
 	for i := range cited {
 		urls := added[cited[i].ID]
-		fmt.Fprintf(&sb, "  %s: %s\n", cited[i].ID, strings.Join(urls, ", "))
+		fmt.Fprintf(&sb, "  %s: %s\n", cited[i].ID, agent.Untrusted(strings.Join(urls, ", ")))
 		cited[i].Sources = append(cited[i].Sources, urls...)
 	}
 	sb.WriteString("\nSource pages (high-resolution excerpts):\n")

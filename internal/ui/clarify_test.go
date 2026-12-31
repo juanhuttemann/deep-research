@@ -197,7 +197,7 @@ func TestNoClarificationsLeaveThePromptsAsTheyWere(t *testing.T) {
 		t.Errorf("statedQuestion = %q", statedQuestion(p))
 	}
 	p.Clarifications = []Clarification{{Question: "Which market?", Answer: "EU"}}
-	if got := analyzePrompt(statedQuestion(p), nil, nil); !strings.Contains(got, "Which market? EU") {
+	if got := unmarked.Replace(analyzePrompt(statedQuestion(p), nil, nil)); !strings.Contains(got, "Which market? EU") {
 		t.Errorf("analysis prompt lacks the reading:\n%s", got)
 	}
 	if strings.Contains(factCheckPrompt("answer", nil, true, nil), "EU") {

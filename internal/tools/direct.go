@@ -41,6 +41,13 @@ type DirectClient struct {
 	// page a script builds after load; nil leaves such a page to its
 	// snippet. Its pages are named ReaderBrowser.
 	Browser *Browser
+	// RespectRobots has every page and redirect checked against its site's
+	// robots.txt first (respect_robots). Off, none is asked for.
+	RespectRobots bool
+	// hosts and robots are the limits and rules the process's readers share
+	// (pageHosts, siteRobots) unless a test gives its own.
+	hosts  *hostGate
+	robots *robotsCache
 }
 
 func (c *DirectClient) readsPDF() bool { return c.Docs != nil || c.BuiltinPDF != nil }
@@ -103,21 +110,15 @@ func dialPublicPage(ctx context.Context, network, address string) (net.Conn, err
 func (c *DirectClient) Name() string { return ScraperDirect }
 
 func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedContent, error) {
-	start := time.Now()
 	if err := checkScrapeTarget(target); err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "deep-research-agent/1.0")
 	accept := "text/html,text/plain;q=0.9"
 	if c.readsPDF() {
 		accept += ",application/pdf;q=0.8"
 	}
-	req.Header.Set("Accept", accept)
-	resp, err := c.HTTPClient.Do(req)
+	clock := &readClock{start: time.Now(), limit: c.HTTPClient.Timeout}
+	resp, err := c.get(ctx, target, accept, clock, c.turn)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +142,7 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 	if strings.Contains(kind, "text/html") {
 		page, err = extractHTML(string(body), resp.Request.URL)
 		if errors.Is(err, errEmptyScrape) && c.Browser != nil {
-			return c.render(ctx, target, resp.Request.URL.String(), start)
+			return c.render(ctx, target, resp.Request.URL, clock)
 		}
 		if err != nil {
 			return nil, err
@@ -162,20 +163,28 @@ func (c *DirectClient) ScrapeURL(ctx context.Context, target string) (*ScrapedCo
 const minRenderTime = time.Second
 
 // render reads target, which the built-in reader found empty at at, with
-// the browser, in what is left of the read's time since start: the HTML
-// fetch and the render share one timeout. A browser that fails is the
+// the browser, in what is left of the read's time on clock: the HTML fetch
+// and the render share one timeout. A browser that fails is the
 // page's empty read, with the reason in the search's log; a refusal by the
 // target rules or the domain list, or an error status, keeps its own code,
 // as the built-in reader's would.
-func (c *DirectClient) render(ctx context.Context, target, at string, start time.Time) (*ScrapedContent, error) {
-	timeout := c.HTTPClient.Timeout
-	if timeout <= 0 {
-		timeout = 20 * time.Second
+//
+// The first document's turn is taken before the browser starts, so that the
+// wait for it is off the clock too. Its Crawl-delay counts from the fetch.
+func (c *DirectClient) render(ctx context.Context, target string, at *url.URL, clock *readClock) (*ScrapedContent, error) {
+	if clock.limit <= 0 {
+		clock.limit = 20 * time.Second
 	}
+	release, err := c.hostTurn(ctx, at, clock)
+	if err != nil {
+		return nil, err
+	}
+	ctx, end := c.withDocumentTurns(ctx, at, release)
+	defer end()
 	var page *ScrapedContent
-	err := fmt.Errorf("no time left of the %s read", timeout)
-	if left := timeout - time.Since(start); left >= minRenderTime {
-		page, err = c.Browser.Read(ctx, at, left)
+	err = fmt.Errorf("no time left of the %s read", clock.limit)
+	if left := clock.left(); left >= minRenderTime {
+		page, err = c.Browser.Read(ctx, at.String(), left)
 	}
 	if err != nil {
 		return nil, c.renderFailed(ctx, target, err)
@@ -192,7 +201,7 @@ func (c *DirectClient) renderFailed(ctx context.Context, target string, err erro
 	}
 	logScrape(ctx, fmt.Sprintf("  %-9s %s: %v", "browser", DomainOf(target), err))
 	var he *httpError
-	if errors.Is(err, errOffScope) || errors.Is(err, errBlockedTarget) || errors.As(err, &he) {
+	if errors.Is(err, errOffScope) || errors.Is(err, errBlockedTarget) || errors.Is(err, errRobots) || errors.As(err, &he) {
 		return err
 	}
 	return fmt.Errorf("%w (browser: %v)", errEmptyScrape, err)

@@ -42,7 +42,7 @@ func packet(t *testing.T, prompt, id string) string {
 func inferencePrompts(a *agent.Analysis, findings []agent.Finding, retrieved bool) string {
 	var sb strings.Builder
 	for _, p := range inferenceCheckParts(a, findings, retrieved, maxInferenceChecks) {
-		sb.WriteString(p.prompt)
+		sb.WriteString(unmarked.Replace(p.prompt))
 	}
 	return sb.String()
 }
@@ -220,7 +220,7 @@ func TestRevisionNameNoteIsNotSuppressedByTheWordAlone(t *testing.T) {
 		{ID: "c2", Text: "May Smith wrote the review.", Status: statusSupported}},
 		Conclusions: []agent.Recommendation{{Statement: "May Smith's review was published in May.", Claims: []string{"c1"}}}}
 	fc := &agent.FactCheckResult{Verdicts: []agent.Verdict{verdict("c1", "supported", "1", "Smith published it in May")}}
-	if p := inferencePrompt(a, []string{"k1"}, locatedQuotes(a, fc)); !strings.Contains(p, "the name May Smith is stated in the run, by supported claim c2") {
+	if p := inferencePrompt(a, []string{"k1"}, locatedQuotes(a, fc)); !strings.Contains(unmarked.Replace(p), "the name May Smith is stated in the run, by supported claim c2") {
 		t.Errorf("the re-check has no name note:\n%s", p)
 	}
 }
@@ -292,7 +292,7 @@ func TestRevisionsAreCheckedWithLocatedQuotes(t *testing.T) {
 	}
 	for _, want := range []string{"source passage of c1", "the 40-minute estimate is overstated",
 		"name Chidi Okafor is stated in the run, by supported claim c2"} {
-		if !strings.Contains(prompt, want) {
+		if !strings.Contains(unmarked.Replace(prompt), want) {
 			t.Errorf("the re-check lacks %q:\n%s", want, prompt)
 		}
 	}

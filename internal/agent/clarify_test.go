@@ -55,7 +55,7 @@ func TestPlanIsGivenTheReading(t *testing.T) {
 	if _, err := a.Plan(context.Background(), "q", Breadth{Max: 3}, reading); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(sent, "\n- Which market? EU"+readingAsk) || !strings.Contains(sent, "Question: q") {
+	if !strings.HasSuffix(unmarked.Replace(sent), "\n- Which market? EU"+readingAsk) || !strings.Contains(sent, "Question: q") {
 		t.Errorf("plan prompt lacks the reading:\n%s", sent)
 	}
 }

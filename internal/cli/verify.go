@@ -9,12 +9,14 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/juanhuttemann/deep-research/internal/config"
 	"github.com/juanhuttemann/deep-research/internal/ui"
 )
 
 // verifyCmd is drsh verify: a finished run's quotes and cited sources checked
-// again. Like audit it loads no configuration and calls no model, and only
-// --live reaches the network.
+// again. Like audit it calls no model, and only --live reaches the network.
+// That is also the only time a setting is read, respect_robots: a run kept
+// anywhere can be checked without a working configuration.
 func verifyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify <run.json | run-folder | --latest>",
@@ -50,8 +52,16 @@ func runVerify(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	live, _ := cmd.Flags().GetBool("live")
+	respect := false
+	if live {
+		cfg, err := config.LoadSettings()
+		if err != nil {
+			return fmt.Errorf("--live reads respect_robots from the configuration: %w", err)
+		}
+		respect = cfg.RespectRobots
+	}
 	r, err := ui.VerifyRun(cmd.Context(), path, data, m, ui.VerifyOptions{
-		Live: live, Version: cmp.Or(cmd.Root().Version, "dev"), Now: time.Now(),
+		Live: live, RespectRobots: respect, Version: cmp.Or(cmd.Root().Version, "dev"), Now: time.Now(),
 		Reading: func(pages int) { fmt.Fprintf(cmd.ErrOrStderr(), "pages to read: %d\n", pages) },
 	})
 	if err != nil {

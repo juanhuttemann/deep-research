@@ -140,6 +140,8 @@ type Config struct {
 	// BrowserPath is the browser the built-in reader renders script-built
 	// pages with (see tools.Browser); empty never looks for one.
 	BrowserPath string
+	// RespectRobots has the built-in reader keep to robots.txt.
+	RespectRobots bool
 }
 
 // SearchEnabled reports whether research searches the web. SearXNG is off
@@ -164,8 +166,8 @@ func (c Config) SearchOptions() tools.Options {
 		DegoogURL: c.DegoogURL, DegoogAPIKey: c.DegoogAPIKey,
 		OpenSERPURL: c.OpenSERPURL, OpenSERPEngines: c.OpenSERPEngines,
 		LiteParsePath: c.LiteParsePath, LiteParseMaxPages: c.LiteParseMaxPages, LiteParseTimeout: c.LiteParseTimeout,
-		BrowserPath: c.BrowserPath,
-		Env:         c.Env,
+		BrowserPath: c.BrowserPath, RespectRobots: c.RespectRobots,
+		Env: c.Env,
 	}
 }
 
@@ -1159,10 +1161,16 @@ func (a *impl) call(ctx context.Context, ag *agent.Agent, prompt, effort string)
 //
 // A 429 under a model limit is not such a failure (see tries).
 //
+// Retrieved text in the prompt gets delimiters of this call's own (fenced),
+// the same for each of its attempts.
+//
 // When open is non-nil the response stream is drained update by update so the
 // partial text can be reported; otherwise it is collected in one step.
 func (a *impl) callWith(ctx context.Context, ag *agent.Agent, prompt string, open openAttempt, opts ...agent.Option) (string, error) {
-	prompt = a.dated(prompt)
+	prompt, rule := fenced(ctx, a.dated(prompt))
+	if rule != "" {
+		opts = append(slices.Clone(opts), agent.WithInstructions(rule))
+	}
 	budget, err := a.timeout, error(nil)
 	var freeFailovers int
 	var triedTargets map[int]bool

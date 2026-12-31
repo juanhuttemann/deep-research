@@ -377,7 +377,7 @@ func revisitFailure(sig agent.SourceSignal) string {
 		return RevisitTargetRejected
 	case tools.PageGone(sig):
 		return RevisitGone
-	case tools.Refused(sig):
+	case tools.Refused(sig), sig.Code == tools.CodeRobots:
 		return RevisitRefused
 	}
 	return RevisitUnreadable

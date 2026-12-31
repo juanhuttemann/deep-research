@@ -109,7 +109,7 @@ func (a *impl) logFailures(ctx context.Context, err error) {
 // the model said about a page is not evidence.
 func (a *impl) readNamed(ctx context.Context, query string, domains []string) *ResearchDetail {
 	ctx = withPhase(ctx, PhaseSearch)
-	out, err := a.search(ctx, a.suggestPrompt(query, domains))
+	out, err := a.search(ctx, a.suggestPrompt(queryTask(query), domains))
 	if err != nil {
 		a.searchTools.LogIn(ctx, "  the model suggested no URLs: "+err.Error())
 		return nil
@@ -142,7 +142,7 @@ func namedResults(findings []Finding) []tools.SearchResult {
 func (a *impl) recall(ctx context.Context, query string) (*ResearchDetail, error) {
 	ctx = withPhase(ctx, PhaseSearch)
 	a.log("  llm agent searching" + a.ownModel(ctx) + " · " + a.phaseEffort(ctx, a.effort.Search))
-	out, err := a.search(ctx, a.suggestPrompt(query, nil))
+	out, err := a.search(ctx, a.suggestPrompt(queryTask(query), nil))
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +207,11 @@ func recalled(findings []Finding, res *tools.SearchResults) *ResearchDetail {
 // maxAvoided bounds the URLs a suggestion prompt lists as already tried.
 const maxAvoided = 40
 
-// suggestPrompt is query as the model is asked for URLs: confined to the
+// queryTask gives the model query to name pages for, fenced: a follow-up's
+// query is written from pages, in their own terms.
+func queryTask(query string) string { return "Name pages for this search query: " + Untrusted(query) }
+
+// suggestPrompt is task as the model is asked for URLs: confined to the
 // source list, and told which pages the run already has. Asked for each
 // sub-topic alone, the model suggested the same best-known paper and
 // nothing else for every one, and every topic after the first added no
@@ -216,8 +220,8 @@ const maxAvoided = 40
 // page, so its excerpt covers this topic too. So the model may name a known
 // page again when it is the best one for this topic, and is asked for pages
 // not on the list beside it; another page of the same site is a new page.
-func (a *impl) suggestPrompt(query string, domains []string) string {
-	prompt := query
+func (a *impl) suggestPrompt(task string, domains []string) string {
+	prompt := task
 	if len(domains) > 0 {
 		prompt += "\n\nName pages on these sites only: " + strings.Join(domains, ", ")
 	}
@@ -232,7 +236,7 @@ func (a *impl) suggestPrompt(query string, domains []string) string {
 			". Prefer pages on other sites: an open copy of the same work, or a reliable page reporting it."
 	}
 	if len(tried) > 0 {
-		prompt += "\n\nThe research already has or has tried these pages:\n- " + strings.Join(tried, "\n- ") +
+		prompt += "\n\nThe research already has or has tried these pages:\n" + Untrusted("- "+strings.Join(tried, "\n- ")) +
 			"\nName one of them again only if it is among the best pages for this query; it is not fetched again. " +
 			"Most of what you name must be pages not in this list, which add evidence for this query: " +
 			"other pages on the same sites count."
@@ -305,10 +309,10 @@ func (a *impl) ReplaceUnread(ctx context.Context, query string, unread []SourceS
 // replacePrompt is query with the pages that could not be read, and why.
 func replacePrompt(query string, unread []SourceSignal) string {
 	var sb strings.Builder
-	sb.WriteString(query)
+	sb.WriteString(queryTask(query))
 	sb.WriteString("\n\nThese pages you named for this query could not be read:")
 	for _, s := range unread {
-		fmt.Fprintf(&sb, "\n- %s (%s)", s.URL, s.Code)
+		fmt.Fprintf(&sb, "\n- %s (%s)", Untrusted(s.URL), s.Code)
 	}
 	sb.WriteString("\nName other pages that carry the same evidence and can be read without a login or a bot check: " +
 		"an open copy of the same work (PubMed Central, Europe PMC, arXiv, the authors' or institution's page), " +

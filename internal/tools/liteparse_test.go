@@ -159,6 +159,7 @@ func newPDFServer(t *testing.T, kind string, body []byte) *pdfServer {
 func publicDirect(server *httptest.Server, docs *LiteParse) *DirectClient {
 	c := NewDirectClient(5 * time.Second)
 	c.Docs = docs
+	c.hosts = &hostGate{} // a 429 in one test is not to hold up another
 	c.HTTPClient.Transport = &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
 	}}

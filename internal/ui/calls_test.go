@@ -185,7 +185,7 @@ func (c *callChecker) FactCheck(_ context.Context, p string) (*agent.FactCheckRe
 	switch {
 	case isInferenceCheck(p):
 		return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: true}}}, nil
-	case strings.Contains(p, "c7 ["):
+	case strings.Contains(unmarked.Replace(p), "c7 ["):
 		return nil, errors.New("provider timed out")
 	}
 	return &agent.FactCheckResult{Verdicts: []agent.Verdict{{ID: "c1"}, {ID: "c1"}, {ID: "c9"}}}, nil

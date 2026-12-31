@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -1774,7 +1775,7 @@ func TestClarifierIsShownTodaysSearchResults(t *testing.T) {
 	if n := d.searches.Load(); n != 2 {
 		t.Errorf("searches = %d, want the clarifier's pair reused by the plan", n)
 	}
-	if plan := d.userMessages()[1]; !strings.Contains(plan, "[GitHub: last commit 2026-11-20] Zeta") ||
+	if plan := unfenced(d.userMessages()[1]); !strings.Contains(plan, "[GitHub: last commit 2026-11-20] Zeta") ||
 		!strings.Contains(plan, "Old Zeta chatbot") {
 		t.Errorf("plan prompt lacks the status results or GitHub's answer: %s", plan)
 	}
@@ -1814,7 +1815,11 @@ func TestPlannerIsShownTodaysSearchResults(t *testing.T) {
 	if searches != 2 {
 		t.Errorf("searches = %d, want the question's and its status search", searches)
 	}
-	u := users[0]
+	fencedText := regexp.MustCompile(`(?s)<<<UNTRUSTED [0-9a-f]{16}>>>.*?<<<END UNTRUSTED [0-9a-f]{16}>>>`)
+	if rest := fencedText.ReplaceAllString(users[0], ""); strings.Contains(rest, "example/") {
+		t.Errorf("a repository's name outside a block:\n%s", rest)
+	}
+	u := unfenced(users[0])
 	for _, want := range []string{"Best site generators", "Status reports", "OldGen is no longer maintained",
 		"[GitHub: archived, last commit 2025-01-02] example/old-gen (github.com)",
 		"[GitHub: last commit 2026-11-19] example/new-gen",

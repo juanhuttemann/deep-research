@@ -77,7 +77,7 @@ func TestRecheckReplacesVerdicts(t *testing.T) {
 	// The judge sees both sides, and neither the claim that passed nor the
 	// one arithmetic decides.
 	for _, want := range []string{"holds 40 pots", "holds 30 pots", "c1 contradicted: first reason"} {
-		if !strings.Contains(r.prompt, want) {
+		if !strings.Contains(unmarked.Replace(r.prompt), want) {
 			t.Errorf("no %q in the prompt:\n%s", want, r.prompt)
 		}
 	}

@@ -2694,12 +2694,16 @@ func checkRecoveredAnswers(t *testing.T, path string) {
 	}
 }
 
+// savedAnswerSent finds the saved question and its answer in a request, each
+// between delimiters of its own, which JSON may escape.
+var savedAnswerSent = regexp.MustCompile(`Which coast\?.{1,60}END UNTRUSTED.{1,120}Pacific.{1,30}END UNTRUSTED`)
+
 func retryRecoveredAnswers(t *testing.T, dir, path string) {
 	t.Helper()
 	var requests atomic.Int64
 	a := providerServer(t, func(body string) (string, int, int, int) {
 		requests.Add(1)
-		if !strings.Contains(body, "Which coast? Pacific") {
+		if !savedAnswerSent.MatchString(body) {
 			t.Error("the retry did not send the saved answer to the planner")
 			return "", 0, 0, http.StatusBadRequest
 		}
@@ -2858,7 +2862,7 @@ func planFromInlineAnswers(t *testing.T, answers string) {
 	var requests atomic.Int64
 	a := providerServer(t, func(body string) (string, int, int, int) {
 		requests.Add(1)
-		if !strings.Contains(body, "Which coast? Pacific") {
+		if !savedAnswerSent.MatchString(body) {
 			t.Error("the retry did not send the saved answer to the planner")
 			return "", 0, 0, http.StatusBadRequest
 		}

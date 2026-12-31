@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/agent-framework-go/tool"
 	"github.com/microsoft/agent-framework-go/tool/functool"
 
+	"github.com/juanhuttemann/deep-research/internal/agent"
 	"github.com/juanhuttemann/deep-research/internal/tools"
 )
 
@@ -190,8 +191,8 @@ func (e *Editor) Overview() string {
 	if r == nil {
 		return RunOverview(&m)
 	}
-	m.Report = fmt.Sprintf("(Revision %d, edited in conversation after the research; the claims' statuses below are the original's fact-check.)\n\n%s", r.N, r.Report)
-	return RunOverview(&m)
+	m.Report = r.Report
+	return overviewWith(&m, fmt.Sprintf("(Revision %d, edited in conversation after the research; the claims' statuses below are the original's fact-check.)\n\n", r.N))
 }
 
 // State is said ahead of each question: the edit pending, which no earlier
@@ -203,7 +204,7 @@ func (e *Editor) State() string {
 		return ""
 	}
 	return "A proposed edit of the report is pending, not saved. Its diff against the report in effect:\n" +
-		DiffText(Diff(e.edits.ActiveReport(e.meta), e.proposal.Report))
+		agent.Untrusted(DiffText(Diff(e.edits.ActiveReport(e.meta), e.proposal.Report)))
 }
 
 // PendingDiff is the full diff (FullDiff) of the edit pending against the
@@ -449,12 +450,12 @@ func (e *Editor) Tools() []tool.Tool {
 	edit := functool.MustNew(functool.Config{Name: "edit_report",
 		Description: "Propose an edit of the report, or amend the pending one: each find is replaced by its with. " +
 			"The user is shown the diff. Nothing is saved."},
-		func(_ context.Context, in editArgs) (string, error) {
+		func(ctx context.Context, in editArgs) (string, error) {
 			d, err := e.Propose(in.Edits, in.Note, in.Fresh)
 			if err != nil {
-				return "Not applied: " + err.Error(), nil
+				return "Not applied: " + agent.UntrustedReply(ctx, err.Error()), nil // it repeats the find text
 			}
-			return "Proposed, not saved. The user is shown this diff:\n" + DiffText(d), nil
+			return "Proposed, not saved. The user is shown this diff:\n" + agent.UntrustedReply(ctx, DiffText(d)), nil
 		})
 	type none struct{}
 	discard := functool.MustNew(functool.Config{Name: "discard_edit",

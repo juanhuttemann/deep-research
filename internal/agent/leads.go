@@ -260,7 +260,7 @@ func leadsBlock(l *leads) string {
 	if len(l.repos) > 0 {
 		sb.WriteString("\nGitHub repositories in these results:\n")
 		for _, k := range l.repos {
-			sb.WriteString("- " + k + ": " + repoNote(l.repoState[k]) + "\n")
+			sb.WriteString("- " + Untrusted(k) + ": " + repoNote(l.repoState[k]) + "\n")
 		}
 	}
 	// A guide that only uses a project is not counted as saying it is
@@ -284,13 +284,14 @@ func writeLeads(sb *strings.Builder, ls []lead) {
 		if l.repo != nil {
 			sb.WriteString("[GitHub: " + repoNote(*l.repo) + "] ")
 		}
-		sb.WriteString(clip(flat(l.Title), leadTitleChars))
+		said := clip(flat(l.Title), leadTitleChars)
 		// Some engines hand back redirect links with no host; an empty
 		// "()" tells the planner nothing.
 		if d := tools.DomainOf(l.URL); d != "" {
-			sb.WriteString(" (" + d + ")")
+			said += " (" + d + ")"
 		}
-		sb.WriteString(": " + clip(flat(l.Content), leadChars) + "\n")
+		// GitHub's note stays outside: a page cannot then write one.
+		sb.WriteString(Untrusted(said+": "+clip(flat(l.Content), leadChars)) + "\n")
 	}
 }
 

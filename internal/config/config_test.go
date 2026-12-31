@@ -902,6 +902,29 @@ func TestBrowserPathSetting(t *testing.T) {
 	}
 }
 
+// respect_robots comes through every channel, off by default, and reaches the
+// readers' options.
+func TestRespectRobotsSetting(t *testing.T) {
+	if cfg := loadIn(t, ""); cfg.RespectRobots || cfg.SearchOptions().RespectRobots {
+		t.Error("on with nothing set")
+	}
+	if cfg := loadIn(t, embeddedConfig("config.yaml")); cfg.RespectRobots {
+		t.Error("the embedded default is on")
+	}
+	if cfg := loadIn(t, "respect_robots: true\n"); !cfg.RespectRobots || !cfg.SearchOptions().RespectRobots {
+		t.Error("config.yaml does not turn it on")
+	}
+	t.Setenv("DEEP_RESEARCH_RESPECT_ROBOTS", "false")
+	if cfg, err := Load(); err != nil || cfg.RespectRobots {
+		t.Errorf("the environment does not turn it off: %v", err)
+	}
+	loadIn(t, "")
+	t.Setenv("DEEP_RESEARCH_RESPECT_ROBOTS", "true")
+	if cfg, err := Load(); err != nil || !cfg.RespectRobots {
+		t.Errorf("the environment does not turn it on: %v", err)
+	}
+}
+
 // The spending caps come through every channel: the embedded default (no
 // cap), config.yaml, and the environment over the file.
 func TestBudgetKeys(t *testing.T) {

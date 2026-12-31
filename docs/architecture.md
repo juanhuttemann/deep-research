@@ -82,6 +82,21 @@ its number on the whole page (`tools.ExcerptNumbered`), in that case too, so
 that a claim's `refs` lead back to the text it was taken from
 (`tools.BlockPassage`).
 
+Whatever writes retrieved text into a prompt, or text that may repeat some (a
+claim, a statement, a checker's note, a report), wraps it in `agent.Untrusted`,
+one block for each item. That puts fixed marks around it, so recorded prompts
+compare from run to run, and spells out any mark the text itself holds. Each
+model call swaps the marks for delimiters with a random code of its own and
+names the code in the system message (`agent/untrusted.go`). The chat's tools
+answer past that point, so they use `agent.UntrustedReply`, which takes the
+code from the call's context. A clarifying question and its answer are wrapped
+too, since the answer can be an option the model wrote from search results; the
+prompt says outside the block that it still settles the reading
+(`agent.ClarifiedBlock`). IDs stay outside, since the model answers by them:
+`checkAnalysis` replaces any claim or computation ID that is not a short plain
+word. `TestPromptsMarkEveryRetrievedText` lists the
+prompts: add a new one there.
+
 `--domains` is checked before planning. Each site is searched and its first
 page read. If none passes, the run stops before it spends a planner call.
 Results from other sites are dropped even when the engine was given the
@@ -96,6 +111,16 @@ otherwise, or when `lit` did not start (`DirectClient.parsePDF`); a `lit` that
 ran and failed is the PDF's failure. When another scraper is configured, a set `liteparse_path` still
 sends URLs ending in `.pdf` down this path first; the scraper reads what it
 cannot (`SearchTools.litPDF`).
+
+Every built-in reader in the process shares one gate (`tools/hostgate.go`): two
+fetches at once per host, a rest after a 429, and with `respect_robots` the
+site's `Crawl-delay`. `DirectClient.get` follows redirects itself, so each hop
+takes its own host's turn and is checked against that site's `robots.txt`
+(`tools/robots.go`). It gives up one host's turn before it waits for the next,
+and those waits are off the page's read time. A `robots.txt` is fetched by the
+same loop, held to the run's domain list as a page is. Each document the
+browser asks for, by a redirect, a script or a frame, takes its host's turn for
+its own fetch (`withDocumentTurns`), not for the whole render.
 
 A page whose HTML holds no text is read from the data it carries (JSON-LD,
 Next.js or Nuxt payloads), which is parsed and never run. If that is empty too

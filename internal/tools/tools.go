@@ -436,13 +436,23 @@ type SearchTools struct {
 func (s *SearchTools) directReader() *DirectClient {
 	s.directOnce.Do(func() {
 		if s.Direct == nil {
-			c := directClientIn(s.env, 0)
-			c.BuiltinPDF = DefaultDirectPDF()
-			s.Direct = c
+			s.Direct = newBuiltinReader(s.env)
 		}
 	})
 	return s.Direct
 }
+
+// newBuiltinReader is the built-in reader with nothing configured: HTML, plain
+// text, and PDFs in pure Go.
+func newBuiltinReader(env *Env) *DirectClient {
+	c := directClientIn(env, 0)
+	c.BuiltinPDF = DefaultDirectPDF()
+	return c
+}
+
+// NewDirectReader is newBuiltinReader for a caller that has settings of its own
+// to give it.
+func NewDirectReader() *DirectClient { return newBuiltinReader(nil) }
 
 // namedReader is what reads a page a model named.
 func (s *SearchTools) namedReader() Scraper {
@@ -451,9 +461,7 @@ func (s *SearchTools) namedReader() Scraper {
 	}
 	s.namedOnce.Do(func() {
 		if s.Named == nil {
-			c := directClientIn(s.env, 0)
-			c.BuiltinPDF = DefaultDirectPDF()
-			s.Named = c
+			s.Named = newBuiltinReader(s.env)
 		}
 	})
 	return s.Named
@@ -599,6 +607,9 @@ func scrapeCode(err error) string {
 	if errors.Is(err, errOffScope) {
 		return CodeOffScope
 	}
+	if errors.Is(err, errRobots) {
+		return CodeRobots
+	}
 	if errors.Is(err, errNoScraper) {
 		return "noservice"
 	}
@@ -654,10 +665,11 @@ func (s *SearchTools) scrape(ctx context.Context, url string) (*ScrapedContent, 
 // litPDF is url's text as LiteParse read it, or nil with no error when the
 // scraper is to read the page instead: the site refused the download, lit
 // could not read the file, or the URL served something other than a PDF. The
-// two errors it returns are ones asking the scraper cannot help. A stopped
+// errors it returns are ones asking the scraper cannot help, or must not. A stopped
 // search has no time left for it. A redirect off the domain list was seen
 // here, where a scraper that reports no final URL would follow it and have
-// the other site's text cited as the listed page's.
+// the other site's text cited as the listed page's. Nor is the scraper sent for
+// a file the site's robots.txt disallows.
 func (s *SearchTools) litPDF(ctx context.Context, url string) (*ScrapedContent, error) {
 	page, err := s.PDFs.ScrapeURL(ctx, url)
 	if err == nil && page.Reader == ReaderLiteParse {
@@ -668,7 +680,7 @@ func (s *SearchTools) litPDF(ctx context.Context, url string) (*ScrapedContent, 
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if errors.Is(err, errOffScope) {
+	if errors.Is(err, errOffScope) || errors.Is(err, errRobots) {
 		return nil, err
 	}
 	reportLitSkipped(ctx, err)
@@ -1159,8 +1171,8 @@ func (s *SearchTools) revisitFallbackScraper() Scraper {
 // revisitFallbackEligible reports direct-reader failures that an external
 // scraper may overcome: empty JS shells, bot challenges, unsupported content
 // types, and HTTP refusals (401, 403, 429, 451). Missing pages (404/410),
-// scope violations, blocked targets, server errors, and cancellations never
-// fall back.
+// scope violations, blocked targets, pages robots.txt disallows, server errors,
+// and cancellations never fall back.
 func revisitFallbackEligible(err error) bool {
 	if errors.Is(err, errEmptyScrape) || errors.Is(err, errPageChallenge) || errors.Is(err, errUnsupportedContentType) {
 		return true

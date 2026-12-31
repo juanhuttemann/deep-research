@@ -148,7 +148,7 @@ func TestConflictRoundSettlesAContradiction(t *testing.T) {
 	}
 	// Both sides and the new page reach the judge.
 	for _, want := range []string{kilnClaim, kilnRival, "Datasheet. Capacity", "c1: " + kilnSheet} {
-		if !strings.Contains(k.checkPrompts[0], want) {
+		if !strings.Contains(unmarked.Replace(k.checkPrompts[0]), want) {
 			t.Errorf("no %q in the judge's prompt:\n%s", want, k.checkPrompts[0])
 		}
 	}
@@ -595,7 +595,7 @@ func TestResumedDigestKeepsHowTheSearchesFailed(t *testing.T) {
 				t.Fatalf("searched %q; %d follow-up and %d conflict prompts", k.searched, len(k.followPrompts), len(k.conflictPrompts))
 			}
 			for _, p := range []string{k.followPrompts[0], k.conflictPrompts[0]} {
-				if !strings.Contains(p, `- Reviews: 1 page read; tried: "kiln review"; failed: `+want+"\n") {
+				if !strings.Contains(unmarked.Replace(p), `- Reviews: 1 page read; tried: "kiln review"; failed: `+want+"\n") {
 					t.Errorf("no %q in:\n%s", want, p)
 				}
 			}
@@ -750,7 +750,7 @@ func TestResearchDigestReachesThePrompts(t *testing.T) {
 	state := []string{`- Reviews: 1 page read; tried: "kiln review"`, `- Forums: 1 page read; tried: "kiln forum"; failed: 1 blocked`,
 		"- left of the run: 60% of max_tokens"}
 	for _, want := range append(state, kilnRival) { // the excerpts stay
-		if !strings.Contains(k.followPrompts[0], want) {
+		if !strings.Contains(unmarked.Replace(k.followPrompts[0]), want) {
 			t.Errorf("no %q in the follow-up prompt:\n%s", want, k.followPrompts[0])
 		}
 	}
@@ -758,7 +758,7 @@ func TestResearchDigestReachesThePrompts(t *testing.T) {
 		t.Error("contradictions before there are claims")
 	}
 	for _, want := range append(state, "- open contradictions: c1 contradicted", "c1 contradicted: says contradicted") {
-		if !strings.Contains(k.conflictPrompts[0], want) {
+		if !strings.Contains(unmarked.Replace(k.conflictPrompts[0]), want) {
 			t.Errorf("no %q in the conflict prompt:\n%s", want, k.conflictPrompts[0])
 		}
 	}
@@ -791,7 +791,7 @@ func TestDigestFailureKinds(t *testing.T) {
 		tc.det.Signals = []agent.SourceSignal{{Status: "ok"}}
 		d.noteQuery(agent.SubTopic{ID: "1", Name: "T"}, "q", &tc.det, nil)
 		d.noteEvidence(agent.SubTopic{ID: "1"}, tc.det.Findings)
-		if got := d.digest(t.Context(), nil); !strings.Contains(got, `- T: 1 page read; tried: "q"; failed: `+tc.want+"\n") {
+		if got := unmarked.Replace(d.digest(t.Context(), nil)); !strings.Contains(got, `- T: 1 page read; tried: "q"; failed: `+tc.want+"\n") {
 			t.Errorf("no %q in:\n%s", tc.want, got)
 		}
 	}
@@ -800,7 +800,7 @@ func TestDigestFailureKinds(t *testing.T) {
 	for _, id := range []string{"x1", "f1", "10", "2"} {
 		d.noteQuery(agent.SubTopic{ID: id, Name: "topic-" + id}, "q", &agent.ResearchDetail{}, nil)
 	}
-	got, last := d.digest(t.Context(), nil), -1
+	got, last := unmarked.Replace(d.digest(t.Context(), nil)), -1
 	for _, id := range []string{"2", "10", "f1", "x1"} {
 		at := strings.Index(got, "- topic-"+id+": 0 pages read; tried: \"q\"; failed: 1 empty\n")
 		if at <= last {

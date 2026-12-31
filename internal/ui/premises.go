@@ -152,7 +152,7 @@ func writeUnitSources(sb *strings.Builder, r *agent.Recommendation, byID map[str
 	}
 	for _, p := range src.of(r.Claims) {
 		fmt.Fprintf(sb, "      source passage of %s (clarifies what the premise refers to, adds no finding): \"%s\"\n",
-			strings.Join(p.claims, ", "), p.text)
+			strings.Join(p.claims, ", "), agent.Untrusted(p.text))
 		stated = append(stated, p.text)
 	}
 	for _, n := range src.nameNotes(statement(*r), stated) {
@@ -182,7 +182,8 @@ func (s premiseSources) nameNotes(text string, stated []string) []string {
 			continue
 		}
 		if where := s.stating(n); where != "" {
-			out = append(out, fmt.Sprintf("the name %s %s is stated in the run, by %s", n.first.text, n.last.text, where))
+			out = append(out, fmt.Sprintf("the name %s is stated in the run, by %s",
+				agent.Untrusted(n.first.text+" "+n.last.text), where))
 		}
 	}
 	return out
@@ -198,7 +199,7 @@ func (s premiseSources) stating(n fullName) string {
 	for _, id := range ids {
 		for _, p := range s.passages[id] {
 			if around := nameIn(p, n); around != "" {
-				return "a source passage of " + id + ": \"" + around + "\""
+				return "a source passage of " + id + ": \"" + agent.Untrusted(around) + "\""
 			}
 		}
 	}
@@ -207,7 +208,7 @@ func (s premiseSources) stating(n fullName) string {
 			continue // passed on its arithmetic: nothing checked who it names
 		}
 		if around := nameIn(c.Text, n); around != "" {
-			return "supported claim " + c.ID + ": \"" + around + "\""
+			return "supported claim " + c.ID + ": \"" + agent.Untrusted(around) + "\""
 		}
 	}
 	return s.pageStating(n)
@@ -226,7 +227,7 @@ func (s premiseSources) pageStating(n fullName) string {
 				continue
 			}
 			if around := nameIn(f.Content, n); around != "" {
-				return "the page claim " + c.ID + " cites: \"" + around + "\""
+				return "the page claim " + c.ID + " cites: \"" + agent.Untrusted(around) + "\""
 			}
 		}
 	}

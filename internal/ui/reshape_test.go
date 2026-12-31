@@ -80,7 +80,7 @@ func TestReshapeMakesOneReportCall(t *testing.T) {
 		t.Errorf("made %d calls, %d of them a late phase's; want the one report call", got.Tokens, w.slow.Load())
 	}
 	for _, want := range []string{"About 400 words", tableLines["none"], "Acme costs 12 euros per seat", "Approved: conclude: Acme is fast enough"} {
-		if !strings.Contains(w.prompt, want) {
+		if !strings.Contains(unmarked.Replace(w.prompt), want) {
 			t.Errorf("the report call was not given %q", want)
 		}
 	}

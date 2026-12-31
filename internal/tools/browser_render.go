@@ -22,6 +22,7 @@ type browserNav struct {
 	domains   []string
 	check     proxyCheck
 	fetch     *http.Client
+	turn      documentTurn
 	// sessions are the page's session and its frames' and workers', whose
 	// requests are all vetted. checking is set until the proxy check has
 	// passed: the only request let out then is the check page's. Only the
@@ -29,9 +30,12 @@ type browserNav struct {
 	sessions map[string]bool
 	checking bool
 	// fetches are the page's requests drsh is fetching, at most cap(slots)
-	// at once; a render waits for them before it returns.
+	// at once and as many documents; a render waits for them before it returns.
 	fetches sync.WaitGroup
 	slots   chan struct{}
+	// documents are the slots of the documents, apart from slots: waiting for
+	// its host's turn in one of those, a frame held up the page's scripts.
+	documents chan struct{}
 	// pending counts the fetches the page's text may wait on (awaited);
 	// the page is not taken while any is running.
 	pending atomic.Int32
@@ -56,6 +60,9 @@ type renderOptions struct {
 	domains []string
 	check   proxyCheck
 	fetch   *http.Client
+	// turn is asked for before each document is fetched (withDocumentTurns),
+	// nil to ask nothing.
+	turn documentTurn
 }
 
 // pageFetches is how many of a page's requests drsh fetches at once, as a
@@ -189,8 +196,8 @@ func openTab(ctx context.Context, cdp *cdpClient, opts renderOptions) (*browserN
 		return nil, err
 	}
 	nav := &browserNav{cdp: cdp, session: attached.SessionID, mainFrame: created.TargetID, domains: opts.domains,
-		check: opts.check, fetch: opts.fetch, sessions: map[string]bool{attached.SessionID: true}, checking: true,
-		slots: make(chan struct{}, pageFetches)}
+		check: opts.check, fetch: opts.fetch, turn: opts.turn, sessions: map[string]bool{attached.SessionID: true}, checking: true,
+		slots: make(chan struct{}, pageFetches), documents: make(chan struct{}, pageFetches)}
 	if err := cdp.call(ctx, browserSession, "Fetch.enable", map[string]any{"patterns": requestPatterns}, nil); err != nil {
 		return nil, err
 	}
@@ -570,13 +577,7 @@ func (n *browserNav) refusal(p pausedRequest) error {
 // redirect is handed over as it came: the browser's request for where it
 // leads is paused and vetted in turn.
 func (n *browserNav) fulfil(ctx context.Context, session string, p pausedRequest, main bool) {
-	select {
-	case n.slots <- struct{}{}:
-	case <-ctx.Done():
-		return
-	}
-	ans, err := fetchPaused(ctx, n.fetch, p)
-	<-n.slots
+	ans, err := n.answer(ctx, p)
 	if err == nil && main && ans.code != http.StatusOK && (ans.code < 300 || ans.code > 399) {
 		err = &httpError{Code: ans.code}
 	}
@@ -590,6 +591,30 @@ func (n *browserNav) fulfil(ctx context.Context, session string, p pausedRequest
 		return
 	}
 	_ = n.cdp.call(ctx, session, "Fetch.fulfillRequest", ans.params(p.RequestID), nil)
+}
+
+// answer fetches p, a document in its host's turn. The turn comes last, so that
+// the fetch starts with it and a Crawl-delay counts from there.
+func (n *browserNav) answer(ctx context.Context, p pausedRequest) (ans *pageAnswer, err error) {
+	document := p.ResourceType == "Document"
+	slots := n.slots
+	if document {
+		slots = n.documents
+	}
+	select {
+	case slots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-slots }()
+	if document && n.turn != nil {
+		done, err := n.turn(ctx, p.Request.URL)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { done(ans) }()
+	}
+	return fetchPaused(ctx, n.fetch, p)
 }
 
 // poll reads the loaded page. It is taken once no awaited request is being

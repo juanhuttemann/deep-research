@@ -260,3 +260,12 @@ liteparse_timeout: 60s
 # with it, headless, one browser per page, within the page read timeout. Off
 # when unset: no browser is looked for. docs/services.md has the details.
 # browser_path: chromium
+
+# true has the built-in reader (scraper: direct) check each site's robots.txt
+# before it reads a page: a page disallowed for "deep-research-agent" or for
+# every crawler keeps its search snippet, and Crawl-delay is kept to, at most
+# 5 seconds. A robots.txt that is missing, fails or does not answer in 5
+# seconds allows the page. Off by default: drsh reads the few pages a question
+# needs, and some sites disallow every automated reader. Whatever this says,
+# drsh reads at most 2 pages at once from one site.
+respect_robots: false

@@ -84,7 +84,13 @@ func rawNonNull(raw map[string]json.RawMessage, key string) bool {
 // reads a page: the question, the report, every claim with what the
 // fact-check made of it, and the sources. It is small; the pages, which are
 // not, are read through SourceTools.
-func RunOverview(m *Meta) string {
+//
+// The report, claims and open questions are fenced: they are the model's
+// prose, but can hold the pages' own words.
+func RunOverview(m *Meta) string { return overviewWith(m, "") }
+
+// overviewWith is RunOverview with note, the program's own, said of the report.
+func overviewWith(m *Meta, note string) string {
 	var sb strings.Builder
 	sb.WriteString("Research question: ")
 	sb.WriteString(m.Question)
@@ -92,27 +98,28 @@ func RunOverview(m *Meta) string {
 	sb.WriteString("\n\n")
 	if a := m.Analysis; a != nil && a.Interpretation != "" {
 		sb.WriteString("How it was read: ")
-		sb.WriteString(a.Interpretation)
+		sb.WriteString(agent.Untrusted(a.Interpretation))
 		sb.WriteString("\n\n")
 	}
 	sb.WriteString("The report:\n")
-	sb.WriteString(m.Report)
+	sb.WriteString(note)
+	sb.WriteString(agent.Untrusted(m.Report))
 	sb.WriteString("\n\n")
 	if a := m.Analysis; a != nil && len(a.Claims) > 0 {
 		sb.WriteString("Claims, with the fact-check's status (only \"supported\" was established):\n")
 		for _, c := range a.Claims {
-			fmt.Fprintf(&sb, "  %s [%s] %s %v\n", c.ID, cmp.Or(c.Status, "unchecked"), c.Text, c.Sources)
+			fmt.Fprintf(&sb, "  %s [%s] %s\n", c.ID, cmp.Or(c.Status, "unchecked"), agent.Untrusted(fmt.Sprintf("%s %v", c.Text, c.Sources)))
 		}
 		for _, g := range a.Gaps {
 			sb.WriteString("  open question: ")
-			sb.WriteString(g)
+			sb.WriteString(agent.Untrusted(g))
 			sb.WriteString("\n")
 		}
 		sb.WriteString("\n")
 	}
 	sb.WriteString("Sources (fetched = page read in full, snippet only = only the search result's snippet was read):\n")
 	for i, c := range m.Citations {
-		fmt.Fprintf(&sb, "  %d. %s (%s) %s\n", i+1, c.Title, c.URL, pageWords(c.Status))
+		fmt.Fprintf(&sb, "  %d. %s %s\n", i+1, agent.Untrusted(fmt.Sprintf("%s (%s)", c.Title, c.URL)), pageWords(c.Status))
 	}
 	return sb.String()
 }
@@ -141,22 +148,22 @@ func SourceTools(m *Meta) []tool.Tool {
 	}
 	read := functool.MustNew(functool.Config{Name: "read_source",
 		Description: "Read the passages of one of the run's sources about something."},
-		func(_ context.Context, in readArgs) (string, error) {
+		func(ctx context.Context, in readArgs) (string, error) {
 			if len(m.Pages) == 0 {
 				return noPages, nil
 			}
 			page, ok := pageFor(m, in.URL)
 			if !ok {
-				return "Not a page this run read. Its pages: " + strings.Join(slices.Sorted(maps.Keys(m.Pages)), ", "), nil
+				return "Not a page this run read. Its pages: " + agent.UntrustedReply(ctx, strings.Join(slices.Sorted(maps.Keys(m.Pages)), ", ")), nil
 			}
-			return tools.ExcerptFor(page, []string{in.About}, nil, readLimit), nil
+			return agent.UntrustedReply(ctx, tools.ExcerptFor(page, []string{in.About}, nil, readLimit)), nil
 		})
 	type searchArgs struct {
 		Query string `json:"query" jsonschema:"words the passage would contain"`
 	}
 	search := functool.MustNew(functool.Config{Name: "search_sources",
 		Description: "Find which of the run's sources mention something, with the passage that does."},
-		func(_ context.Context, in searchArgs) (string, error) { return searchPages(m, in.Query), nil })
+		func(ctx context.Context, in searchArgs) (string, error) { return searchPages(ctx, m, in.Query), nil })
 	return []tool.Tool{read, search}
 }
 
@@ -188,7 +195,7 @@ const (
 )
 
 // searchPages lists the pages that mention query's words, best first.
-func searchPages(m *Meta, query string) string {
+func searchPages(ctx context.Context, m *Meta, query string) string {
 	if len(m.Pages) == 0 {
 		return noPages
 	}
@@ -209,7 +216,7 @@ func searchPages(m *Meta, query string) string {
 	slices.SortFunc(hits, func(a, b hit) int { return cmp.Or(cmp.Compare(b.score, a.score), strings.Compare(a.url, b.url)) })
 	var sb strings.Builder
 	for _, h := range hits[:min(len(hits), searchHits)] {
-		fmt.Fprintf(&sb, "%s\n%s\n\n", h.url, tools.ExcerptFor(m.Pages[h.url], []string{query}, nil, searchPassage))
+		sb.WriteString(agent.UntrustedReply(ctx, h.url+"\n"+tools.ExcerptFor(m.Pages[h.url], []string{query}, nil, searchPassage)) + "\n\n")
 	}
 	return sb.String()
 }

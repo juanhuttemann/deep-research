@@ -138,6 +138,8 @@ type VerifyOptions struct {
 	Now     time.Time
 	// Reading, if set, is told how many pages a live check is about to read.
 	Reading func(pages int)
+	// RespectRobots has a live check keep to each site's robots.txt.
+	RespectRobots bool
 	// direct stands in for the built-in reader in tests.
 	direct *tools.DirectClient
 }
@@ -373,6 +375,10 @@ func (v *verifier) readPages(ctx context.Context, r *Receipt, o VerifyOptions) e
 		o.Reading(len(urls))
 	}
 	reader := &tools.SearchTools{Domains: v.m.Domains, Direct: o.direct}
+	if o.RespectRobots && reader.Direct == nil {
+		reader.Direct = tools.NewDirectReader()
+		reader.Direct.RespectRobots = true
+	}
 	pages := make([]*livePage, len(urls))
 	sem := make(chan struct{}, verifyReads)
 	var wg sync.WaitGroup

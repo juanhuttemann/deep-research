@@ -77,6 +77,16 @@ func (a *pageAnswer) params(requestID string) map[string]any {
 	}
 }
 
+// header is the answer's header name, in its canonical spelling, or "".
+func (a *pageAnswer) header(name string) string {
+	for _, h := range a.headers {
+		if h["name"] == name {
+			return h["value"]
+		}
+	}
+	return ""
+}
+
 // fetchPaused makes the request p paused, with the browser's headers but
 // those that describe one connection or its encoding: Go asks for and
 // undoes gzip itself, and the answer goes back with the length of what is

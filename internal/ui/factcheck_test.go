@@ -70,7 +70,7 @@ func TestCheckPartsGiveEachCallItsOwnShare(t *testing.T) {
 	if strings.Contains(first, "premise") {
 		t.Error("a claim call carries the inferences, which the inference call judges")
 	}
-	if !isInferenceCheck(inf) || !strings.Contains(inf, "premise c12: claim 12") || strings.Contains(inf, "evidence text") {
+	if !isInferenceCheck(inf) || !strings.Contains(unmarked.Replace(inf), "premise c12: claim 12") || strings.Contains(inf, "evidence text") {
 		t.Errorf("the inference call should name each premise and carry no findings:\n%s", inf)
 	}
 	if parts[0].label != "claims c1-c6" || parts[2].label != "conclusion k1" {
@@ -105,7 +105,7 @@ func TestCheckAllRunsThePartsAtOnce(t *testing.T) {
 		}
 		var vs []agent.Verdict
 		for _, c := range a.Claims {
-			if strings.Contains(p, c.ID+" [") {
+			if strings.Contains(unmarked.Replace(p), c.ID+" [") {
 				vs = append(vs, agent.Verdict{ID: c.ID, Status: "supported"})
 			}
 		}
@@ -127,7 +127,7 @@ func TestFailedCheckCallLeavesOnlyItsClaimsUnchecked(t *testing.T) {
 	a := &agent.Analysis{Claims: claimsN(12)}
 	findings := []agent.Finding{{Title: "Page", URL: "https://a.example/", Content: "claim 1 claim 7", Status: "ok"}}
 	fc, err := checkAll(context.Background(), checkParts(a, findings, true, defaultSplit), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
-		if strings.Contains(p, "c7 [") {
+		if strings.Contains(unmarked.Replace(p), "c7 [") {
 			return nil, errors.New("provider timed out")
 		}
 		return &agent.FactCheckResult{Verdicts: []agent.Verdict{{ID: "c1", Status: "supported",
@@ -191,7 +191,7 @@ func TestStrayJudgementsFromAnotherCallAreIgnored(t *testing.T) {
 	findings := []agent.Finding{{Title: "Page", URL: "https://a.example/", Content: "claim 7", Status: "ok"}}
 	fc, err := checkAll(context.Background(), checkParts(a, findings, true, defaultSplit), func(_ context.Context, p string) (*agent.FactCheckResult, error) {
 		switch {
-		case strings.Contains(p, "c7 ["), strings.Contains(p, "  - k1: "):
+		case strings.Contains(unmarked.Replace(p), "c7 ["), strings.Contains(p, "  - k1: "):
 			return nil, errors.New("provider timed out")
 		case isInferenceCheck(p):
 			return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: true}, {ID: "k4", Follows: true}}}, nil
@@ -257,7 +257,7 @@ func (p *partlyFailingChecker) Analyze(context.Context, string) (*agent.Analysis
 
 func (p *partlyFailingChecker) FactCheck(_ context.Context, prompt string) (*agent.FactCheckResult, error) {
 	switch {
-	case strings.Contains(prompt, "c7 ["):
+	case strings.Contains(unmarked.Replace(prompt), "c7 ["):
 		return nil, errors.New("provider timed out")
 	case isInferenceCheck(prompt):
 		return &agent.FactCheckResult{Inferences: []agent.Inference{{ID: "k1", Follows: true}}}, nil

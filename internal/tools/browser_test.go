@@ -715,6 +715,27 @@ func TestRenderPageHoldsNavigationsToScope(t *testing.T) {
 	}
 }
 
+// A document robots.txt disallows is not fetched, wherever a page's redirect or
+// script sends the browser; what the page itself loads is not asked about.
+func TestRenderPageKeepsToRobots(t *testing.T) {
+	const start, hop = "https://tides.example/app", "https://tides.example/private"
+	f := newFakeCDP(t)
+	f.redirects[start] = hop
+	f.html[hop] = []string{renderedTide}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	opts := f.opts(nil)
+	opts.turn = func(_ context.Context, address string) (func(*pageAnswer), error) {
+		if address == hop {
+			return nil, errRobots
+		}
+		return func(*pageAnswer) {}, nil
+	}
+	if _, err := renderPage(ctx, dialFake(t, ctx, f), start, opts); !errors.Is(err, errRobots) {
+		t.Fatalf("err = %v, want the page disallowed", err)
+	}
+}
+
 const chromeError = "chrome-error://chromewebdata/"
 
 // A page whose script navigates off the list after load is refused for that

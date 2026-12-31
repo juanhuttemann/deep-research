@@ -1949,7 +1949,7 @@ func TestConclusionsAreGovernedLikeRecommendations(t *testing.T) {
 	if !strings.Contains(got, "Not confirmed by the sources") || strings.Contains(got, "always settles") {
 		t.Errorf("the blocked conclusion is not named as not established:\n%s", got)
 	}
-	if p := claimsToCheck(a); !strings.Contains(p, "k1: conclude: An election starts") || !strings.Contains(p, "premise c2:") {
+	if p := unmarked.Replace(claimsToCheck(a)); !strings.Contains(p, "k1: conclude: An election starts") || !strings.Contains(p, "premise c2:") {
 		t.Errorf("the fact-check is not given the conclusion with its premises:\n%s", p)
 	}
 	if p := summarizePrompt("q", a, &agent.FactCheckResult{}, findings, true); strings.Contains(p, "UNCHECKED PROSE") {

@@ -134,21 +134,26 @@ func distinctOptions(opts []string) []string {
 // ClarifiedBlock is the reader's answers as a prompt block, "" when there
 // are none, so a run without them sends every phase exactly what it sent
 // before clarifying existed.
+//
+// The clarifier writes its questions and options from search results, so both
+// can repeat a page, and an answer may be one of those options: nothing here
+// says which. Each is fenced, and the line above them and the rule (see
+// fence.rule) say that the answer still settles the reading. A change asked at
+// the plan's review is always the reader's own typing, and is not fenced.
 func ClarifiedBlock(cs []Clarification) string {
 	if len(cs) == 0 {
 		return ""
 	}
 	var sb strings.Builder
-	sb.WriteString("\n\nThe reader clarified the question (research and answer it in this reading):\n")
+	sb.WriteString("\n\nThe reader clarified the question (research and answer it in this reading). Where a line has two blocks, " +
+		"the first is what the reader was asked and the second is the reader's answer:\n")
 	for _, c := range cs {
 		sb.WriteString("- ")
 		if c.Question == "" {
-			sb.WriteString("Asked at the plan's review:")
+			sb.WriteString("Asked at the plan's review: " + c.Answer)
 		} else {
-			sb.WriteString(c.Question)
+			sb.WriteString(Untrusted(c.Question) + " " + Untrusted(c.Answer))
 		}
-		sb.WriteString(" ")
-		sb.WriteString(c.Answer)
 		sb.WriteString("\n")
 	}
 	return strings.TrimRight(sb.String(), "\n")

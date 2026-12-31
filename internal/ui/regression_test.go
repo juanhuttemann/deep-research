@@ -544,11 +544,12 @@ func TestExportedNotesRecordBranchContribution(t *testing.T) {
 // so the one that lost a race for a page was named as finding nothing.
 func TestAnalysisIsToldWhichSubTopicsFoundNothing(t *testing.T) {
 	run := runContributionScenario(t)
-	if !strings.Contains(run.fa.analyzed, "  - "+run.names["3"]) {
+	analyzed := unmarked.Replace(run.fa.analyzed)
+	if !strings.Contains(analyzed, "  - "+run.names["3"]) {
 		t.Errorf("analyze prompt never names uncovered sub-topic %q:\n%s", run.names["3"], run.fa.analyzed)
 	}
 	for _, id := range []string{run.winner, run.loser} {
-		if strings.Contains(run.fa.analyzed, "  - "+run.names[id]) {
+		if strings.Contains(analyzed, "  - "+run.names[id]) {
 			t.Errorf("analyze prompt lists %q, which found the shared page, as uncovered:\n%s", run.names[id], run.fa.analyzed)
 		}
 	}
@@ -1108,7 +1109,7 @@ func TestRejectedClaimIsNotPresentedAsVerified(t *testing.T) {
 		// checker's reason (see fillVerdictLists).
 		{Claim: "water is wet", Verified: true, Evidence: "finding 1 states it"},
 	}}
-	got := summarizePrompt("q", &agent.Analysis{Answer: "a"}, fc, nil, true)
+	got := unmarked.Replace(summarizePrompt("q", &agent.Analysis{Answer: "a"}, fc, nil, true))
 	if strings.Contains(got, "verified: the moon is cheese") && !strings.Contains(got, "unverified: the moon is cheese") {
 		t.Errorf("a rejected claim was presented as verified:\n%s", got)
 	}
@@ -2998,7 +2999,7 @@ func TestSiteCheckWithSearchDownBlamesTheSearch(t *testing.T) {
 // Sources are marked in the page's words: told "degraded", the model
 // answered with a label the reader could not find on the page.
 func TestRunOverviewMarksSourcesAsThePageDoes(t *testing.T) {
-	o := RunOverview(askMeta())
+	o := unmarked.Replace(RunOverview(askMeta()))
 	for _, want := range []string{"/acme) fetched\n", "b.example/) snippet only\n"} {
 		if !strings.Contains(o, want) {
 			t.Errorf("overview lacks %q:\n%s", want, o)
@@ -6110,7 +6111,7 @@ func TestAnswerLeavesOutConclusionsARecommendationCovers(t *testing.T) {
 	}
 	var sb strings.Builder
 	writeDecided(&sb, a)
-	if p := sb.String(); !strings.Contains(p, "Approved, but not printed there, since a recommendation rests on the same claims: conclude: "+repeated) {
+	if p := unmarked.Replace(sb.String()); !strings.Contains(p, "Approved, but not printed there, since a recommendation rests on the same claims: conclude: "+repeated) {
 		t.Errorf("the summarizer is told the answer states a conclusion it leaves out:\n%s", p)
 	}
 
@@ -6158,7 +6159,7 @@ func repeatedConclusion() *agent.Analysis {
 func TestRepairPromptListsWhatIsApproved(t *testing.T) {
 	a := repeatedConclusion()
 	a.Recommendations = []agent.Recommendation{{Choose: "Wool", When: "it is cold", Claims: []string{"c2"}}}
-	p := repairPrompt("What should I wear?", a)
+	p := unmarked.Replace(repairPrompt("What should I wear?", a))
 	for _, want := range []string{"Already approved", "Do not restate or duplicate",
 		"  - r1: choose Wool when it is cold [c2]\n",
 		"  - k1: conclude: Wool dries slowly but stays warm when wet. [c1, c2]\n"} {
@@ -9135,10 +9136,11 @@ func TestUnquotedProseVerdictIsNotVerifiedForTheReport(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(p.prompt, tc.want) {
+			prompt := unmarked.Replace(p.prompt)
+			if !strings.Contains(prompt, tc.want) {
 				t.Errorf("report prompt lacks %q:\n%s", tc.want, p.prompt)
 			}
-			if tc.want != verified && strings.Contains(p.prompt, verified) {
+			if tc.want != verified && strings.Contains(prompt, verified) {
 				t.Errorf("report prompt calls the claim verified:\n%s", p.prompt)
 			}
 			saved, err := json.Marshal(res.FactCheck)
@@ -9162,7 +9164,7 @@ func TestReshapeDoesNotVouchForUnquotedProseVerdicts(t *testing.T) {
 	})
 	w := &reportWriter{fakeAssistant: fakeAssistant{summary: "## Why\n\nIt floats."}}
 	got, _ := reshapeTo(t, w, path, m, ReportSpec{Format: "brief"})
-	if strings.Contains(w.prompt, "- verified: Ice floats") || !strings.Contains(w.prompt, "- unverified: Ice floats") {
+	if p := unmarked.Replace(w.prompt); strings.Contains(p, "- verified: Ice floats") || !strings.Contains(p, "- unverified: Ice floats") {
 		t.Errorf("report prompt calls an unquoted claim verified:\n%s", w.prompt)
 	}
 	if v := got.FactCheck.Verified; len(v) != 1 || v[0].Verified || !strings.Contains(v[0].Evidence, "source 1") {

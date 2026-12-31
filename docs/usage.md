@@ -462,7 +462,9 @@ that is a JavaScript shell with JSON-LD or Next.js/Nuxt data goes first to a
 configured external scraper, keeping the data reading only if that fails.
 If the reader gets a JavaScript shell,
 a bot check, an unsupported type or a refusal (`401`, `403`, `429`, `451`),
-a configured Firecrawl, Exa or Tavily tries with caching off. Revisits
+a configured Firecrawl, Exa or Tavily tries with caching off. A page its site's
+`robots.txt` disallows, with `respect_robots` on, is `refused` with the code
+`robots` and goes to no other scraper. Revisits
 share the page budget: at most `min(10, pages per sub-topic, pages −
 sub-topics)`.
 
@@ -1097,7 +1099,8 @@ quote supports its claim: that is the fact-check's verdict, in
 
 `--live` then reads the quoted and cited pages again, a few at once, with
 drsh's built-in reader (HTML, plain text and PDFs). It uses no scraping
-service, LiteParse or browser, whatever your config says, reaches no private
+service, LiteParse or browser, whatever your config says (it reads only
+[`respect_robots`](configuration.md#reading-a-site-politely-host-limit-and-robotstxt) from it), reaches no private
 address, and keeps a run made with `--domains` to those sites, redirects
 included.
 
@@ -1106,7 +1109,7 @@ included.
 | `verified` | the quote is in the text; for a source, the run holds its text, or with `--live` the page can still be read |
 | `offset_changed` | the quote is still on the live page, at another place in its text |
 | `mismatch` | a quote the run once found is no longer in the saved text, or on the live page |
-| `unreachable` | the page was not read; `code` says why (`404`, `403`, `challenge`, `scrape_failed`) |
+| `unreachable` | the page was not read; `code` says why (`404`, `403`, `challenge`, `robots`, `scrape_failed`) |
 | `not_comparable` | the quote was not found, but the texts can't be compared, or the page gave no readable text |
 | `skipped` | not checked: see `reason` |
 

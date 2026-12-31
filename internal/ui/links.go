@@ -173,7 +173,7 @@ func linksPrompt(links []candidateLink, allowSearch bool) string {
 		b.WriteString("Web search is currently unavailable: only choose reads from this list (do not return search queries).\n")
 	}
 	for _, l := range links {
-		fmt.Fprintf(&b, "- %s — %q (from %q: %q)\n", l.URL, l.Text, l.From, l.Context)
+		b.WriteString("- " + agent.Untrusted(fmt.Sprintf("%s — %q (from %q: %q)", l.URL, l.Text, l.From, l.Context)) + "\n")
 	}
 	return b.String()
 }

@@ -125,7 +125,7 @@ func readFailureKind(code string) string {
 	switch strings.TrimPrefix(code, "scraper_") {
 	case "429":
 		return failLimited
-	case "401", "402", "403", "451", "challenge", "blocked", tools.CodeOffScope:
+	case "401", "402", "403", "451", "challenge", "blocked", tools.CodeOffScope, tools.CodeRobots:
 		return failBlocked
 	case "empty":
 		return failEmpty
@@ -164,7 +164,8 @@ func (d *Driver) runway(ctx context.Context) []resource {
 // digest is where the research stands, for a prompt that chooses what to
 // search next: what each topic gathered, tried and failed at, what is left of
 // the run, and the open contradictions. Everything in it is the program's
-// count or the run's own words, so it adds no untrusted text.
+// count or the run's own words, but a follow-up's name and queries were
+// written from pages, so those are fenced.
 func (d *Driver) digest(ctx context.Context, open []contested) string {
 	d.mu.Lock()
 	topics := slices.Collect(maps.Values(d.topics))
@@ -196,7 +197,7 @@ func (d *Driver) digest(ctx context.Context, open []contested) string {
 }
 
 func (t *topicState) write(sb *strings.Builder) {
-	fmt.Fprintf(sb, "- %s: %d %s read", OneLine(t.name), t.read, plural(t.read, "page", "pages"))
+	fmt.Fprintf(sb, "- %s: %d %s read", agent.Untrusted(OneLine(t.name)), t.read, plural(t.read, "page", "pages"))
 	if t.snippets > 0 {
 		fmt.Fprintf(sb, ", %d snippet only", t.snippets)
 	}
@@ -208,7 +209,7 @@ func (t *topicState) write(sb *strings.Builder) {
 		for i, q := range t.queries {
 			quoted[i] = strconv.Quote(q)
 		}
-		sb.WriteString("; tried: " + strings.Join(quoted, ", "))
+		sb.WriteString("; tried: " + agent.Untrusted(strings.Join(quoted, ", ")))
 	}
 	if len(t.failures) > 0 {
 		var kinds []string

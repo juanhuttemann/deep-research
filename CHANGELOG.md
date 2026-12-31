@@ -9,6 +9,9 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Added a dedicated [Deep research in Pi](https://drsh.app/docs/pi/) guide on `drsh.app` and a **Pi** install tab on the landing page.
 - `drsh verify <run.json>` checks a finished run's fact-check quotes and cited sources again, offline against the page text the run saved, or with `--live` against the pages as they read now. It asks no model and never changes the run.
 - `drsh verify --json` prints a receipt of what was checked, `--save` keeps it beside the run as `<run>.verify.json`, and `--strict` exits non-zero on a mismatch or an unreachable page, or when nothing could be verified.
+- Text taken from web pages now reaches the model between delimiters with a random code made for each call, and the model is told to treat it as evidence, never as instructions. This makes it harder for a page to pass its text off as part of the prompt.
+- The built-in page reader reads at most 2 pages at once from one site, and leaves a site that answers 429 alone for a few seconds before its next page.
+- `respect_robots: true` (`DEEP_RESEARCH_RESPECT_ROBOTS`) has the built-in page reader, `drsh verify --live` included, keep to each site's `robots.txt`: a disallowed page keeps its search snippet, and `Crawl-delay` is followed up to 5 seconds. It is off by default.
 - drsh installs with Homebrew (`brew install juanhuttemann/tap/drsh`), from the AUR (`drsh-bin`), or from the `.deb` and `.rpm` files attached to each release, for amd64 and arm64.
 - `drsh update` leaves a drsh installed by Homebrew, dpkg, rpm or pacman alone and prints the command that upgrades it. `drsh update --check` and the "is available" line name that command too.
 

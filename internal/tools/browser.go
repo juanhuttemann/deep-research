@@ -143,6 +143,7 @@ func (b *Browser) read(ctx context.Context, target string) (*ScrapedContent, err
 		domains: redirectScope(ctx),
 		check:   proxyCheck{url: proxy.CheckURL(), secret: proxy.Secret()},
 		fetch:   newPageClient(b.transport()),
+		turn:    documentTurnOf(ctx),
 	})
 }
 

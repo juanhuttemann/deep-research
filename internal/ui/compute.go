@@ -422,6 +422,17 @@ func withUnit(v, unit string) string {
 	return v + " " + strings.TrimSpace(unit)
 }
 
+// fencedUnit is withUnit for a prompt, the unit marked as untrusted but for a
+// bare sign.
+func fencedUnit(v, unit string) string {
+	switch u := strings.TrimSpace(unit); u {
+	case "", "%", "×":
+		return v + u
+	default:
+		return v + " " + agent.Untrusted(u)
+	}
+}
+
 // chartFileName names a chart's SVG by its content: the same chart is the
 // same file, and a later run of the question never redraws the chart an
 // earlier report or revision links to.
@@ -495,7 +506,8 @@ func writeChartsInRoot(a *agent.Analysis, root *os.Root, dir, sub string) ([]str
 }
 
 // computedBlock is what the checker is told the figures add up to, before
-// any of them is checked.
+// any of them is checked. A unit is the analyzer's free text, often a page's
+// own word, and is fenced as the label is; the figures are the program's.
 func computedBlock(a *agent.Analysis) string {
 	var lines []string
 	for _, c := range a.Computations {
@@ -503,8 +515,8 @@ func computedBlock(a *agent.Analysis) string {
 			continue
 		}
 		n, _ := compute.ParseValue(c.Result)
-		lines = append(lines, fmt.Sprintf("  - %s (%s) = %s = %s%s", c.ID, oneLine(c.Label), c.Formula,
-			withUnit(n.String(), c.Unit), inputValues(a, c)))
+		lines = append(lines, fmt.Sprintf("  - %s (%s) = %s = %s%s", c.ID, agent.Untrusted(oneLine(c.Label)), c.Formula,
+			fencedUnit(n.String(), c.Unit), inputValues(a, c)))
 	}
 	if len(lines) == 0 {
 		return ""
@@ -528,12 +540,13 @@ func inputValues(a *agent.Analysis, c agent.Computation) string {
 	return ", where " + strings.Join(parts, ", ")
 }
 
-// refValue is the figure a claim or computation gives, with its unit.
+// refValue is the figure a claim or computation gives, with its unit, for a
+// prompt.
 func refValue(a *agent.Analysis, ref string) string {
 	for _, c := range a.Claims {
 		if c.ID == ref {
 			if n, ok := compute.ParseValue(c.Value); ok {
-				return withUnit(n.String(), c.Unit)
+				return fencedUnit(n.String(), c.Unit)
 			}
 			return ""
 		}
@@ -541,7 +554,7 @@ func refValue(a *agent.Analysis, ref string) string {
 	for _, c := range a.Computations {
 		if c.ID == ref && c.Result != "" {
 			n, _ := compute.ParseValue(c.Result)
-			return withUnit(n.String(), c.Unit)
+			return fencedUnit(n.String(), c.Unit)
 		}
 	}
 	return ""

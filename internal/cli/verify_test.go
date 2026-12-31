@@ -90,3 +90,20 @@ func TestVerifyLiveRefusesPrivateAddresses(t *testing.T) {
 		t.Errorf("error %v, %d requests\n%s", err, hits.Load(), out)
 	}
 }
+
+// --live keeps to respect_robots, so it does not go on without the setting
+// when the configuration cannot be read; a check offline needs none.
+func TestVerifyLiveReadsTheRobotsSetting(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DEEP_RESEARCH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("respect_robots: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := writeVerifyRun(t, "https://tea.example/a", "Tea steeps for two minutes.")
+	if _, _, err := runVerifyCmd(t, run, "--live"); err == nil || !strings.Contains(err.Error(), "respect_robots") {
+		t.Errorf("--live: err = %v, want the unread setting", err)
+	}
+	if _, _, err := runVerifyCmd(t, run); err != nil {
+		t.Errorf("offline: %v", err)
+	}
+}

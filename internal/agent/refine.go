@@ -24,7 +24,8 @@ const readingAsk = "\n\nThe reader's words above decide what the plan covers: an
 // draftPrompt is the planner's user message when the reader asks for a change
 // to a plan under review (Breadth.Draft). A sub-topic the change leaves
 // alone is named by its id and copied here: retyped by the model, its query
-// and terms came back reworded, edits the reader had made included.
+// and terms came back reworded, edits the reader had made included. The plan
+// is fenced, having been written from search results.
 func draftPrompt(question string, b Breadth) string {
 	type row struct {
 		ID    string   `json:"id"`
@@ -43,7 +44,7 @@ func draftPrompt(question string, b Breadth) string {
 		"change does not touch is only its id, {\"id\":\"p1\"}; one the reader asked to drop is left out, and no other is; one it changes or adds "+
 		"is given in full (name, notes, query, terms) with no id. Change nothing the reader did not ask to "+
 		"change, and make the change they asked for even when the plan would be smaller or larger for it. %s\n\nQuestion: %s",
-		plan, b.Max, titleAsk, question)
+		Untrusted(string(plan)), b.Max, titleAsk, question)
 }
 
 // draftID is the id a sub-topic of a draft goes by in draftPrompt. Not a

@@ -203,6 +203,7 @@ func configKeys() []configKey {
 		{key: "liteparse_timeout", group: GroupSearch, read: readDuration(tools.DefaultLiteParseTimeout),
 			value: func(c Config) any { return positive(c.LiteParseTimeout, tools.DefaultLiteParseTimeout).String() }},
 		{key: "browser_path", kind: kindExact, group: GroupSearch, value: func(c Config) any { return c.BrowserPath }},
+		{key: "respect_robots", group: GroupSearch, read: readBool, value: func(c Config) any { return c.RespectRobots }},
 
 		{key: "sub_topics", group: GroupRun, read: readInt(atLeastZero), value: func(c Config) any { return c.SubTopics }},
 		{key: "sources_per_topic", old: "max_depth", group: GroupRun, read: readInt(asWritten), value: func(c Config) any { return c.SourcesPerTopic }},

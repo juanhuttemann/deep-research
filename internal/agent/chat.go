@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/microsoft/agent-framework-go/agent"
@@ -33,9 +34,12 @@ func (t *Turn) AddEdit(note string) {
 // framework session, so a retried call cannot leave half a turn behind, and
 // the browser can hand back the conversation it shows.
 type Chat struct {
-	impl  *impl
-	ag    *agent.Agent
-	Turns []Turn
+	impl *impl
+	ag   *agent.Agent
+	// overview is the run as the model is told it, given with each question
+	// since the delimiters around its page text are each question's own.
+	overview string
+	Turns    []Turn
 	// State, when set, is said ahead of each question and kept out of the
 	// turn: the report's edit as it stands now (a pending proposal, the
 	// revision in effect), which an earlier turn's text may no longer tell.
@@ -49,7 +53,7 @@ func NewChat(cfg Config, overview string, tools []tool.Tool) (*Chat, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Chat{impl: impl, ag: newAgent("chat", cfg.ChatInstructions+"\n\n"+overview, tools)}, nil
+	return &Chat{impl: impl, ag: newAgent("chat", cfg.ChatInstructions, tools), overview: overview}, nil
 }
 
 // Throttle puts the conversation's calls under a model limit, as a run's
@@ -89,7 +93,8 @@ func (c *Chat) Ask(ctx context.Context, q string) (string, error) {
 		turns = turns[n:]
 	}
 	for _, t := range turns {
-		fmt.Fprintf(&sb, "Earlier question: %s\nYour answer: %s\n", clip(t.Question, chatAnswerRunes), clip(t.Answer, chatAnswerRunes))
+		// An answer quotes the pages it was read from.
+		fmt.Fprintf(&sb, "Earlier question: %s\nYour answer: %s\n", clip(t.Question, chatAnswerRunes), Untrusted(clip(t.Answer, chatAnswerRunes)))
 		if t.Edit != "" {
 			fmt.Fprintf(&sb, "What it did to the report: %s\n", t.Edit)
 		}
@@ -102,7 +107,13 @@ func (c *Chat) Ask(ctx context.Context, q string) (string, error) {
 		}
 	}
 	sb.WriteString(q)
-	answer, err := c.impl.call(replyOnly(ctx), c.ag, sb.String(), c.impl.effort.Chat)
+	// Made here rather than in callWith: the overview and the tools' replies
+	// take the same delimiters as the question.
+	f := newFence()
+	ctx = withFence(ctx, f)
+	opts := append(slices.Clone(c.impl.params(c.impl.sentEffort(ctx, c.impl.effort.Chat), false)),
+		agent.WithInstructions(f.apply(c.overview)))
+	answer, err := c.impl.callWith(replyOnly(ctx), c.ag, sb.String(), nil, opts...)
 	// An answer cut off at the output limit is still most of an answer, and
 	// prose, as a report is.
 	keptCutOff(ctx, err)

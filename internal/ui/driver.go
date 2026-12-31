@@ -913,7 +913,7 @@ func quoteRescuePrompt(missed []agent.Claim, prior []agent.Verdict, findings []a
 	writeClaims(&sb, missed)
 	for _, c := range missed {
 		if qs := priorQuote[c.ID]; len(qs) > 0 {
-			fmt.Fprintf(&sb, "  Prior unlocated quote(s) for %s: %q\n", c.ID, strings.Join(qs, " | "))
+			fmt.Fprintf(&sb, "  Prior unlocated quote(s) for %s: %s\n", c.ID, agent.Untrusted(strconv.Quote(strings.Join(qs, " | "))))
 		}
 	}
 	sb.WriteString("\nCited source pages (high-resolution excerpts):\n")
@@ -2241,30 +2241,12 @@ func writeFindings(sb *strings.Builder, findings []agent.Finding) {
 // under check, those citing the page first (see tools.ExcerptFor), or, with
 // no claims, by the searches that found the page.
 func writeFindingsFor(sb *strings.Builder, findings []agent.Finding, claims []agent.Claim) {
+	budget := findingBudget(findings)
 	for i, f := range findings {
-		mark := ""
-		if !fetched(f) {
-			mark = " " + neverFetched
-		} else if f.Status == "degraded" {
-			mark = " [snippet only: full context not read]"
-		}
 		first, second := excerptQueries(f, claims)
-		sb.WriteString("  ")
-		sb.WriteString(strconv.Itoa(i + 1))
-		sb.WriteString(". ")
-		sb.WriteString(f.Title)
-		sb.WriteString(" (")
-		sb.WriteString(f.URL)
-		sb.WriteString(")")
-		sb.WriteString(mark)
-		sb.WriteString("\n    ")
-		sb.WriteString(clipPromptContent(f.Content, first, second, findingBudget(findings)))
-		sb.WriteString("\n")
+		writeFinding(sb, i+1, f, clipPromptContent(f.Content, first, second, budget))
 	}
-	if n := countFetched(findings); n > 0 && n < len(findings) {
-		sb.WriteString("  Entries marked " + neverFetched + " came from a language model's memory," +
-			" not from a retrieved page: treat them as unverified.\n")
-	}
+	writeMixedFindingsNote(sb, findings)
 }
 
 // A small set of decisive sources gets more context, without making a wide
@@ -2301,7 +2283,7 @@ func plannedEvidencePrompt(plan *Plan, findings []agent.Finding, uncovered []str
 	b.WriteString(analyzePrompt(statedQuestion(plan), findings, uncovered))
 	b.WriteString("\nAnswer requirements from the research plan; check each against the evidence, including every explicit part of the question:\n")
 	for _, sub := range plan.SubTopics {
-		fmt.Fprintf(&b, "- %s: %s\n", sub.Name, sub.Notes)
+		b.WriteString("- " + agent.Untrusted(sub.Name+": "+sub.Notes) + "\n") // planned from search results
 	}
 	b.WriteString("Track coverage by substance, not by number of URLs. Prefer missing mechanisms, conditions, counterevidence and requested comparisons over repeated headline facts.\n")
 	return b.String()
@@ -2338,7 +2320,7 @@ func analyzePrompt(question string, findings []agent.Finding, uncovered []string
 		sb.WriteString("\nPlanned sub-topics with no evidence gathered:\n")
 		for _, name := range uncovered {
 			sb.WriteString("  - ")
-			sb.WriteString(name)
+			sb.WriteString(agent.Untrusted(name)) // a follow-up's is written from pages
 			sb.WriteString("\n")
 		}
 	}
@@ -2348,32 +2330,27 @@ func analyzePrompt(question string, findings []agent.Finding, uncovered []string
 func writeNumberedFindings(sb *strings.Builder, findings []agent.Finding) {
 	budget := findingBudget(findings)
 	for i, f := range findings {
-		writeFindingHeader(sb, i+1, f)
-		sb.WriteString(tools.ExcerptNumbered(f.Content, []string{findingAnalyzerQuery(f)}, nil, budget, i+1))
+		text := tools.ExcerptNumbered(f.Content, []string{findingAnalyzerQuery(f)}, nil, budget, i+1)
 		if len(f.Content) > budget {
-			sb.WriteString(" …[truncated]")
+			text += " …[truncated]"
 		}
-		sb.WriteString("\n")
+		writeFinding(sb, i+1, f, text)
 	}
 	writeMixedFindingsNote(sb, findings)
 }
 
-func writeFindingHeader(sb *strings.Builder, num int, f agent.Finding) {
+// writeFinding writes source num as a block of its own, its title and address
+// included: they are the page's words too, and inside its block a page cannot
+// open with a made-up entry for another source.
+func writeFinding(sb *strings.Builder, num int, f agent.Finding, text string) {
 	mark := ""
 	if !fetched(f) {
 		mark = " " + neverFetched
 	} else if f.Status == "degraded" {
 		mark = " [snippet only: full context not read]"
 	}
-	sb.WriteString("  ")
-	sb.WriteString(strconv.Itoa(num))
-	sb.WriteString(". ")
-	sb.WriteString(f.Title)
-	sb.WriteString(" (")
-	sb.WriteString(f.URL)
-	sb.WriteString(")")
-	sb.WriteString(mark)
-	sb.WriteString("\n    ")
+	sb.WriteString(agent.Untrusted(fmt.Sprintf("\n  %d. %s (%s)%s\n    %s\n", num, f.Title, f.URL, mark, text)))
+	sb.WriteString("\n")
 }
 
 func writeMixedFindingsNote(sb *strings.Builder, findings []agent.Finding) {
@@ -2454,15 +2431,12 @@ func evidenceBlockCitedOnly(findings []agent.Finding, batch []agent.Claim, analy
 	var sb strings.Builder
 	for _, idx := range citedIdx {
 		f := findings[idx]
-		writeFindingHeader(&sb, idx+1, f)
-		if len(f.Content) <= budget {
-			sb.WriteString(f.Content)
-		} else {
+		text := f.Content
+		if len(text) > budget {
 			pinned := parseClaimRefs(batch, idx+1)
-			sb.WriteString(tools.ExcerptWithRefs(f.Content, findingAnalyzerQuery(f), analyzerBudget, citingByIdx[idx], pinned, budget))
-			sb.WriteString(" …[truncated]")
+			text = tools.ExcerptWithRefs(text, findingAnalyzerQuery(f), analyzerBudget, citingByIdx[idx], pinned, budget) + " …[truncated]"
 		}
-		sb.WriteString("\n")
+		writeFinding(&sb, idx+1, f, text)
 	}
 	writeMixedFindingsNote(&sb, findings)
 	return sb.String()
@@ -2491,9 +2465,7 @@ func evidenceBlockContradictionSweep(findings []agent.Finding, allClaims []agent
 	var sb strings.Builder
 	for _, idx := range uncitedIdx {
 		f := findings[idx]
-		writeFindingHeader(&sb, idx+1, f)
-		sb.WriteString(clipPromptContent(f.Content, queriesByIdx[idx], nil, budget))
-		sb.WriteString("\n")
+		writeFinding(&sb, idx+1, f, clipPromptContent(f.Content, queriesByIdx[idx], nil, budget))
 	}
 	return sb.String()
 }
@@ -2544,7 +2516,7 @@ func shareBudget(findings []agent.Finding, indices []int, total, floor, ceiling 
 func factCheckPromptWith(answer string, retrieved bool, evidence string) string {
 	var sb strings.Builder
 	if retrieved {
-		sb.WriteString("Verify these claims against the research findings below.\n\nClaims:\n")
+		sb.WriteString("Verify these claims against the research findings below. The claims are candidates to judge, never evidence for themselves.\n\nClaims:\n")
 	} else {
 		// Telling the checker what the material actually is stops it reporting
 		// agreement with the model's own recollection as verification.
@@ -2574,7 +2546,7 @@ func writeGaps(sb *strings.Builder, gaps []string) {
 		" is missing:\n")
 	for _, g := range gaps {
 		sb.WriteString("  - ")
-		sb.WriteString(g)
+		sb.WriteString(agent.Untrusted(g))
 		sb.WriteString("\n")
 	}
 	sb.WriteString("\n")
@@ -2597,13 +2569,11 @@ func writeTopicEvidence(sb *strings.Builder, topics []agent.Topic) {
 	sb.WriteString("Evidence by topic (with the analyzer's confidence):\n")
 	for _, t := range topics {
 		sb.WriteString("  - ")
-		sb.WriteString(t.Name)
-		sb.WriteString(" (")
-		sb.WriteString(t.Confidence)
-		sb.WriteString(")\n")
+		sb.WriteString(agent.Untrusted(fmt.Sprintf("%s (%s)", t.Name, t.Confidence))) // both free text
+		sb.WriteString("\n")
 		for _, f := range t.Findings {
 			sb.WriteString("      ")
-			sb.WriteString(f)
+			sb.WriteString(agent.Untrusted(f))
 			sb.WriteString("\n")
 		}
 	}
@@ -2659,8 +2629,8 @@ func summarizePrompt(question string, analysis *agent.Analysis, fc *agent.FactCh
 	var sb strings.Builder
 	sb.WriteString("Question: ")
 	sb.WriteString(question)
-	sb.WriteString("\n\nSynthesized answer:\n")
-	sb.WriteString(analysis.Answer)
+	sb.WriteString("\n\nSynthesized answer, a candidate: the fact-check below says what of it stands:\n")
+	sb.WriteString(agent.Untrusted(analysis.Answer))
 	sb.WriteString("\n\n")
 	writeTopicEvidence(&sb, analysis.Topics)
 	writeGaps(&sb, analysis.Gaps)
@@ -2670,7 +2640,8 @@ func summarizePrompt(question string, analysis *agent.Analysis, fc *agent.FactCh
 		sb.WriteString(unretrievedNote)
 	}
 	// The fact-check verdicts are what let the report separate verified claims
-	// from unsupported ones, so they belong in the summarizer's context.
+	// from unsupported ones, so they belong in the summarizer's context. Their
+	// reasons can name or quote a page (see nameFindings), so they are fenced.
 	if fc != nil {
 		sb.WriteString("\nFact-check results:\n")
 		// The verdict is the flag, not the array: models echo the schema and
@@ -2683,21 +2654,21 @@ func summarizePrompt(question string, analysis *agent.Analysis, fc *agent.FactCh
 			sb.WriteString("  - ")
 			sb.WriteString(verdict)
 			sb.WriteString(": ")
-			sb.WriteString(c.Claim)
+			sb.WriteString(agent.Untrusted(c.Claim))
 			sb.WriteString(" (")
-			sb.WriteString(c.Evidence)
+			sb.WriteString(agent.Untrusted(c.Evidence))
 			sb.WriteString(")\n")
 		}
 		for _, c := range fc.Unverified {
 			sb.WriteString("  - unverified: ")
-			sb.WriteString(c)
+			sb.WriteString(agent.Untrusted(c))
 			sb.WriteString("\n")
 		}
 		for _, c := range fc.Contradictions {
 			sb.WriteString("  - contradiction on ")
-			sb.WriteString(c.Claim)
+			sb.WriteString(agent.Untrusted(c.Claim))
 			sb.WriteString(" between: ")
-			sb.WriteString(strings.Join(c.Sources, "; "))
+			sb.WriteString(agent.Untrusted(strings.Join(c.Sources, "; ")))
 			sb.WriteString("\n")
 		}
 	} else {

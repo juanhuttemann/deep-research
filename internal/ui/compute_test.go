@@ -160,8 +160,14 @@ func TestTheCheckerJudgesTheInputsAndSeesTheArithmetic(t *testing.T) {
 	parts := checkParts(a, findings, true, defaultSplit)
 	var claims string
 	for _, p := range parts {
+		// "containers" is the page's word: the arithmetic carries it as a unit.
+		if rest := markedBlock.ReplaceAllString(p.prompt, ""); strings.Contains(rest, "containers") {
+			t.Errorf("%s: a unit outside a block:\n%s", p.label, rest)
+		} else if p.claims && !strings.Contains(rest, "= 248,000 , where c2 = 61,200 ") {
+			t.Errorf("%s: the program's figures are not outside the blocks:\n%s", p.label, rest)
+		}
 		if p.claims {
-			claims += p.prompt
+			claims += unmarked.Replace(p.prompt)
 			for _, id := range p.ids {
 				if id == "c1" || id == "c6" {
 					t.Errorf("computed claim %s sent to the checker", id)

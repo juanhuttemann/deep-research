@@ -51,7 +51,7 @@ func namedPageReader(t *testing.T, pages map[string]string) *tools.DirectClient 
 func namingModel(prompts *[]string, urls ...string) runFunc {
 	return func(_ context.Context, prompt string) (string, error) {
 		if prompts != nil {
-			*prompts = append(*prompts, prompt)
+			*prompts = append(*prompts, unmarked.Replace(prompt))
 		}
 		var items []string
 		for _, u := range urls {

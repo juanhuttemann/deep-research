@@ -42,6 +42,7 @@ const (
 // The model writes all of these freely, and an invented URL, a page it never
 // saw or a dangling claim ID reached the report looking sourced.
 func checkAnalysis(a *agent.Analysis, findings []agent.Finding) {
+	plainIDs(a)
 	evidence := evidenceURLs(findings)
 	ids, given := map[string]bool{}, map[string]bool{}
 	renamed := map[string][]string{}
@@ -76,6 +77,73 @@ func checkAnalysis(a *agent.Analysis, findings []agent.Finding) {
 		a.Conflicts[i].Claims = slices.DeleteFunc(a.Conflicts[i].Claims, func(id string) bool { return !ids[id] })
 	}
 	prepareFigures(a, renamed)
+}
+
+// plainID is an ID as the analyzer is asked for, or near it.
+var plainID = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,24}$`)
+
+// plainIDs gives every claim and computation whose ID is not a short plain
+// word a new one, wherever it is named. Prompts write IDs outside the
+// delimiters around untrusted text, since the model answers by them, and the
+// analyzer, which read the pages, writes them freely.
+func plainIDs(a *agent.Analysis) {
+	taken, renamed := map[string]bool{}, map[string]string{}
+	name := func(prefix, id string) {
+		if id == "" || plainID.MatchString(id) || renamed[id] != "" {
+			return
+		}
+		n := 1
+		for taken[prefix+strconv.Itoa(n)] {
+			n++
+		}
+		renamed[id] = prefix + strconv.Itoa(n)
+		taken[renamed[id]] = true
+	}
+	refs := idRefs(a)
+	for _, r := range refs {
+		taken[*r] = true
+	}
+	for i := range a.Computations {
+		name("m", a.Computations[i].ID)
+	}
+	for _, r := range refs {
+		name("c", *r)
+	}
+	for _, r := range refs {
+		*r = cmp.Or(renamed[*r], *r)
+	}
+}
+
+// idRefs are the places a names a claim or a computation by its ID.
+func idRefs(a *agent.Analysis) []*string {
+	var out []*string
+	list := func(ids []string) {
+		for i := range ids {
+			out = append(out, &ids[i])
+		}
+	}
+	for i := range a.Claims {
+		out = append(out, &a.Claims[i].ID)
+		if a.Claims[i].Computed != "" {
+			out = append(out, &a.Claims[i].Computed)
+		}
+	}
+	for i := range a.Computations {
+		out = append(out, &a.Computations[i].ID)
+		list(a.Computations[i].Inputs)
+	}
+	for i := range a.Charts {
+		for j := range a.Charts[i].Points {
+			out = append(out, &a.Charts[i].Points[j].Ref)
+		}
+	}
+	for i := range a.Conflicts {
+		list(a.Conflicts[i].Claims)
+	}
+	for _, u := range units(a) {
+		list(u.r.Claims)
+	}
+	return out
 }
 
 // evidenceURLs are the pages a claim may cite: the ones the run fetched,
@@ -911,10 +979,11 @@ func fillVerdictLists(fc *agent.FactCheckResult, entries []verdictEntry) {
 
 // claimsToCheck is what the fact-checker verifies: the analysis's claims when
 // it made them, since those are what the report is built from and each can
-// be judged on its own; the answer prose otherwise.
+// be judged on its own; the answer prose otherwise. Either can be a page's
+// sentence copied whole, so both are fenced like the pages.
 func claimsToCheck(a *agent.Analysis) string {
 	if len(a.Claims) == 0 {
-		return a.Answer
+		return agent.Untrusted(a.Answer)
 	}
 	var sb strings.Builder
 	writePremisePackets(&sb, a, nil, premiseSources{})
@@ -953,7 +1022,7 @@ func writePremisePackets(sb *strings.Builder, a *agent.Analysis, only []string, 
 }
 
 func writeOnePremisePacket(sb *strings.Builder, a *agent.Analysis, u unit, byID map[string]agent.Claim, question string) {
-	fmt.Fprintf(sb, "  - %s: %s\n", u.id, statement(*u.r))
+	fmt.Fprintf(sb, "  - %s: %s\n", u.id, agent.Untrusted(statement(*u.r)))
 	if qExtra := unstatedQuestionFigures(u.r, a, byID, question); len(qExtra) > 0 {
 		fmt.Fprintf(sb, "      [audit note: statement uses figure(s) %s from the question not stated verbatim in its cited premises; mark follows=false unless the premises, read as their source passages identify them, genuinely cover that range/condition or explicitly note its absence]\n", strings.Join(qExtra, ", "))
 	}
@@ -963,7 +1032,7 @@ func writeOnePremisePacket(sb *strings.Builder, a *agent.Analysis, u unit, byID 
 			if c.Scope != "" {
 				scope = " [scope: " + c.Scope + "]"
 			}
-			fmt.Fprintf(sb, "      premise %s: %s%s\n", id, c.Text, scope)
+			fmt.Fprintf(sb, "      premise %s: %s\n", id, agent.Untrusted(c.Text+scope))
 		} else {
 			fmt.Fprintf(sb, "      premise %s: (not a claim of the analysis)\n", id)
 		}
@@ -972,7 +1041,10 @@ func writeOnePremisePacket(sb *strings.Builder, a *agent.Analysis, u unit, byID 
 
 // writeClaims lists claims one per line with what they are about and where
 // they come from; a claim no retrieved page backs says so, and a checked
-// claim that did not pass says how it failed.
+// claim that did not pass says how it failed. That note is the checker's, and
+// can name or quote a page (see nameFindings), so it is fenced as one, and so
+// is the claim, which can be a page's sentence copied whole. Its ID and status
+// are the program's and stay outside.
 func writeClaims(sb *strings.Builder, claims []agent.Claim) {
 	for _, c := range claims {
 		about := strings.Trim(c.Option+" / "+c.Criterion, " /")
@@ -983,18 +1055,19 @@ func writeClaims(sb *strings.Builder, claims []agent.Claim) {
 		if src == "" {
 			src = "no retrieved source"
 		}
-		fmt.Fprintf(sb, "  - %s [%s] %s (%s)", c.ID, about, c.Text, src)
+		said := fmt.Sprintf("[%s] %s (%s)", about, c.Text, src)
 		if c.Qualifier != "" {
-			fmt.Fprintf(sb, " [numeric qualifier: %s]", c.Qualifier)
+			said += fmt.Sprintf(" [numeric qualifier: %s]", c.Qualifier)
 		}
 		if c.Value != "" && c.Computed == "" {
 			// The figure the program computes with: the check judges it too.
-			fmt.Fprintf(sb, " [value: %s]", withUnit(c.Value, c.Unit))
+			said += fmt.Sprintf(" [value: %s]", withUnit(c.Value, c.Unit))
 		}
+		fmt.Fprintf(sb, "  - %s %s", c.ID, agent.Untrusted(said))
 		// A computed claim's note is the arithmetic it was decided on, which
 		// is what the figure stands on whether or not it passed.
 		if c.Status != "" && (c.Status != statusSupported || c.Computed != "") {
-			fmt.Fprintf(sb, " — %s: %s", c.Status, c.Note)
+			fmt.Fprintf(sb, " — %s: %s", c.Status, agent.Untrusted(c.Note))
 		}
 		sb.WriteString("\n")
 	}
@@ -1012,7 +1085,7 @@ func checkedSummarizePrompt(question string, a *agent.Analysis, fc *agent.FactCh
 	sb.WriteString("\n\n")
 	if a.Interpretation != "" {
 		sb.WriteString("How the question is read: ")
-		sb.WriteString(a.Interpretation)
+		sb.WriteString(agent.Untrusted(a.Interpretation))
 		sb.WriteString("\n\n")
 	}
 	writeDecided(&sb, a)
@@ -1051,7 +1124,7 @@ func checkedSummarizePrompt(question string, a *agent.Analysis, fc *agent.FactCh
 			" implying the candidate recommendations are wrong.\n\n")
 	}
 	if len(a.Computations) > 0 || len(a.Charts) > 0 {
-		sb.WriteString("The program appends a \"## " + label(a, "computed") + "\" section with its computations" +
+		sb.WriteString("The program appends a \"## " + promptLabel(a, "computed") + "\" section with its computations" +
 			" and charts. Do not write that section or redraw its tables. State a figure only as a supported claim" +
 			" gives it; never add, divide or otherwise compute one yourself.\n\n")
 	}
@@ -1105,7 +1178,7 @@ func approvedClaims(a *agent.Analysis) map[string]bool {
 // established, which it may explain but never assert.
 func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 	sb.WriteString("The report's \"## ")
-	sb.WriteString(label(a, "answer"))
+	sb.WriteString(promptLabel(a, "answer"))
 	sb.WriteString("\" section is written by the program: it states the" +
 		" approved recommendations and conclusions and names the others as not established. Do not write an answer" +
 		" or restate it: open with a heading for the supporting explanation.\n")
@@ -1118,11 +1191,11 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 			" are: explain what they mean for the question instead of listing them again.\n")
 	}
 	for _, r := range printed {
-		fmt.Fprintf(sb, "  - Approved: %s [%s]\n", statement(r), strings.Join(r.Claims, ", "))
+		fmt.Fprintf(sb, "  - Approved: %s [%s]\n", agent.Untrusted(statement(r)), strings.Join(r.Claims, ", "))
 	}
 	for _, r := range covered {
 		fmt.Fprintf(sb, "  - Approved, but not printed there, since a recommendation rests on the same claims: %s [%s]\n",
-			statement(r), strings.Join(r.Claims, ", "))
+			agent.Untrusted(statement(r)), strings.Join(r.Claims, ", "))
 	}
 	sb.WriteString("\n")
 	if blocked := notEstablishedUnits(a); len(blocked) > 0 {
@@ -1135,7 +1208,7 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 			" for each (a missing year, a different measure, a region not covered); never mention the fact-check," +
 			" claims, premises, the analysis or the run, and never quote the reason given here:\n")
 		for _, r := range blocked {
-			fmt.Fprintf(sb, "  - %s — %s\n", statement(r), r.Blocked)
+			fmt.Fprintf(sb, "  - %s — %s\n", agent.Untrusted(statement(r)), agent.Untrusted(r.Blocked))
 		}
 		sb.WriteString("\n")
 	}
@@ -1145,7 +1218,7 @@ func writeDecided(sb *strings.Builder, a *agent.Analysis) {
 			" assertions in the report body; never mention the fact-check, claims, premises or the run, and" +
 			" never quote the reasons given here:\n")
 		for _, r := range revisedOut {
-			fmt.Fprintf(sb, "  - %s — %s\n", statement(r), r.Blocked)
+			fmt.Fprintf(sb, "  - %s — %s\n", agent.Untrusted(statement(r)), agent.Untrusted(r.Blocked))
 		}
 		sb.WriteString("\n")
 	}
@@ -1922,6 +1995,15 @@ func label(a *agent.Analysis, key string) string {
 	return v
 }
 
+// promptLabel is label for a prompt: one the analyzer worded is fenced, as
+// everything it wrote after reading the pages is.
+func promptLabel(a *agent.Analysis, key string) string {
+	if l := label(a, key); l != englishLabels[key] {
+		return agent.Untrusted(l)
+	}
+	return englishLabels[key]
+}
+
 // followPrefix starts a recommendation's blocked reason when the check found
 // it does not follow from its claims.
 const followPrefix = "it does not follow from its claims: "
@@ -2074,13 +2156,13 @@ func repairPrompt(question string, a *agent.Analysis) string {
 	sb.WriteString("These were not established: a claim they rest on did not pass the fact-check, or the check" +
 		" found they do not follow from their claims.\n")
 	for _, u := range blockedUnits(a) {
-		fmt.Fprintf(&sb, "  - %s: %s [%s] — %s\n", u.id, statement(*u.r), strings.Join(u.r.Claims, ", "), u.r.Blocked)
+		fmt.Fprintf(&sb, "  - %s: %s [%s] — %s\n", u.id, agent.Untrusted(statement(*u.r)), strings.Join(u.r.Claims, ", "), agent.Untrusted(u.r.Blocked))
 	}
 	if ok := approved(a); len(ok) > 0 {
 		sb.WriteString("\nAlready approved, and printed beside your revisions. Do not restate or duplicate one:" +
 			" leave out an item above when what the claims support of it is already said here.\n")
 		for _, u := range ok {
-			fmt.Fprintf(&sb, "  - %s: %s [%s]\n", u.id, statement(*u.r), strings.Join(u.r.Claims, ", "))
+			fmt.Fprintf(&sb, "  - %s: %s [%s]\n", u.id, agent.Untrusted(statement(*u.r)), strings.Join(u.r.Claims, ", "))
 		}
 	}
 	sb.WriteString("\nSupported claims, the only ones you may cite:\n")

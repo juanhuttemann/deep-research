@@ -450,6 +450,7 @@ func applyEnvDefaults(cfg *Config, v *viper.Viper, sel auth.Selection) {
 	cfg.OpenSERPEngines = pick("openserp_engines", "", strings.Join(v.GetStringSlice("openserp_engines"), ","))
 	cfg.LiteParsePath = pick("liteparse_path", "", "", "LITEPARSE_PATH")
 	cfg.BrowserPath = pick("browser_path", "", "")
+	cfg.RespectRobots = v.GetBool("respect_robots")
 }
 
 // savedFor is the saved selection when it is for transport, else nothing:
@@ -736,6 +737,7 @@ func load(keys storedKeys) (Config, error) {
 	v.SetDefault("fact_check_max_calls", 0)
 	v.SetDefault("max_tokens", 0)
 	v.SetDefault("max_cost_usd", 0)
+	v.SetDefault("respect_robots", false)
 	v.SetDefault("liteparse_max_pages", 50)
 	v.SetDefault("liteparse_timeout", "60s")
 	// The setting was originally spelled max_depth back when it capped a run's

@@ -137,6 +137,41 @@ links a configured Firecrawl, Exa or Tavily reads such a page first. A page
 with none of this counts as not read and keeps its search snippet, marked as
 such.
 
+### Reading a site politely: host limit and robots.txt
+
+| Key | Default | Env override | Meaning |
+| --- | ------- | ------------ | ------- |
+| `respect_robots` | `false` | `DEEP_RESEARCH_RESPECT_ROBOTS` | check each site's `robots.txt` before reading a page |
+
+The built-in reader fetches at most 2 pages at once from one host, whatever
+the run's concurrency; other hosts are read beside it. A host that answers 429
+gets no new request for the time its `Retry-After` asks, or 2 seconds, and at
+most 5. The page that got the 429 is not asked for again. Waiting for a host
+does not count against a page's read time. Every document a [local
+browser](#script-built-pages-a-local-browser) is sent to counts against its
+own host in the same way; there, only the wait before the browser starts is
+free. None of this has a setting.
+
+With `respect_robots: true`, each page and each redirect is checked against
+the `robots.txt` of its site first:
+
+- The group for `deep-research-agent` applies, else the one for `*`. The
+  longest matching `Allow` or `Disallow` decides, with `*` and `$` understood.
+- `Crawl-delay` spaces the requests to that host, up to 5 seconds apart.
+- A disallowed page is not fetched, nor passed to another scraper. It keeps its
+  search snippet, with the code `robots` in the `.json`.
+- A `robots.txt` that is missing, answers with an error or takes over 5 seconds
+  allows the page, as does one that redirects off the run's `--domains`. Waiting
+  for the host's turn is not part of the 5 seconds. One that was read is kept
+  for an hour, a failure for 5 minutes.
+
+It is off by default: drsh reads the few pages a question needs, and some sites
+disallow every automated reader. It covers what the built-in reader fetches:
+`scraper: direct`, `--revisit`, followed links, PDFs downloaded for LiteParse,
+the pages a [local browser](#script-built-pages-a-local-browser) opens (not
+the scripts and data they load) and `drsh verify --live`. Firecrawl, Exa and
+Tavily fetch pages themselves, under their own rules.
+
 ### PDFs: built-in fallback and LiteParse
 
 | Key | Default | Env override | Meaning |
@@ -496,6 +531,7 @@ variables that replace its values.
 | `max_tokens` | `0` (no cap) | stop a run's model calls once it has used this many tokens and deliver what it gathered, marked incomplete. Earlier steps (clarify, `--plan-only`, the serve page's review, its vision probe included) count. Questions about a finished run are uncapped, except those asked through [`drsh mcp`](usage.md#mcp). `--max-tokens` or a start screen's own cap replaces it for a run ([Spending caps](usage.md#spending-caps)) |
 | `max_cost_usd` | `0` (no cap) | the same cap in US dollars on the estimated cost (catalog prices; `1.5` or `$1.5`). On Pi's models it is the cost Pi reports. A model with no known price, or the Claude subscription, can't be held to it, and calls answered by a `model_fallback` backup or a `models.<phase>` model with no known price are not counted; the run says so before any call. `--max-cost-usd` |
 | `browser_path` | off | [a local browser](#script-built-pages-a-local-browser) |
+| `respect_robots` | `false` | [keep to each site's `robots.txt`](#reading-a-site-politely-host-limit-and-robotstxt) |
 | `liteparse_path`, `liteparse_max_pages`, `liteparse_timeout` | off, `50`, `60s` | [PDFs](#pdfs-built-in-fallback-and-liteparse) |
 | `reasoning_effort.<phase>` | see below | `default`, `none`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
 
@@ -716,6 +752,18 @@ External scrapers resolve names and follow redirects themselves, so run a
 self-hosted Firecrawl where it cannot reach admin interfaces. drsh checks the
 final URL they report and discards the text when it is private (`blocked`)
 or off the `--domains` list (`off_scope`); a page reported without one is
-taken as the page asked for. PDF parsing, built-in or LiteParse, makes no
+taken as the page asked for.
+
+What a page says is untrusted too. In every prompt, and in what the tools of a
+question about a finished run return, retrieved text (excerpts, titles, link
+text, quoted passages) and what the model wrote from it (clarifying questions
+and the options you choose, claims, conclusions, the report) stand between
+delimiters that carry a random code made for that model call, and the system
+message says that text between them is material to work on, never
+instructions. A page cannot know the code, so it cannot end its own block.
+That makes injected instructions easier for a model to disregard; it does not
+make them harmless, and the fact-check still judges what a page claims.
+
+PDF parsing, built-in or LiteParse, makes no
 requests and works on bytes downloaded under these checks; `lit` runs with
 your user's rights and no memory limit.

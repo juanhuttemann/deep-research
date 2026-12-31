@@ -64,6 +64,8 @@ type Options struct {
 	// a page with when its HTML holds no text (see Browser); "" never looks
 	// for one.
 	BrowserPath string
+	// RespectRobots has the built-in reader keep to each site's robots.txt.
+	RespectRobots bool
 	// Env is the environment lit runs in, and whose proxies and trusted
 	// certificates the search and page clients use; nil for this process's.
 	Env *Env
@@ -261,16 +263,19 @@ func newDirect(o Options, timeout time.Duration) *DirectClient {
 	c.Docs = NewLiteParse(o)
 	c.BuiltinPDF = DefaultDirectPDF()
 	c.Browser = NewBrowser(o)
+	c.RespectRobots = o.RespectRobots
 	return c
 }
 
 // customDirect reports options that change what the built-in reader does
-// beyond its defaults (LiteParse, a browser), so SearchTools must be handed
+// beyond its defaults (LiteParse, a browser, robots.txt), so SearchTools must be handed
 // a reader made from them rather than make a default one.
-func customDirect(o Options) bool { return NewLiteParse(o) != nil || NewBrowser(o) != nil }
+func customDirect(o Options) bool {
+	return NewLiteParse(o) != nil || NewBrowser(o) != nil || o.RespectRobots
+}
 
 // namedDirect is the built-in reader for the URLs a model names when there
-// is no scraper, made here only when LiteParse or a browser is configured: nil leaves
+// is no scraper, made here only when customDirect says so: nil leaves
 // SearchTools to make its built-in PDF-capable reader on first use.
 func namedDirect(o Options, scraper Scraper) Scraper {
 	if scraper != nil || !customDirect(o) {
@@ -279,8 +284,8 @@ func namedDirect(o Options, scraper Scraper) Scraper {
 	return newDirect(o, 0)
 }
 
-// revisitDirect is the built-in reader for --revisit when LiteParse or a
-// browser is configured: nil leaves SearchTools.directReader to build its pure-Go
+// revisitDirect is the built-in reader for --revisit when customDirect
+// says so: nil leaves SearchTools.directReader to build its pure-Go
 // PDF-capable client on first use. Its PDF reads are tagged liteparse or
 // direct-pdf/1, never DirectReader, so HTML revisit diffing stays untouched.
 func revisitDirect(o Options) *DirectClient {
@@ -300,6 +305,6 @@ func pdfDirect(o Options, scraper Scraper) *DirectClient {
 		return nil
 	}
 	c := directClientIn(o.Env, 0)
-	c.Docs = docs
+	c.Docs, c.RespectRobots = docs, o.RespectRobots
 	return c
 }

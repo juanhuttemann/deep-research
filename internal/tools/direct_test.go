@@ -428,6 +428,7 @@ func directRevisitTestClient(srv *httptest.Server) *DirectClient {
 	c.HTTPClient.Transport = &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
 	}}
+	c.hosts = &hostGate{} // a 429 in one test is not to hold up another
 	return c
 }
 
