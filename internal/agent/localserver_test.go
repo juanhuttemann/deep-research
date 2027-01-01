@@ -22,12 +22,13 @@ import (
 // role-only chunk, "think" one piece of reasoning and then nothing, "fail" is a 500, "limited" a 429, "json" the whole answer unstreamed after
 // delay ("json-empty" one with no content, "headers" only its headers), "empty"
 // a stream that finishes with no output, "stall" sends
-// one piece and goes quiet, "blank" streams line breaks without end, "steady" streams for a second, and anything else is streamed as the answer after
+// one piece and goes quiet, "blank" streams line breaks without end, "steady" streams until steadyRelease closes (or 1s if nil), and anything else is streamed as the answer after
 // delay. It records how many calls were open when each arrived.
 type scriptedServer struct {
 	*httptest.Server
-	reply func(n int) string
-	delay time.Duration
+	reply         func(n int) string
+	delay         time.Duration
+	steadyRelease <-chan struct{}
 
 	mu         sync.Mutex
 	open, sent int
@@ -95,12 +96,34 @@ func (s *scriptedServer) serve(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 		return
 	}
-	for i := 0; reply == "steady" && i < 50; i++ {
-		time.Sleep(20 * time.Millisecond)
-		fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\".\"}}]}\n\n")
-		w.(http.Flusher).Flush()
+	if reply == "steady" && !s.serveSteady(w, r) {
+		return
 	}
 	fmt.Fprint(w, "data: [DONE]\n\n") // sent once open is counted down
+}
+
+// serveSteady streams keepalive chunks until steadyRelease closes (or for 1s
+// when steadyRelease is nil) and reports whether the client stayed connected.
+func (s *scriptedServer) serveSteady(w http.ResponseWriter, r *http.Request) bool {
+	release := s.steadyRelease
+	if release == nil {
+		done := make(chan struct{})
+		time.AfterFunc(time.Second, func() { close(done) })
+		release = done
+	}
+	tick := time.NewTicker(40 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-release:
+			return true
+		case <-r.Context().Done():
+			return false
+		case <-tick.C:
+			fmt.Fprint(w, "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\".\"}}]}\n\n")
+			w.(http.Flusher).Flush()
+		}
+	}
 }
 
 // serveWhole answers the replies that are no stream, and reports whether reply
@@ -139,6 +162,12 @@ func (s *scriptedServer) calls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.sent
+}
+
+func (s *scriptedServer) openCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.open
 }
 
 // script replies with each of replies in turn, and the last from then on.
@@ -244,8 +273,14 @@ func TestSilentParallelCallsRetryAlone(t *testing.T) {
 
 // The retry waits for a call still streaming, long past its own pause.
 func TestSilentLocalRetryWaitsForTheOtherCall(t *testing.T) {
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	stopSteady := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(stopSteady)
+
 	srv := newScriptedServer(t, script("steady", "", "ok"))
-	a, _ := localRun(t, srv, 250*time.Millisecond, 8)
+	srv.steadyRelease = release
+	a, _ := localRun(t, srv, 500*time.Millisecond, 8)
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		if _, err := a.summarizer(context.Background(), "p"); err != nil {
@@ -255,6 +290,22 @@ func TestSilentLocalRetryWaitsForTheOtherCall(t *testing.T) {
 	for srv.calls() == 0 {
 		time.Sleep(time.Millisecond)
 	}
+	go func() {
+		for {
+			// Hold the first call open until the second call's silent attempt
+			// has closed and its retry is queued behind the lowered limit.
+			if a.limits.model.Stats().Queued > 0 && srv.openCount() == 1 {
+				stopSteady()
+				return
+			}
+			select {
+			case <-t.Context().Done():
+				stopSteady()
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}()
 	if out, err := a.summarizer(context.Background(), "p"); err != nil || out != "ok" {
 		t.Errorf("got %q, %v", out, err)
 	}
