@@ -285,7 +285,8 @@ The settings screen still opens first when a run:
 - sets a spending cap above your configured limit (or your `drsh` is too old to
   report it).
 
-`/research` always opens the settings screen, and you can ask the agent to skip
+`/research` without flags opens the settings screen whatever you chose here;
+[with flags](#use) it skips that screen. You can also ask the agent to skip
 prompts for a single run.
 
 ## Earlier research
