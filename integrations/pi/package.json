@@ -1,6 +1,6 @@
 {
   "name": "@juanhuttemann/pi-deep-research",
-  "version": "0.37.0",
+  "version": "0.37.1",
   "description": "Deep research extension for Pi: uses Pi's model to search the web, fact-check claims against read pages, and write cited Markdown/PDF reports.",
   "keywords": [
     "pi-package",

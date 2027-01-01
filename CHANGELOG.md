@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-31
+
 - `--columns "Price,License"` (runs, replays and `drsh reshape`) adds a comparison table with those columns, written from the checked claims. Its cells tell "Not found in sources", "Disputed" (with every side and its source) and "Not confirmed" apart.
 - `drsh export --csv FILE` writes the table of a `--format table` run as CSV, with each cell's status, claims and sources. The `.json` has the same rows as `table`.
 - Citation markers that match no source and links to pages the run did not read are now taken out of the report, and links to another address of a source go to the page the run read. The Audit and `citation_repairs` in the `.json` list them.

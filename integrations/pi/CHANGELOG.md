@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.37.1] - 2026-12-31
+
 ### Changed
 
 - With a drsh that prices them, a run's cost and its dollar cap include paid searches and page reads.
