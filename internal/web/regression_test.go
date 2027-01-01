@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -392,6 +394,69 @@ func TestReplayChartIsServedByItsFullName(t *testing.T) {
 	code, body := getStatus(t, srv.URL+"/reports/"+url.PathEscape("replay/"+chart))
 	if code != http.StatusOK || body != "<svg>replay</svg>" {
 		t.Fatalf("replay chart: got %d %q, want 200 with the replay's chart", code, body)
+	}
+}
+
+// Serving the replay directory itself gives its runs bare names, and Compare
+// took those for reports. It says what Recent runs does: what the .json says
+// of being a replay, and the directory's name where it says nothing.
+func TestCompareKnowsReplaysInTheServedRoot(t *testing.T) {
+	said := func(replay string) string {
+		return `{"question":"Tides?","report":"Answer",` + replay + `"citations":[]}`
+	}
+	older, replay, ordinary := said(""), said(`"replay":true,`), said(`"replay":false,`)
+	for _, c := range []struct {
+		name, root string
+		files      map[string]string
+		want       map[string]bool
+	}{
+		{"replay directory", "replay",
+			map[string]string{"open.json": replay, "says.json": replay, "older.json": older, "ordinary.json": ordinary},
+			map[string]bool{"says.json": true, "older.json": true, "ordinary.json": false}},
+		{"its parent", "reports",
+			map[string]string{"open.json": ordinary, "older.json": older, "ordinary.json": ordinary, "replay/says.json": replay, "replay/older.json": older},
+			map[string]bool{"older.json": false, "ordinary.json": false, "replay/says.json": true, "replay/older.json": true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), c.root)
+			for name, body := range c.files {
+				path := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, closeRoot, err := NewDir(context.Background(), dir, nil, Hooks{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = closeRoot() })
+			srv := httptest.NewServer(s.Handler())
+			t.Cleanup(srv.Close)
+			replays := func(path string) map[string]bool {
+				code, body := getStatus(t, srv.URL+path)
+				var runs []run
+				if err := json.Unmarshal([]byte(body), &runs); code != http.StatusOK || err != nil {
+					t.Fatalf("GET %s = %d %s", path, code, body)
+				}
+				out := map[string]bool{}
+				for _, r := range runs {
+					out[r.Name] = r.Replay
+				}
+				return out
+			}
+			got := replays("/api/compare/open.json")
+			if !maps.Equal(got, c.want) {
+				t.Errorf("compare marks replays %v, want %v", got, c.want)
+			}
+			for name, listed := range replays("/api/runs") {
+				if mark, ok := got[name]; ok && mark != listed {
+					t.Errorf("%s: replay is %v in Compare and %v in Recent runs", name, mark, listed)
+				}
+			}
+		})
 	}
 }
 

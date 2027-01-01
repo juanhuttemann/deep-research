@@ -104,7 +104,7 @@ func (s *Server) comparisons(dir, open string) ([]comparison, error) {
 		if code != 0 {
 			continue
 		}
-		runs = append(runs, run{Name: name, Modified: info.ModTime(), Title: h.title, Replay: dir == replayDir})
+		runs = append(runs, run{Name: name, Modified: info.ModTime(), Title: h.title})
 		heads = append(heads, h)
 	}
 	// Count before filtering so even a failed first attempt keeps its number.
@@ -112,6 +112,9 @@ func (s *Server) comparisons(dir, open string) ([]comparison, error) {
 	var out []comparison
 	for i, r := range runs {
 		if r.Name != open && heads[i].hasReport() {
+			// Not dir == replayDir: the served root can be the replay
+			// directory itself, and its runs then have bare names.
+			r.Replay = s.replays(r.Name)
 			out = append(out, comparison{run: r, Question: heads[i].rawQuestion, Model: heads[i].model})
 		}
 	}

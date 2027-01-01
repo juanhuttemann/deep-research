@@ -5,6 +5,8 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 
 ## [Unreleased]
 
+- Compare on the serve page now labels replays as replays, not reports, when `drsh serve` is given the replay folder itself.
+
 ## [0.101.0] - 2026-12-31
 
 - `--columns "Price,License"` (runs, replays and `drsh reshape`) adds a comparison table with those columns, written from the checked claims. Its cells tell "Not found in sources", "Disputed" (with every side and its source) and "Not confirmed" apart.
