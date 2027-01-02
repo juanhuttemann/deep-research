@@ -8,6 +8,8 @@ notice when a session starts. Versions before 0.3.0 are listed under
 
 ## [Unreleased]
 
+## [0.37.2] - 2027-01-02
+
 ### Fixed
 
 - The README now says that `/research` opens the settings screen only without flags, whatever you chose in `/research-confirm`.
