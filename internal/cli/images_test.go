@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -273,6 +274,41 @@ func TestDoctorChecksVisionOnRequest(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The docs counted one request per test image, when a server error has the same
+// image sent again under model_call_retries. Only a misread brings a new image.
+func TestDoctorVisionRetriesTheSameImageAfterAServerError(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		failures         int64
+		retries          int
+		misread          bool
+		requests, images int
+		line             string
+	}{
+		{name: "retried", failures: 1, retries: 2, requests: 2, images: 1, line: "✓ vision   verified\n"},
+		{name: "retries off", failures: 1, retries: 0, requests: 1, images: 1, line: "✗ vision   vision probe failed: "},
+		{name: "retried, then misread", failures: 1, retries: 2, misread: true, requests: 3, images: 2, line: "✗ vision   vision probe failed: the model misread"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newVisionProvider(t)
+			p.failures.Store(tc.failures)
+			p.misread.Store(tc.misread)
+			got, err := visionDoctorRun(t, p, "http://unused.invalid", agent.Config{ModelCallRetries: tc.retries}, "--only", "vision")
+			if (err == nil) != strings.HasPrefix(tc.line, "✓") || !strings.HasPrefix(got, tc.line) {
+				t.Errorf("err = %v, printed:\n%s", err, got)
+			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if len(p.images) != tc.requests || slices.Contains(p.images, "") {
+				t.Errorf("%d requests, want %d, each with an image", len(p.images), tc.requests)
+			}
+			if n := len(slices.Compact(slices.Clone(p.images))); n != tc.images {
+				t.Errorf("%d different images, want %d", n, tc.images)
+			}
+		})
 	}
 }
 

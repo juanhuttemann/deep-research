@@ -1774,8 +1774,11 @@ the one page read. It refuses `--domains`, `--images` and `--pdf`.
 Only the [vision probe](#report-images) spends model tokens. With
 `report_images` on, `--images` or `--only vision`, doctor sends a test
 image to the model unless it has a cached pass. If the model misreads the
-image, doctor tries once more only if the check is still below its
-[configured spending caps](#spending-caps).
+image, doctor tries once more, with a new image, only if the check is still
+below its [configured spending caps](#spending-caps). That is at most two
+images, not two requests: when the provider fails, the same image is sent
+again, up to `model_call_retries` times
+([Report images](#report-images)).
 
 `--images` and `--only vision` tell you whether the model can be used with
 `--images on` while `report_images` is off. `--images` adds the image check to
@@ -2162,17 +2165,25 @@ directory for the selected provider, model and endpoint. Claude Code and
 OpenCode endpoints are declined for image runs. Doctor shows vision status
 and probes when images are enabled, or when asked with
 [`--images` or `--only vision`](#doctor). The serve page's review probes when
-images are turned on there, and counts that request in the plan's cost
+images are turned on there, and counts that probe in the plan's cost
 ([Spending caps](#spending-caps)). Turning images on in a start screen
-probes too, before any run: the provider bills that request, but no run
+probes too, before any run: the provider bills that probe, but no run
 counts it. A pass is cached, so the runs after it do not probe again; a
-failure is not, so each new try is another request. A run whose model has no
+failure is not, so each new try is another probe. A run whose model has no
 cached pass probes for itself and counts it.
 
-After a misread, drsh tries once more unless the first reply reaches or
-exceeds the token cap or, when the price is known, the dollar cap.
+A probe shows the model one test image, or two when it misreads the first.
+Each image can take several requests, as any model call can. After a server
+error such as an HTTP 500, the same image is sent again, up to
+[`model_call_retries`](configuration.md#configyaml-keys) more times (2 by
+default, `0` for none). `model_call_timeout` applies to each request, an
+image gets 45 seconds in all, retries included, and no request starts past
+a spending cap.
+
+After a misread, drsh shows the second image unless the first reply reaches
+or exceeds the token cap or, when the price is known, the dollar cap.
 For example, if the first reply uses 18 tokens with `max_tokens: 10`,
-doctor and both start screens stop after one request. Each setup check
+doctor and both start screens stop after one image. Each setup check
 counts its own usage. During review or research, earlier spending on the
 plan or run counts too ([Spending caps](#spending-caps)).
 

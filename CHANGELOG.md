@@ -6,6 +6,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 ## [Unreleased]
 
 - Compare on the serve page now labels replays as replays, not reports, when `drsh serve` is given the replay folder itself.
+- The docs now say that the image check of `drsh doctor` and `--images on` can send the same test image more than once when the provider fails, up to `model_call_retries` more times.
 
 ## [0.101.0] - 2026-12-31
 

@@ -3010,6 +3010,10 @@ type visionProvider struct {
 	efforts  []string
 	// misread answers with the squares' letters, the first one wrong.
 	misread atomic.Bool
+	// failures is how many of the next requests get an HTTP 500.
+	failures atomic.Int64
+	// images are the data URLs of the test images sent, one per request.
+	images []string
 	// hold, when set, keeps each request until the test receives from it.
 	hold chan struct{}
 }
@@ -3030,7 +3034,12 @@ func newVisionProvider(t *testing.T) *visionProvider {
 		}
 		p.mu.Lock()
 		p.efforts = append(p.efforts, request.Effort)
+		p.images = append(p.images, string(pngDataURL.Find(body)))
 		p.mu.Unlock()
+		if p.failures.Add(-1) >= 0 {
+			http.Error(w, `{"error":{"message":"overloaded"}}`, http.StatusInternalServerError)
+			return
+		}
 		if p.hold != nil {
 			select {
 			case p.hold <- struct{}{}:
