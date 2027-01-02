@@ -24,7 +24,9 @@ import (
 // identifying keys ahead of megabytes of pages and searches.
 const maxHeadBytes = 512 << 10
 
-// head is what a run's .json records ahead of its timestamp.
+// head is what a listing needs of a run's .json. drsh writes the title and the
+// question ahead of the timestamp, where the fast read stops; the full read
+// takes them wherever they are.
 type head struct {
 	title, question, model string
 	// Compare needs the exact question and distinguishes a report from a failure notice.
@@ -253,9 +255,7 @@ func (st *runHeadState) applyTitle(raw json.RawMessage) bool {
 	if !ok {
 		return false
 	}
-	if !st.hasTimestamp {
-		st.title = strings.Join(strings.Fields(s), " ")
-	}
+	st.title = strings.Join(strings.Fields(s), " ")
 	return true
 }
 

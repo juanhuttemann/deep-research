@@ -8,6 +8,7 @@ on Keep a Changelog, and this project adheres to Semantic Versioning.
 - Compare on the serve page now labels replays as replays, not reports, when `drsh serve` is given the replay folder itself.
 - The docs now say that the image check of `drsh doctor` and `--images on` can send the same test image more than once when the provider fails, up to `model_call_retries` more times.
 - Recent runs on the serve page now shows a run's model, and its model filter finds the run, when the `.json` has the model after the sources, as a file rewritten by another program can.
+- Compare on the serve page now finds a report by its title when the `.json` has the title after the timestamp.
 
 ## [0.101.0] - 2026-12-31
 

@@ -460,6 +460,29 @@ func TestCompareKnowsReplaysInTheServedRoot(t *testing.T) {
 	}
 }
 
+// Compare dropped a title written after the timestamp, as a file another
+// program rewrote can have it, so its filter could not find the report by it.
+func TestCompareKeepsATitleAfterTheTimestamp(t *testing.T) {
+	srv := httptest.NewServer(New(context.Background(), fstest.MapFS{
+		"open.json":   {Data: []byte(`{"question":"Where does sand move?","timestamp":"2026-01-01T00:00:00Z","report":"Sand moves."}`)},
+		"before.json": {Data: []byte(`{"question":"How do tides change?","title":" Rocky\n shores ","timestamp":"2026-01-01T00:00:00Z","report":"Tides rise."}`)},
+		"after.json":  {Data: []byte(`{"question":"How do tides change?","timestamp":"2026-01-01T00:00:00Z","title":" Rocky\n shores ","report":"Tides rise."}`)},
+	}, nil).Handler())
+	t.Cleanup(srv.Close)
+	code, body := getStatus(t, srv.URL+"/api/compare/open.json")
+	var runs []run
+	if err := json.Unmarshal([]byte(body), &runs); code != http.StatusOK || err != nil {
+		t.Fatalf("compare = %d %s", code, body)
+	}
+	got := map[string]string{}
+	for _, r := range runs {
+		got[r.Name] = r.Title
+	}
+	if want := map[string]string{"before.json": "Rocky shores", "after.json": "Rocky shores"}; !maps.Equal(got, want) {
+		t.Errorf("compare titles = %q, want %q", got, want)
+	}
+}
+
 // A launch that plans held no open reports directory, only a reshape did:
 // answers saved when its plan failed went by the path, which can name
 // another directory by then. Every launch but a resume, whose checkpoint
