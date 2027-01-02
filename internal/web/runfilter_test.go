@@ -2,12 +2,16 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -199,5 +203,109 @@ func TestRunFiltersServesTheValues(t *testing.T) {
 	want := `{"modes":["quick","standard","deep","instant"],"confidences":["high","medium","low","unchecked","unknown"]}`
 	if got := strings.TrimSpace(string(body)); got != want {
 		t.Errorf("run-filters = %s, want %s", got, want)
+	}
+}
+
+// countingFS counts the bytes read of the files opened through it.
+type countingFS struct {
+	fs.FS
+	read *atomic.Int64
+}
+
+type countingFile struct {
+	fs.File
+	read *atomic.Int64
+}
+
+func (c countingFS) Open(name string) (fs.File, error) {
+	f, err := c.FS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	if info, err := f.Stat(); err != nil || info.IsDir() {
+		return f, err
+	}
+	return countingFile{f, c.read}, nil
+}
+
+func (f countingFile) Read(p []byte) (int, error) {
+	n, err := f.File.Read(p)
+	f.read.Add(int64(n))
+	return n, err
+}
+
+// A file another program rewrote can have its model after the sources or the
+// pages: its row missed the model and the model filter left the run out.
+func TestRunsFindTheModelInAnyKeyOrder(t *testing.T) {
+	// More than a listing reads of a file's head.
+	pages := `"pages":{"https://tides.example":"` + strings.Repeat("a", maxHeadBytes) + `"}`
+	reports := fstest.MapFS{}
+	for name, fields := range map[string]string{
+		"before":     `"model":"Lab/Atlas","citations":[]`,
+		"after":      `"citations":[],"model":"Lab/Atlas"`,
+		"past-facts": `"fact_check":{"model":"Lab/Spruce"},"model":"Lab/Atlas"`,
+		"past-pages": pages + `,"model":"Lab/Atlas"`,
+		"none":       `"citations":[],"topics":[{"model":"Lab/Atlas"}]`,
+		"null":       `"citations":[],"model":null`,
+		"other":      `"citations":[],"model":"Lab/Spruce"`,
+	} {
+		reports[name+".json"] = &fstest.MapFile{Data: []byte(
+			`{"version":"1","question":"How do tides change?","report":"Tides rise.",` + fields + `}`)}
+	}
+	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
+	t.Cleanup(srv.Close)
+
+	want := map[string]any{
+		"before.json": "Lab/Atlas", "after.json": "Lab/Atlas", "past-facts.json": "Lab/Atlas",
+		"past-pages.json": "Lab/Atlas", "none.json": nil, "null.json": nil, "other.json": "Lab/Spruce",
+	}
+	for query, match := range map[string]string{"": "", "?model=aTLa": "Lab/Atlas", "?model=spruce": "Lab/Spruce"} {
+		resp, err := http.Get(srv.URL + "/api/runs" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows []map[string]any
+		err = json.NewDecoder(resp.Body).Decode(&rows)
+		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, expected := map[string]any{}, map[string]any{}
+		for _, r := range rows {
+			model, present := r["model"]
+			if present && model == "" {
+				t.Errorf("%q: %v has an empty model, want none", query, r["name"])
+			}
+			got[r["name"].(string)] = model
+		}
+		for name, model := range want {
+			if match == "" || model == match {
+				expected[name] = model
+			}
+		}
+		if !maps.Equal(got, expected) {
+			t.Errorf("%q lists %v, want %v", query, got, expected)
+		}
+	}
+}
+
+// A run in drsh's own key order is listed and filtered without reading its
+// pages, which are most of the file.
+func TestRunsListWithoutReadingThePages(t *testing.T) {
+	var read atomic.Int64
+	reports := countingFS{fstest.MapFS{"tides.json": &fstest.MapFile{Data: []byte(
+		`{"version":"1","question":"How do tides change?","timestamp":"2026-01-01T00:00:00Z","depth":"deep","model":"Lab/Atlas",` +
+			`"confidence":"high","tokens":10,"report":"Tides rise.","citations":[],"pages":{"https://tides.example":"` +
+			strings.Repeat("a", 1<<20) + `"},"sub_agent_notes":[],"timeline":[]}`)}}, &read}
+	srv := httptest.NewServer(New(context.Background(), reports, nil).Handler())
+	t.Cleanup(srv.Close)
+	for _, query := range []string{"", "?model=atlas"} {
+		read.Store(0)
+		if got := listRuns(t, srv.URL+"/api/runs"+query); len(got) != 1 || got[0].Model != "Lab/Atlas" {
+			t.Errorf("%q lists %+v, want the one run of Lab/Atlas", query, got)
+		}
+		if n := read.Load(); n == 0 || n > 64<<10 {
+			t.Errorf("%q read %d bytes of a 1 MB run, want only its head", query, n)
+		}
 	}
 }

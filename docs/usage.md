@@ -830,7 +830,9 @@ full report address and `opened` says whether the browser opened it.
 - **Recent runs**: the 50 newest; the search box covers all
   (`GET /api/runs?q=…`); `/?run=<name>/<name>.json` opens one
   (`/?run=<name>.json` for an older run saved straight in the directory).
-  Each row shows the model recorded in the run's `.json`, when present.
+  Each row shows the model recorded in the run's `.json`, when present,
+  wherever the file has it: one with no `model` before its sources is read
+  on until it is found.
   Enter part of its name in **model** (`GET /api/runs?model=…`) to match
   it in any case. Runs without a recorded model are skipped while this
   filter is active. The filters cover all runs and combine with the search

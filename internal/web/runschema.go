@@ -388,6 +388,7 @@ func isNonEmptyObjectArray(raw json.RawMessage) bool {
 // whether it ended with an error, for a filter. blocked is nil without an analysis to count.
 type quality struct {
 	model      string
+	hasModel   bool // the head has the key, whatever its value
 	confidence string
 	blocked    *int
 	depth      string
@@ -404,7 +405,48 @@ func (s *Server) runQuality(name string) quality {
 		return quality{}
 	}
 	defer func() { _ = f.Close() }()
-	return readQuality(bufio.NewReader(io.LimitReader(f, maxHeadBytes)))
+	q := readQuality(bufio.NewReader(io.LimitReader(f, maxHeadBytes)))
+	if !q.hasModel {
+		q.model = s.lateModel(name)
+	}
+	return q
+}
+
+// lateModel is the model name's .json records past where readQuality stops,
+// as a file another program rewrote can have it. It reads to that key or the
+// file's end, so it is only for a run whose head has none: drsh writes the
+// model near the top.
+func (s *Server) lateModel(name string) string {
+	f, err := s.reports.Open(name)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	return readModel(bufio.NewReader(f))
+}
+
+func readModel(r io.Reader) string {
+	dec := json.NewDecoder(r)
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return ""
+	}
+	// One buffer for every value passed over: none but the model is decoded.
+	var raw json.RawMessage
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil || dec.Decode(&raw) != nil {
+			return ""
+		}
+		if key == "model" {
+			return modelIn(raw)
+		}
+	}
+	return ""
+}
+
+func modelIn(raw json.RawMessage) string {
+	m, _ := decodeJSONString(raw)
+	return strings.TrimSpace(m)
 }
 
 func readQuality(r io.Reader) quality {
@@ -434,8 +476,7 @@ func readQuality(r io.Reader) quality {
 func (q *quality) apply(key string, raw json.RawMessage) {
 	switch key {
 	case "model":
-		m, _ := decodeJSONString(raw)
-		q.model = strings.TrimSpace(m)
+		q.model, q.hasModel = modelIn(raw), true
 	case "confidence":
 		c, _ := decodeJSONString(raw)
 		if c = strings.Join(strings.Fields(c), " "); len([]rune(c)) <= 20 {
